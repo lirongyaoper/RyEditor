@@ -153,7 +153,11 @@ export function popover(anchorEl, content, opts) {
       closePopover();
     }
   };
+  let destroyed = false;
   setTimeout(() => {
+    /* 同一拍里开又关(委托触发、菜单接力)时,这里会在销毁之后才跑:监听挂上去就再也摘不掉,
+       每个 onDoc 还会在之后的每次外击时去关"当时正好开着的"弹层 */
+    if (destroyed) return;
     document.addEventListener('mousedown', onDoc);
     /* 也要听 pointerdown:画布在 pointerdown 上调了 preventDefault,浏览器就不再派发 mousedown 了——
        只听 mousedown 的话,在画布里点一下弹层永远不关(2026-11-24 右键菜单实测) */
@@ -166,6 +170,7 @@ export function popover(anchorEl, content, opts) {
     el: wrap,
     triggerEl: anchorEl,
     destroy() {
+      destroyed = true;
       document.removeEventListener('mousedown', onDoc);
       if (typeof window.PointerEvent === 'function') document.removeEventListener('pointerdown', onDoc);
       document.removeEventListener('touchstart', onDoc);

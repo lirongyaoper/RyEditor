@@ -13,6 +13,8 @@
  */
 import { Editor } from '@tiptap/core';
 import { TextSelection, Selection } from '@tiptap/pm/state';
+import { Slice } from '@tiptap/pm/model';
+import { normalizeYuqueHtml } from './md/ensure.js';
 import StarterKit from '@tiptap/starter-kit';
 import { CharacterCount, Placeholder } from '@tiptap/extensions';
 import { TextStyle, Color, FontSize, FontFamily, BackgroundColor } from '@tiptap/extension-text-style';
@@ -20,12 +22,54 @@ import Link from '@tiptap/extension-link';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 
+/* textStyle 只在 span 上真有文字样式时才建(2026-12-08 审计)。官方规则是"span 带 style 属性就建":
+   从 Word / 网页粘贴来的 <span style="font-weight…">、<span style="mso-…"> 因此各挂一个四个属性全为空串的
+   textStyle,输出成空壳 <span>——一段文字里包一到两层什么都不表达的 span,存库后每次载入还会再生。
+   这里要求 color / background-color / font-size / font-family 至少有一项才匹配;其余交给 LegacyStyle */
+/* 嵌套 span 的样式并集(官方 mergeNestedSpanStyles 的同款实现,官方没有单独导出):
+   外层 span 被匹配时,把它的 style 并进所有子孙 span 的 style 前面。
+   <span style="font-size:18px"><strong><span style="color:red">字</span></strong></span> 里,
+   文字同时属于两个 textStyle,ProseMirror 只留一个——不并集的话字号就被里层的颜色顶掉 */
+function mergeNestedSpanStyles(element) {
+  if (!element.children.length) return;
+  const collect = (el, depth) => {
+    const found = [];
+    if (!el.children.length || depth > 20) return found;
+    Array.from(el.children).forEach((child) => {
+      if (child.tagName === 'SPAN') found.push(child);
+      else if (child.children.length) found.push(...collect(child, depth + 1));
+    });
+    return found;
+  };
+  collect(element, 0).forEach((child) => {
+    const parent = child.parentElement && child.parentElement.closest ? child.parentElement.closest('span') : null;
+    child.setAttribute('style', `${parent ? parent.getAttribute('style') : ''};${child.getAttribute('style')}`);
+  });
+}
+
+const LryTextStyle = TextStyle.extend({
+  parseHTML() {
+    return [{
+      tag: 'span',
+      consuming: false,
+      getAttrs: (el) => {
+        if (!el.hasAttribute('style')) return false;
+        mergeNestedSpanStyles(el);
+        const st = el.style;
+        return st && (st.color || st.fontSize || st.fontFamily || st.backgroundColor) ? {} : false;
+      }
+    }];
+  }
+});
+
 import { FontBorder, LryMark, Kbd, LegacyStyle } from './extensions/marks.js';
 import { LryStrike } from './extensions/strike.js';
 import { TyporaRules, wrapSelectionWithPair, WRAP_PAIRS } from './extensions/typora-rules.js';
 import { LryMermaid, LryFold, LryFoldHead, LryFoldBody, LryCols, LryCol, LryStatus, LryFileCard } from './extensions/yuque-nodes.js';
 import { LryTaskList, LryTaskItem } from './extensions/task-list.js';
-import { RowHandle, moveTopBlock, duplicateTopBlock, topBlockIndexAt } from './ui/row-handle.js';
+/* v1.6.1 列表样式:无序列表扩展出项目符号属性,有序列表归一旧内容的 start="" */
+import { LryBulletList, LryOrderedList, listAt, setListAttrs, currentMarker, listLevel, bulletListClass, bulletStyleOf, normalizeStart, normalizeOrderedType, orderedTypeStyle, BULLET_STYLES, ORDERED_TYPES } from './extensions/list-style.js';
+import { RowHandle, moveTopBlock, duplicateTopBlock, topBlockIndexAt, moveVisibleUnit, moveTopRange } from './ui/row-handle.js';
 import { LryParagraph, LryHeading, LryBlockquote, PageBreak, BlockStyleCommands, FirstLineIndent } from './extensions/blocks.js';
 import { LryImage, LryVideo, LryAudio, LryIframe, LryAttachment, LryAnchor } from './extensions/media.js';
 import { LryCodeBlock, LryMathInline, LryMathBlock, LryFnSup, LryFnLabel, LryFootnotes } from './extensions/contract-nodes.js';
@@ -38,7 +82,7 @@ import { insertFootnote, removeFootnoteAndRenumber, jumpToFootnoteDef, jumpToFoo
 import { mergeDirection, splitCellByDir } from './ui/toolbar.js';
 import { shouldTakeSnapshot, pruneSnapshots } from './ui/autosave.js';
 import { openImagePreview } from './ui/context-toolbar.js';
-import { hostOf, safeSrcUrl } from './ui/url.js';
+import { hostOf, safeSrcUrl, shouldAutoLinkUrl } from './ui/url.js';
 import { markdownToHtml, htmlToMarkdown } from './md-core/index.js';
 import { LryTable, LryTableRow, LryTableCell, LryTableHeader, LryTableResize } from './extensions/table.js';
 import { normalizeLegacyHtml } from './legacy/normalize.js';
@@ -48,13 +92,19 @@ import { mountToolbar, typesetOptions, applyAutoTypeset } from './ui/toolbar.js'
 import { DIALOGS } from './ui/dialogs.js';
 import { mountBubbleMenu } from './ui/bubble.js';
 import { openColorPanel } from './ui/color.js';
-import { uploadFile, isImageFile } from './upload.js';
+import { uploadFile, isImageFile, isRemoteImage, replaceImageSrc, transferRemoteImages } from './upload.js';
 import { toast, popover, closePopover, h } from './ui/dom.js';
 import { mountMarkdownMode } from './md/mode.js';
 import { mountSlashMenu } from './md/slash-menu.js';
-import { OutlinePanel, mountOutlinePanel, activeHeadingPos } from './ui/outline.js';
+import {
+  OutlinePanel, mountOutlinePanel, mountHeadingFold, activeHeadingPos, remapHeadingFolds,
+  eachHeading, sectionBlocks, sectionHasBody, enclosingHeading, foldTextKeys, foldFromTextKeys, outlineSig, headingFoldPlan, toggleHeadingFold,
+  stepOverHidden
+} from './ui/outline.js';
 import { mountAutosave } from './ui/autosave.js';
-import { handleMarkdownPaste, handlePasteEnhance, handleCodeBlockPaste, importMarkdownFile, trackModifiers } from './md/paste.js';
+import { handleMarkdownPaste, handlePasteEnhance, handleCodeBlockPaste, importMarkdownFile, trackModifiers, looksLikeMarkdown, looksLikeCode } from './md/paste.js';
+import { pasteBeforeHeading } from './ui/paste-heading.js';
+import { leaveCodeBlock } from './ui/insert-slot.js';
 import { mountAiPanel } from './ai/panel.js';
 import { mountContextToolbar, resolveContext, contextTools, findCalloutAt, findStatusAt, setCalloutType, setStatusType, CALLOUT_TYPES, STATUS_PRESETS } from './ui/context-toolbar.js';
 import { openBookmarkDialog, openRenameTabDialog, fetchBookmarkMeta } from './ui/block-dialogs.js';
@@ -76,7 +126,8 @@ import {
   parseClass, serializeClass, nextClassId, classAddClass, classAddRel, classRemove, classRemoveRel, classReconnect, classRemoveNote, classSetNote, classAddNote,
   classAddMember, classRemoveMember, classMoveMember, classSetMemberText, classRename, classIdProblem, classSetDirection, classSetAnnotation, classSetLabel,
   classLabel, classSetRelType, classSwapRel, classSetRelLabel, classSetCard, classSetFill, REL_TYPES, relOpFor, relTypeOf, decodeText, encodeRelationLabel,
-  encodeClassLabel, encodeNote, encodeMember, memberKind, memberProblem, CLASS_LABELS
+  encodeClassLabel,
+  encodeNote, encodeMember, memberKind, memberProblem, CLASS_LABELS
 } from './diagram/class-syntax.js';
 import { detectKind, VISUAL_KINDS, STARTER, BLANK } from './diagram/kind.js';
 /* 画布布局层(v1.4.0 自由画布):同样是纯函数,挂到 _internals */
@@ -92,11 +143,18 @@ import { svgForExport, isSvgImageTextUnsafe } from './diagram/export.js';
 import { TOOL_ICON, TOOLS } from './diagram/canvas-tools.js';
 import './styles/lry-editor.css';
 
-export const VERSION = '1.6.0';
+export const VERSION = '1.8.1';
 
 function pickEl(target, doc) {
   if (!target) return null;
-  if (typeof target === 'string') return doc.querySelector(target);
+  if (typeof target === 'string') {
+    /* 传进来的可能是字段名(info[0]、123 这类 PHP 数组表单名)而不是选择器:querySelector 会直接抛
+       SyntaxError(2026-12-08 审计),编辑器创建失败。先当选择器试,不合法或没命中再当 name 找 */
+    let el = null;
+    try { el = doc.querySelector(target); } catch (e) { el = null; }
+    if (!el) el = doc.querySelector('textarea[name="' + String(target).replace(/(["\\])/g, '\\$1') + '"]');
+    return el;
+  }
   return target;
 }
 
@@ -111,14 +169,20 @@ function buildExtensions(options) {
       strike: false,
       /* v3 内置 TrailingNode 会在文档不以段落结尾时自动补 <p></p>,
          破坏 roundtrip 幂等,关闭 */
-      trailingNode: false
+      trailingNode: false,
+      /* 列表换成本文件的扩展版(节点名、命令、快捷键、输入规则都不变,只多属性) */
+      bulletList: false,
+      orderedList: false
     }),
+    LryBulletList,
+    LryOrderedList,
     LryStrike,
     /* 行内格式 */
-    TextStyle, Color, FontSize, FontFamily, BackgroundColor,
+    LryTextStyle, Color, FontSize, FontFamily, BackgroundColor,
     Subscript, Superscript,
     Link.configure({
       openOnClick: false, autolink: true, defaultProtocol: 'https',
+      shouldAutoLink: shouldAutoLinkUrl,
       HTMLAttributes: { rel: null, target: null }
     }),
     FontBorder, LryMark, Kbd, LegacyStyle,
@@ -211,8 +275,16 @@ function wireEndOfDocClick(inst) {
     const { doc } = ed.state;
     const last = doc.lastChild;
     if (!last) return;
-    const lastEl = ed.view.nodeDOM(doc.content.size - last.nodeSize);
-    const bottom = lastEl && lastEl.getBoundingClientRect ? lastEl.getBoundingClientRect().bottom : 0;
+    const view = ed.view;
+    /* 末块被标题折叠隐藏时(display: none)量出来的底边是 0(2026-12-08 审计):以前照用,编辑区里任何留白处的点击
+       都被当成"点在文末下方"——光标跳到文末、尾节被展开。取最后一个有高度的子元素(摘要条 / 待写行)的底边 */
+    let bottom = 0;
+    for (let k = view.dom.childNodes.length - 1; k >= 0; k--) {
+      const el = view.dom.childNodes[k];
+      if (el.nodeType !== 1 || typeof el.getBoundingClientRect !== 'function') continue;
+      const r = el.getBoundingClientRect();
+      if (r.height) { bottom = r.bottom; break; }
+    }
     if (e.clientY < bottom - 1) return; /* 在根元素自身上但不在末块下沿之下(如首块上方的留白) */
     e.preventDefault();
     e.stopPropagation();
@@ -248,10 +320,12 @@ const isAudioFile = (f) => /^audio\//.test(f.type || '') || /\.(mp3|wav|ogg|m4a|
 
 /* 上传完成后按文件类型落成对应节点(图片/视频/音频/附件) */
 function insertUploaded(ed, file, r) {
-  if (isImageFile(file)) return ed.chain().setImage({ src: r.url, title: r.title || '' }).run();
-  if (isVideoFile(file)) return ed.chain().insertVideo({ src: r.url }).run();
-  if (isAudioFile(file)) return ed.chain().insertAudio({ src: r.url }).run();
-  return ed.chain().insertAttachment({ href: r.url, title: r.title || file.name }).run();
+  /* 上传要时间,这期间光标可能被挪进了代码块:先按 leaveCodeBlock 的规则出来,再插 */
+  const chain = () => ed.chain().focus().command(leaveCodeBlock);
+  if (isImageFile(file)) return chain().setImage({ src: r.url, title: r.title || '' }).run();
+  if (isVideoFile(file)) return chain().insertVideo({ src: r.url }).run();
+  if (isAudioFile(file)) return chain().insertAudio({ src: r.url }).run();
+  return chain().insertAttachment({ href: r.url, title: r.title || file.name }).run();
 }
 
 function wirePasteAndDrop(inst) {
@@ -311,26 +385,53 @@ function wirePasteAndDrop(inst) {
   /* data:URI 图片(Word/截图粘贴)自动转存 */
   const transformPastedHTML = (html) => {
     if (inst._pastePlain) return html.replace(/<[^>]+>/g, '\n').replace(/\n{3,}/g, '\n\n');
+    /* 别处复制的任务清单(GitHub / Typora / showdown 产物:li.task-list-item + 勾选框)先归一成契约形态
+       (2026-12-08 审计):否则勾选框被当成不认识的标签丢掉,贴进来的任务项全是未勾选 */
+    if (html.indexOf('task-list-item') >= 0 || /data-type="taskList"/i.test(html)) {
+      try { return normalizeYuqueHtml(html); } catch (e) { return html; }
+    }
     return html;
+  };
+  /* 粘贴进来的第一个块是列表时,不让片段开头"敞开"(2026-12-08 审计):ProseMirror 对开头敞开的列表片段,
+     会把第一项的文字并进光标所在的那一段——任务清单的第一项就这样退化成普通文字、勾选态丢失,
+     普通列表同样少一项。光标本身在列表项里时保持原行为(往列表里接着贴) */
+  const transformPasted = (slice, view) => {
+    const first = slice.content.firstChild;
+    if (!first || !slice.openStart || !/^(taskList|bulletList|orderedList)$/.test(first.type.name)) return slice;
+    const { $from } = view.state.selection;
+    if ($from.depth > 1 && $from.node($from.depth - 1).type.name === 'listItem') return slice;
+    return new Slice(slice.content, 0, slice.openEnd);
   };
   ed.on('create', () => {
     ed.view.dom.addEventListener('paste', markTypeset, true);
-    ed.view.dom.addEventListener('paste', async (e) => {
-      if (inst._pastePlain) return; /* transformPastedHTML 已处理;markdown 识别在 handlePaste */
-      const items = e.clipboardData && e.clipboardData.files;
-      if (items && items.length) {
-        /* 仅"纯文件"剪贴板(截图、从文件管理器复制)走上传;剪贴板同时带文字/富文本
-           (Word 图文混排等)走正常粘贴,其中的 data:URI 图片由下方延迟转存处理 */
-        const plain = e.clipboardData.getData('text/plain');
-        const html = e.clipboardData.getData('text/html');
-        const hasText = !!(plain.trim() || html.replace(/<[^>]+>/g, '').trim());
-        const files = [...items].filter(accept);
-        if (files.length && !hasText) {
-          e.preventDefault();
-          handleFiles(files);
-          return;
-        }
-      }
+    /* 外链图自动转存(v1.7.0;UEditor「自动转存远程图片」同款):贴进来的图片在别的站点上时,转存到本站。
+       只转"这次粘贴新带进来的":粘贴前(捕获阶段,早于编辑器处理)先给文档里已有的外链图拍个快照;
+       文章里原有的外链图不动。域名在粘贴前就出现过的(本站 CDN 上的图、文章里已在用的图床)也不转,
+        免得同一条地址反复存——「不转存域名」仍由服务端按站点配置把关 */
+    const remoteSrcs = () => {
+      const set = new Set();
+      ed.state.doc.descendants((node) => { if (node.type.name === 'image' && isRemoteImage(node.attrs.src)) set.add(node.attrs.src); });
+      return set;
+    };
+    let remoteBefore = null;
+    ed.view.dom.addEventListener('paste', () => { remoteBefore = remoteSrcs(); }, true);
+    let remotePendingUntil = 0;
+    const transferPastedRemote = () => {
+      if (ed.isDestroyed || !remoteBefore) return;
+      const knownHosts = new Set([...remoteBefore].map(hostOf));
+      const fresh = [...remoteSrcs()].filter((src) => !remoteBefore.has(src) && !knownHosts.has(hostOf(src)));
+      if (!fresh.length && Date.now() < remotePendingUntil) return; /* 导入 / 首次 Markdown 识别还没插进来:留着快照等下一次 */
+      remoteBefore = null;
+      remotePendingUntil = 0;
+      if (fresh.length) transferRemoteImages(inst, fresh);
+    };
+    const scheduleTransfers = () => {
+      remotePendingUntil = Date.now() + 3000; /* 3 秒内还没见到新图就放弃(首次要等 showdown 加载) */
+      setTimeout(transferPastedRemote, 60);
+      setTimeout(transferPastedRemote, 900);
+      setTimeout(transferPastedRemote, 3200);
+    };
+    const transferDataImages = () => {
       /* 富文本粘贴中的 data:URI 图片延迟转存:上传期间文档可能已变,按原 data: 地址重新定位
          (旧实现比对节点对象身份,期间任何一次改动都会让替换落空);同一 dataSrc 去重避免重复上传 */
       setTimeout(() => {
@@ -346,27 +447,50 @@ function wirePasteAndDrop(inst) {
               const f = new File([blob], 'paste-' + Date.now() + '.png', { type: blob.type || 'image/png' });
               const r = await uploadFile(f, { filetype: 1, module: inst.options.module }, inst);
               if (ed.isDestroyed) return;
-              ed.chain().command(({ tr }) => {
-                let touched = false;
-                tr.doc.descendants((n2, p2) => {
-                  if (n2.type.name === 'image' && n2.attrs.src === dataSrc) {
-                    tr.setNodeMarkup(p2, null, { ...n2.attrs, src: r.url });
-                    touched = true;
-                  }
-                });
-                return touched;
-              }).run();
+              replaceImageSrc(ed, new Map([[dataSrc, r.url]]));
             } catch (err) { console.warn('[lry-editor] 粘贴图转存失败', err); }
           })();
         });
       }, 50);
+    };
+    ed.view.dom.addEventListener('paste', async (e) => {
+      if (inst._pastePlain) return; /* transformPastedHTML 已处理;markdown 识别在 handlePaste */
+      const items = e.clipboardData && e.clipboardData.files;
+      if (items && items.length) {
+        /* 仅"纯文件"剪贴板(截图、从文件管理器复制)走上传;剪贴板同时带文字/富文本
+           (Word 图文混排等)走正常粘贴,其中的 data:URI 图片由延迟转存处理 */
+        const plain = e.clipboardData.getData('text/plain');
+        const html = e.clipboardData.getData('text/html');
+        const hasText = !!(plain.trim() || html.replace(/<[^>]+>/g, '').trim());
+        const files = [...items].filter(accept);
+        if (files.length && !hasText) {
+          e.preventDefault();
+          /* 纯文件分支以前在这里直接 return,转存调度全写在它后面、从不执行:导入 .md 文件后,其中的外链图和
+             data: 图都不转存(2026-12-08 审计)。导入是异步的(读文件 + showdown 加载),所以留 3 秒窗口 */
+          scheduleTransfers();
+          transferDataImages();
+          handleFiles(files);
+          return;
+        }
+      }
+      transferDataImages();
+      scheduleTransfers();
     });
     ed.view.dom.addEventListener('drop', async (e) => {
       const files = e.dataTransfer && e.dataTransfer.files;
       if (!files || !files.length) return;
       const list = [...files].filter(accept);
-      if (!list.length) return;
+      if (!list.length) {
+        /* 不接收的文件也必须拦下:浏览器对"把文件拖到页面上"的默认行为是离开当前页去打开它(2026-12-08 审计) */
+        e.preventDefault();
+        if (dropFiles) toast('不支持拖入该类型的文件', 'error');
+        return;
+      }
       e.preventDefault();
+      /* 拖入的 .md 文件导入后,其中的外链图 / data: 图同样要转存(拖入没有 paste 捕获监听拍快照,这里自己拍) */
+      remoteBefore = remoteSrcs();
+      scheduleTransfers();
+      transferDataImages();
       /* 落点即插入点(拖到哪插到哪);取不到坐标时用当前选区 */
       try {
         const hit = ed.view.posAtCoords({ left: e.clientX, top: e.clientY });
@@ -382,8 +506,30 @@ function wirePasteAndDrop(inst) {
   ed.setOptions({
     editorProps: {
       ...ed.options.editorProps,
-      transformPastedHTML
+      transformPastedHTML,
+      transformPasted
     }
+  });
+  /* Ctrl/⌘ + 点击链接 = 新窗口打开(编辑态链接默认不跳转;各编辑器的通例,2026-12-08 v1.7.0)。
+     普通点击仍是定位光标,不受影响。在 mousedown 上响应而不只靠 click:Linux 版 Chrome 的 Ctrl+点击
+     走的是右键菜单(contextmenu),不会派发 click;mousedown 上拦下来,右键菜单也不弹。
+     Windows / macOS 上随后的 click 事件由时间戳挡掉,不会开两个窗口 */
+  let linkOpenedAt = 0;
+  const openHeldLink = (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.button !== 0) return false;
+    const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a) return false;
+    const r = normalizeHref(a.getAttribute('href') || '');
+    if (r.error) return false;
+    linkOpenedAt = Date.now();
+    window.open(r.href, '_blank', 'noopener');
+    return true;
+  };
+  ed.view.dom.addEventListener('mousedown', (e) => { if (openHeldLink(e)) e.preventDefault(); });
+  ed.view.dom.addEventListener('click', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.button !== 0 || e.defaultPrevented) return;
+    if (Date.now() - linkOpenedAt < 500) { e.preventDefault(); return; }
+    if (openHeldLink(e)) e.preventDefault();
   });
 }
 
@@ -404,6 +550,22 @@ function currentBlockLabel(ed) {
   return '正文 ▾';
 }
 
+/* 已是高亮块时再点「高亮块」:弹四色选择(语雀同款),而不是把它拆掉 */
+function openCalloutTypes(anchor, inst) {
+  const ed = inst.editor;
+  const menu = h('div', { class: 'lry-menu' }, CALLOUT_TYPES.map((t) => {
+    const c = findCalloutAt(ed.state.selection.$from);
+    const on = !!(c && c.kind === t.key);
+    return h('button', {
+      type: 'button',
+      class: 'lry-menu-item' + (on ? ' lry-menu-active' : ''),
+      onmousedown: (e) => e.preventDefault(),
+      onclick: () => { closePopover(); const cur = findCalloutAt(ed.state.selection.$from); if (cur) setCalloutType(ed, cur.pos, t.key); }
+    }, h('span', { class: 'lry-menu-text' }, (on ? '✓ ' : '') + '高亮块·' + t.label), h('span', { class: 'lry-menu-hint' }, '●'));
+  }));
+  popover(anchor, menu, { className: 'lry-turninto-pop' });
+}
+
 function openBubbleTurnInto(anchor, inst) {
   const ed = inst.editor;
   const items = [
@@ -412,12 +574,20 @@ function openBubbleTurnInto(anchor, inst) {
     { label: '标题 2', hint: 'H2', on: ed.isActive('heading', { level: 2 }), run: () => ed.chain().focus().setHeading({ level: 2 }).run() },
     { label: '标题 3', hint: 'H3', on: ed.isActive('heading', { level: 3 }), run: () => ed.chain().focus().setHeading({ level: 3 }).run() },
     { label: '标题 4', hint: 'H4', on: ed.isActive('heading', { level: 4 }), run: () => ed.chain().focus().setHeading({ level: 4 }).run() },
-    { label: '引用', hint: '>', on: ed.isActive('blockquote') && !findCalloutAt(ed.state.selection.$from), run: () => ed.chain().focus().toggleBlockquote().run() },
+    {
+      label: '引用', hint: '>', on: ed.isActive('blockquote') && !findCalloutAt(ed.state.selection.$from),
+      run: () => {
+        /* 高亮块 → 引用(2026-12-08 审计):只摘掉高亮类,引用壳保留。此前一律走 toggleBlockquote,
+           它在引用块里是"解除引用"——选"引用"的结果是整块被拆成正文 */
+        const c = findCalloutAt(ed.state.selection.$from);
+        if (c) ed.chain().focus().command(({ tr }) => { const n = tr.doc.nodeAt(c.pos); if (!n) return false; tr.setNodeMarkup(c.pos, undefined, { ...n.attrs, cls: null }); return true; }).run();
+        else ed.chain().focus().toggleBlockquote().run();
+      }
+    },
     {
       label: '高亮块', hint: 'ℹ', on: !!findCalloutAt(ed.state.selection.$from),
       run: () => {
-        const c = findCalloutAt(ed.state.selection.$from);
-        if (c) { ed.chain().focus().lift('blockquote').run(); return; }
+        if (findCalloutAt(ed.state.selection.$from)) { openCalloutTypes(anchor, inst); return; }
         ed.chain().focus().setBlockquote().updateAttributes('blockquote', { cls: 'lry-card lry-card-info' }).run();
       }
     },
@@ -461,10 +631,7 @@ function create(options) {
   if (!mount) throw new Error('[lry-editor] mount 元素不存在');
 
   /* 隐藏表单域:优先复用页面既有的(form.class 产出),否则自建 */
-  let textarea = pickEl(options.textarea, doc);
-  if (!textarea && typeof options.textarea === 'string') {
-    textarea = doc.querySelector('textarea[name="' + options.textarea + '"]');
-  }
+  let textarea = pickEl(options.textarea, doc); /* 字段名 / 选择器两种写法 pickEl 里都认了 */
 
   const wrapper = doc.createElement('div');
   const readonly = options.readonly === true;
@@ -508,7 +675,14 @@ function create(options) {
       },
       /* 修饰键状态(keydown/keyup/blur):剪贴板事件不带 ctrlKey/shiftKey,粘贴增强靠它判断 Ctrl/⌘+Shift+V */
       handleDOMEvents: {
-        keydown: (_view, event) => { trackModifiers(instance, 'keydown', event); return false; },
+        keydown: (_view, event) => {
+          trackModifiers(instance, 'keydown', event);
+          /* 焦点在编辑区里的输入控件(代码块文件名框、画板源码框…)时,按键不交给 ProseMirror 的快捷键处理(2026-12-08 审计):
+             它们按的是"编辑区上一次的选区"——在文件名框里按退格,正文里光标原来所在的段落被并进上一段 */
+          const t = event.target;
+          if (t && t.nodeType === 1 && _view.dom.contains(t) && /^(INPUT|TEXTAREA|SELECT)$/.test(t.nodeName)) return true;
+          return false;
+        },
         keyup: (_view, event) => { trackModifiers(instance, 'keyup', event); return false; },
         blur: () => { trackModifiers(instance, 'blur'); return false; }
       },
@@ -519,7 +693,8 @@ function create(options) {
         if (event.clipboardData && handlePasteEnhance(instance, event)) return true;
         if (handleCodeBlockPaste(instance, slice)) return true;
         if (event.clipboardData && handleMarkdownPaste(instance, event, event.clipboardData)) return true;
-        return false;
+        /* 以上都不接:按普通内容插入。标题开头的块级粘贴改插在标题之前(默认行为会把原标题拆掉) */
+        return pasteBeforeHeading(view, slice);
       }
     }
   });
@@ -535,10 +710,16 @@ function create(options) {
     if (syncTimer) clearTimeout(syncTimer);
     syncTimer = setTimeout(flush, 200);
   });
+  /* 编辑区失焦立即写回(2026-12-08 审计):200ms 防抖对"原生 submit"够用(捕获阶段会强制 flush),
+     但页面脚本用 $(form).serialize() 发 AJAX 时不触发 submit——点按钮的那一下先让编辑区失焦,
+     在这里补一次,草稿保存之类的序列化就拿得到最后敲进去的字 */
+  editor.on('blur', flush);
   const form = textarea.form || (wrapper.closest && wrapper.closest('form'));
   let submitHandler = null;
   if (form) {
-    submitHandler = () => flush();
+    /* 分栏模式下源码栏的改动要先进编辑器(2026-12-08 审计):getContent() 会走 _mdFlush,这里以前直接调 flush(),
+       绕开了它——在源码栏敲完字 250ms 内点提交,最后那段改动不在表单里 */
+    submitHandler = () => { if (instance._mdFlush) instance._mdFlush(); flush(); };
     form.addEventListener('submit', submitHandler, true);
   }
 
@@ -566,6 +747,8 @@ function create(options) {
     getContentTxt() { return editor.getText(); },
     setContent(html) {
       editor.commands.setContent(normalizeLegacyHtml(html || '', doc));
+      /* 分栏开着时,源码栏里挂起的转换任务会把这份新内容又换成旧源码(2026-12-08 审计) */
+      if (instance.mdApi && instance.mdApi.isActive() && instance.mdApi.resetFromEditor) instance.mdApi.resetFromEditor();
       flush();
     },
     focus() { editor.commands.focus(); },
@@ -580,8 +763,13 @@ function create(options) {
     },
     sync() { flush(); return this; },
     destroy() {
+      /* 全屏态下销毁(2026-12-08 审计):不先退全屏的话 body 的 overflow 永久留在 hidden、页面再不能滚动,
+         挂在 document 上的 Esc 监听也摘不掉 */
+      if (instance.wrapper.classList.contains('lry-fullscreen') && instance._toggleFullscreen) instance._toggleFullscreen();
+      closePopover(); /* 开着中的表情面板 / 行柄菜单 / 取色面板等是模块级单例:实例没了得由这里收掉,否则悬在页面上 */
       if (submitHandler && form) form.removeEventListener('submit', submitHandler, true);
       if (instance.mdApi && instance.mdApi.isActive()) instance.mdApi.toggle(); /* 退出分栏并 flush */
+      if (instance._mdDestroy) instance._mdDestroy(); /* 转换失败时上面的退出会被拒绝:实例要销毁了,强制收尾 */
       if (instance._extraKeyCleanup) instance._extraKeyCleanup(); /* Mod+/ 与 Mod+Alt+F */
       if (instance._writingCleanup) instance._writingCleanup(); /* 专注/打字机 */
       if (instance._slashCleanup) instance._slashCleanup();
@@ -594,7 +782,10 @@ function create(options) {
       flush();
       editor.destroy();
       if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
-      if (instances.get(textarea.name) === instance) instances.delete(textarea.name);
+      /* 登记键可能是 options.name(textarea 元素自己没有 name):销毁时按同一个键摘(2026-12-08 审计:
+         以前只按 textarea.name 摘,登记进去的实例永远留在表里,LRYEditor.get() 拿到的是已销毁的实例) */
+      const regKey = textarea.name || options.name;
+      if (regKey && instances.get(regKey) === instance) instances.delete(regKey);
     }
   };
     /* 画板等 NodeView 只拿得到 Tiptap 的 editor:留一个引用让它找得回实例(上传图片要 inst.options.module、开图片对话框要 inst) */
@@ -610,6 +801,8 @@ function create(options) {
   mountSlashMenu(instance);
   mountAiPanel(instance);
   mountOutlinePanel(instance);
+  /* 标题板块折叠:对回上次留下的折叠记录(readonly 态不折叠也不读记录) */
+  if (options.readonly !== true) mountHeadingFold(instance);
   mountAutosave(instance);
   /* 查找替换浮动条(2026-11-23):readonly 态不挂(无可编辑内容) */
   if (options.readonly !== true) mountFindReplace(instance);
@@ -631,17 +824,35 @@ function create(options) {
   /* 快捷键补充:Ctrl+K 链接 / Ctrl+F 查找 · Ctrl+H 替换(浮动条展开替换行)。
      Ctrl/⌘+Shift+H 是高亮(Ctrl+Shift+H 不是替换):带 Shift/Alt 的组合不在此处理——
      否则高亮生效后事件冒泡到此处仍会弹出替换栏并抢走焦点 */
+  /* 快捷键只在焦点位于可编辑区时生效(2026-12-08 审计):监听挂在整个编辑器外框上,而查找条、AI 面板、
+     工具栏的输入框都在外框里——在查找框里按 Ctrl+K 会被抢去弹"插入链接"并夺走焦点,Ctrl+/ 被抢去切
+     Markdown 分栏。另外编辑区里也有不可编辑的"岛"(代码块顶栏的文件名框、画布的文字框),同样不算 */
+  const inEditable = (e) => {
+    const root = editor.view.dom;
+    let t = e.target;
+    if (!t || t.nodeType !== 1 || !root.contains(t)) return false;
+    for (let n = t; n && n !== root; n = n.parentNode) {
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(n.nodeName)) return false;
+      if (n.getAttribute && n.getAttribute('contenteditable') === 'false') return false;
+    }
+    return true;
+  };
   const keydown = (e) => {
     if (e.isComposing) return;
     const mod = e.ctrlKey || e.metaKey;
     if (!mod || e.altKey) return;
     const k = e.key.toLowerCase();
+    /* 查找 / 替换在编辑器外框里的任何位置都响应:工具栏输入框、查找框自己——查找框开着时再按 Ctrl+H 是展开替换行 */
+    if (!e.shiftKey && (k === 'f' || k === 'h')) {
+      if (e.target && e.target.nodeType === 1 && !wrapper.contains(e.target)) return;
+      e.preventDefault();
+      DIALOGS.searchreplace(instance, k === 'h' ? 'replace' : undefined);
+      return;
+    }
+    if (!inEditable(e)) return;
     if (!e.shiftKey && k === 'k') {
       e.preventDefault();
       DIALOGS.link(instance);
-    } else if (!e.shiftKey && (k === 'f' || k === 'h')) {
-      e.preventDefault();
-      DIALOGS.searchreplace(instance, k === 'h' ? 'replace' : undefined);
     } else if (e.shiftKey && k === 'enter') {
       /* Ctrl/⌘+Shift+Enter 全屏切换(v1.5.0 快捷键补齐) */
       e.preventDefault();
@@ -656,7 +867,12 @@ function create(options) {
       if (e.isComposing) return;
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
-      if (e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') {
+      /* Markdown 源码栏是个 textarea,不算可编辑区;但分栏的开关必须在它里面也灵——在源码栏里写东西时想退出来,
+         手不该离开键盘去点「退出分栏」 */
+      const inEdit = inEditable(e);
+      const inSource = !inEdit && !!(e.target && e.target.classList && e.target.classList.contains('lry-md-src'));
+      if (!inEdit && !inSource) return;
+      if (inEdit && e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         insertFootnote(editor);
       } else if (!e.altKey && !e.shiftKey && e.key === '/' && instance.mdApi) {
@@ -691,22 +907,17 @@ if (typeof window !== 'undefined') {
   window.LRYEditor.get = (name) => instances.get(name) || null;
   window.LRYEditor.normalize = normalizeLegacyHtml;
   window.LRYEditor.instances = instances;
-  /* 适配器全局入口(开源版):LRYEditor.setAdapter(...) / createUrlAdapter */
-  import('./adapters.js').then((m) => {
-    window.LRYEditor.setAdapter = m.setAdapter;
-    window.LRYEditor.createUrlAdapter = m.createUrlAdapter;
-    window.LRYEditor.memoryAdapter = m.memoryAdapter;
-  });
   /* 纯逻辑钩子(判定/匹配/排版/导出等无 DOM 依赖的函数):供回归测试直接断言。
      不是公开 API,随时可能调整,业务代码勿依赖 */
-  Object.defineProperty(window.LRYEditor, '_internals', {
+  /* 同一个页面把脚本引了两次(两个编辑器各带一次 isload)时,第二次不再重复定义 */
+  if (!Object.prototype.hasOwnProperty.call(window.LRYEditor, '_internals')) Object.defineProperty(window.LRYEditor, '_internals', {
     value: {
       resolveContext, contextTools, collectMatches, typesetDoc, indentCode,
       computeStats, buildDocument, absoluteUrls, setCellBackground, cellBackgroundAt,
       normalizeHref, matchItems, buildGroups, isTrigger, insertAiResult, looksMarkdown,
       isWaitingLine, blankClickAction, tokenize, detectLanguage, themeClass,
       /* v1.5.0 */
-      mergeDirection, splitCellByDir, moveTopBlock, duplicateTopBlock, topBlockIndexAt,
+      mergeDirection, splitCellByDir, moveTopBlock, duplicateTopBlock, topBlockIndexAt, moveVisibleUnit, moveTopRange, remapHeadingFolds,
       activeTabIndex, findTabsAt, insertFootnote, removeFootnoteAndRenumber, jumpToFootnoteDef, jumpToFootnoteRef,
       nextFootnoteNumber, footnoteContextAt, shouldTakeSnapshot, pruneSnapshots, openImagePreview,
       fetchBookmarkMeta, openBookmarkDialog, openRenameTabDialog, hostOf, safeSrcUrl,
@@ -715,6 +926,13 @@ if (typeof window !== 'undefined') {
       findCalloutAt, findStatusAt, setCalloutType, setStatusType, CALLOUT_TYPES, STATUS_PRESETS,
       wrapSelectionWithPair, WRAP_PAIRS, panguText, fixCnPunctuation, activeHeadingPos, currentBlockLabel,
       applyMath, selectedMath, setMathForm, FORMULA_PALETTE,
+      /* v1.6.1 列表样式 */
+      listAt, setListAttrs, currentMarker, listLevel, bulletListClass, bulletStyleOf, normalizeStart, normalizeOrderedType, orderedTypeStyle, BULLET_STYLES, ORDERED_TYPES,
+      /* v1.7.0 审计轮 */
+      looksLikeMarkdown, looksLikeCode, shouldAutoLinkUrl, isRemoteImage, replaceImageSrc,
+      pasteBeforeHeading,
+      /* v1.8.0 标题板块折叠 */
+      eachHeading, sectionBlocks, sectionHasBody, enclosingHeading, foldTextKeys, foldFromTextKeys, outlineSig, headingFoldPlan, toggleHeadingFold, stepOverHidden,
       parseFlow, serializeFlow, nextNodeId, readNode, readEdge, encodeLabel, decodeLabel,
       flowAdd, flowAddEdge, flowReconnect, flowRemoveNode, flowRemoveEdge, flowShift,
       parseMind, serializeMind, flattenMind, sibling, detachMind, containsMind, readMindNode, writeMindNode,
@@ -731,6 +949,12 @@ if (typeof window !== 'undefined') {
       encodeClipboard, decodeClipboard, COPY_MARK, setMemory, getMemory, svgForExport, isSvgImageTextUnsafe, TOOL_ICON, TOOLS
     },
     enumerable: false
+  });
+  /* 适配器全局入口(开源版):LRYEditor.setAdapter(...) / createUrlAdapter */
+  import('./adapters.js').then((m) => {
+    window.LRYEditor.setAdapter = m.setAdapter;
+    window.LRYEditor.createUrlAdapter = m.createUrlAdapter;
+    window.LRYEditor.memoryAdapter = m.memoryAdapter;
   });
   /* form.class.php 的内联初始化脚本可能先于本 bundle 执行,靠本事件解锁 */
   try { window.dispatchEvent(new Event('lry-editor-ready')); } catch (e) { /* IE 兜底忽略 */ }

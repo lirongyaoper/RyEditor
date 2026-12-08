@@ -22,7 +22,7 @@
  * 文字里的引号:Mermaid 引号串内不接受 \" 转义,须写实体 #quot;(实测)。
  */
 
-const HEAD_RE = /^(graph|flowchart)\s+(TD|TB|LR|RL|BT)\s*$/i;
+const HEAD_RE = /^(graph|flowchart)(?:\s+(TD|TB|LR|RL|BT))?\s*;?\s*$/i;
 const SUBGRAPH_RE = /^subgraph\b\s*(.*)$/i;
 const STYLE_RE = /^style\s+([^\s,]+)\s+(.+)$/;
 const DIRECTION_RE = /^direction\s+(TD|TB|LR|RL|BT)\s*$/i;
@@ -46,38 +46,54 @@ export const SHAPES = {
 const SHAPE_LABELS = { rect: '矩形', rounded: '圆角', stadium: '胶囊', diamond: '菱形', circle: '圆形', para: '平行四边形', sub: '子程序', db: '数据库', hex: '六边形' };
 
 export const EDGE_TYPES = ['arrow', 'line', 'dotted', 'thick', 'circle', 'cross'];
-const EDGE_OP = { arrow: '-->', line: '---', dotted: '-.->', thick: '==>', circle: '--o', cross: '--x' };
+const EDGE_OP = {
+  arrow: '-->', line: '---', dotted: '-.->', thick: '==>', circle: '--o', cross: '--x',
+  dotted_line: '-.-', thick_line: '===',
+  bidir_arrow: '<-->', bidir_dotted: '<-.->', bidir_thick: '<==>', bidir_circle: 'o--o', bidir_cross: 'x--x'
+};
 const EDGE_LABELS = { arrow: '实线箭头', line: '实线无箭头', dotted: '虚线', thick: '粗线', circle: '圆端点', cross: '叉端点' };
 
 /* ---------- 文字编解码 ---------- */
+
+/* Mermaid 认的具名实体码(#quot; 与 &quot; 两种写法都认) */
+const NAMED = { quot: '"', amp: '&', lt: '<', gt: '>', apos: "'", nbsp: '\u00a0' };
+/* 文字里的这几个字符写成实体码:# 是实体码自己的前缀,& < > 会被 Mermaid 当成标签 */
+const ESC = { '#': '#35;', '&': '#amp;', '<': '#lt;', '>': '#gt;', '`': '#96;' };
 
 /** 标签文字(源码形态)→ 编辑用纯文本 */
 export function decodeLabel(raw) {
   let s = String(raw || '').trim();
   const q = /^"([\s\S]*)"$/.exec(s);
   if (q) s = q[1];
+  /* 先换行、只剥真实 HTML 标签(不伤 x < 10 && y > 5),最后单次扫描解全部实体码(防 #amp;lt; 双重解码) */
   return s
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/#quot;/gi, '"')
-    .replace(/#amp;/gi, '&')
-    .replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n))
-    .replace(/<[^>]+>/g, '')
+    .replace(/<\/?[a-zA-Z][^>]*>/g, '')
+    .replace(/&?#(\d+);|&?#([a-zA-Z][a-zA-Z0-9]*);|&([a-zA-Z][a-zA-Z0-9]*);/g, (m, num, hn, an) => {
+      if (num !== undefined) { const cp = +num; return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : ''; }
+      const c = NAMED[(hn || an).toLowerCase()];
+      return c === undefined ? m : c;
+    })
     .trim();
 }
 
 /** 编辑用纯文本 → 源码形态。空文字 Mermaid 不接受,用一个空格占位 */
 export function encodeLabel(text) {
   let s = String(text === undefined || text === null ? '' : text).replace(/\r\n?/g, '\n').replace(/^[ \t]+|[ \t]+$/g, '').replace(/\n{3,}/g, '\n\n');
-  s = s.replace(/\n/g, '<br/>').replace(/"/g, '#quot;').replace(/`/g, "'");
-  const safe = /^[^\s"(){}\[\]|;#<>&=\-]{1,40}$/.test(s);
+  /* 先转义文字自带的 # & < > `(反引号写成 #96; 保真,不再毁成单引号),再把换行写成 <br/>;
+     斜杠/反斜杠须加引号,避免 A[/api/] 被重读成平行四边形(2026-12-08 审计) */
+  s = s.replace(/[#&<>`]/g, (c) => ESC[c]).replace(/\n/g, '<br/>').replace(/"/g, '#quot;');
+  const safe = /^[^\s"(){}\[\]|;#<>&=\-\/\\`]{1,40}$/.test(s);
   if (!s) return '" "';
   return safe ? s : '"' + s + '"';
 }
 
-/* 连线文字:Mermaid 不接受空管道(-->||);含括号/竖线/分号等须加引号(实测),引号写成 #quot; */
+/* 连线文字:Mermaid 不接受空管道(-->||);含括号/竖线/分号等须加引号(实测),引号写成 #quot;。
+   换行写成 <br/>(2026-12-08 审计:此前直接压成空格,连线上敲的换行一保存就没了) */
 function encEdgeLabel(text) {
-  const t = String(text || '').replace(/\r\n?|\n/g, ' ').replace(/^[ ]+|[ ]+$/g, '');
+  let t = String(text || '').replace(/\r\n?/g, '\n').replace(/^[ \t]+|[ \t]+$/g, '').replace(/\n{3,}/g, '\n\n');
   if (!t) return '';
+  t = t.replace(/[#&<>]/g, (c) => ESC[c]).replace(/\n/g, '<br/>');
   return /[()\[\]{}|;"<>]/.test(t) ? '"' + t.replace(/"/g, '#quot;') + '"' : t;
 }
 
@@ -99,8 +115,9 @@ function readUntil(s, i, close) {
 }
 
 /* ---------- 读取节点引用 ---------- */
-/* id:到空白、定界符、连线起点(-- -. ==)为止;可含单个连字符与中文 */
-const ID_RE = /^(?:(?!--|-\.|==)[^\s\[\](){}<>&|="@])+/;
+/* id:到空白、定界符、连线起点(-- -. ==)、样式简写(:::)为止;可含单个连字符与中文 */
+const ID_RE = /^(?:(?!--|-\.|==|:::)[^\s\[\](){}<>&|="@])+/;
+const CLS_SHORTHAND_RE = /^:::([A-Za-z0-9_-]+)/;
 /* 方括号族的定界形态(由特殊到一般)。shape 为 raw 的(反向平行四边形等)原样保留定界,画布不给切换 */
 const BRACKET_FORMS = [
   { open: '[(', close: ')', tail: ']', shape: 'db' },
@@ -113,8 +130,8 @@ const BRACKET_FORMS = [
 ];
 
 /**
- * 读一个节点引用:id + 可选的形状定界。认不出返回 null。
- * @returns {{id:string,label:string,shape:string,start:number,end:number,open?:string,close?:string}|null}
+ * 读一个节点引用:id + 可选的形状定界 + 可选的 :::className 简写。认不出返回 null。
+ * @returns {{id:string,label:string,shape:string,cls?:string,start:number,end:number,open?:string,close?:string}|null}
  */
 export function readNode(s, i) {
   const m = ID_RE.exec(s.slice(i));
@@ -123,10 +140,15 @@ export function readNode(s, i) {
   let j = i + id.length;
   const first = s[j];
   const ref = { id, label: id, shape: 'bare', start: i };
+  const readTail = (end) => {
+    const cm = CLS_SHORTHAND_RE.exec(s.slice(end));
+    if (cm) { ref.cls = cm[1]; return end + cm[0].length; }
+    return end;
+  };
   const finish = (shape, open, close, inner, end) => {
     ref.shape = shape; ref.label = decodeLabel(inner);
     if (open !== undefined) { ref.open = open; ref.close = close; }
-    ref.end = end;
+    ref.end = readTail(end);
     return ref;
   };
   if (first === '[') {
@@ -165,12 +187,12 @@ export function readNode(s, i) {
     const r = readUntil(s, j + 1, ']');
     return r ? finish('raw', '>', ']', r.text, r.end) : null;
   }
-  ref.end = j;
+  ref.end = readTail(j);
   return ref;
 }
 
 /* ---------- 读取连线 ---------- */
-const EDGE_START_HEAD = /^(?:-{2,}|-\.+(?:-+\.+)*-?|=+)([>xo])/;
+const EDGE_START_HEAD = /^([<xo])?(?:-{2,}|-\.+(?:-+\.+)*-?|=+)([>xo])/;
 const EDGE_START = /^(?:-{2,}|-\.+(?:-+\.+)*-?|=+)/;
 /* 居中文字:-- 文字 --> / == 文字 ==> / -. 文字 .-> 。引号串整体读取(里面可以有 --) */
 const EDGE_MID_TEXT = /^\s+(?:"([^"]*)"|([^|\s"][^|]*?))\s*(?:(-{2,}|-\.+(?:-+\.+)*-?|=+)([>xo])?|(\.+->))/;
@@ -181,9 +203,10 @@ const EDGE_MID_TEXT = /^\s+(?:"([^"]*)"|([^|\s"][^|]*?))\s*(?:(-{2,}|-\.+(?:-+\.
  */
 export function readEdge(s, i) {
   let m = EDGE_START_HEAD.exec(s.slice(i));
+  let leftHead = '';
   let head = '';
   let n;
-  if (m) { head = m[1]; n = m[0].length; }
+  if (m) { leftHead = m[1] || ''; head = m[2]; n = m[0].length; }
   else {
     m = EDGE_START.exec(s.slice(i));
     if (!m) return null;
@@ -193,12 +216,13 @@ export function readEdge(s, i) {
   let j = i + n;
   let label = '';
   let dotted = op0.indexOf('.') >= 0;
-  if (s[j] === '|') {
-    const e = s.indexOf('|', j + 1);
-    if (e < 0) return null;
-    label = decodeLabel(s.slice(j + 1, e));
-    j = e + 1;
-  } else if (!head) {
+  const pipeAt = skipSp(s, j);
+  if (s[pipeAt] === '|') {
+    const r = readUntil(s, pipeAt + 1, '|');
+    if (!r) return null;
+    label = decodeLabel(r.text);
+    j = r.end;
+  } else if (!head && !leftHead) {
     const t = EDGE_MID_TEXT.exec(s.slice(j));
     if (t) {
       label = decodeLabel(t[1] !== undefined ? t[1] : t[2]);
@@ -210,7 +234,16 @@ export function readEdge(s, i) {
     }
   }
   const thick = op0.indexOf('=') >= 0;
-  const type = head === 'x' ? 'cross' : head === 'o' ? 'circle' : head === '>' ? (dotted ? 'dotted' : thick ? 'thick' : 'arrow') : (dotted ? 'dotted' : thick ? 'thick' : 'line');
+  let type;
+  if (leftHead) {
+    type = leftHead === 'x' && head === 'x' ? 'bidir_cross'
+      : leftHead === 'o' && head === 'o' ? 'bidir_circle'
+      : dotted ? 'bidir_dotted' : thick ? 'bidir_thick' : 'bidir_arrow';
+  } else {
+    type = head === 'x' ? 'cross' : head === 'o' ? 'circle'
+      : head === '>' ? (dotted ? 'dotted' : thick ? 'thick' : 'arrow')
+      : (dotted ? 'dotted_line' : thick ? 'thick_line' : 'line');
+  }
   return { type, label, end: j };
 }
 
@@ -219,19 +252,30 @@ export function readEdge(s, i) {
 const skipSp = (s, i) => { while (s[i] === ' ' || s[i] === '\t') i++; return i; };
 
 export function parseFlow(src) {
-  const text = String(src || '').replace(/\r\n?/g, '\n');
+  const text = String(src || '').replace(/\r\n?/g, '\n').replace(/\n?%% lry-layout v1\n%% [^\n]*(?=\n|$)/g, '');
   const lines = text.split('\n');
   let headIdx = -1;
   let head = null;
-  const lead = []; /* 头行之前的指令/注释(%%{init}%% 习惯写在最前),生成时仍放在头行之前 */
-  for (let k = 0; k < lines.length; k++) {
+  const lead = []; /* 头行之前的 YAML frontmatter / 指令 / 注释,生成时仍放在头行之前 */
+  let k0 = 0;
+  while (k0 < lines.length && !lines[k0].trim()) k0++;
+  if (k0 < lines.length && lines[k0].trim() === '---') {
+    let endFm = -1;
+    for (let j = k0 + 1; j < lines.length; j++) if (lines[j].trim() === '---') { endFm = j; break; }
+    if (endFm > k0) {
+      for (let j = k0; j <= endFm; j++) lead.push(lines[j]);
+      k0 = endFm + 1;
+    }
+  }
+  for (let k = k0; k < lines.length; k++) {
     const t = lines[k].trim();
     if (!t) continue;
     const hm = HEAD_RE.exec(t);
     if (hm) {
+      const dir = (hm[2] || 'TD').toUpperCase();
       head = {
         keyword: hm[1].toLowerCase() === 'graph' ? 'graph' : 'flowchart',
-        direction: hm[2].toUpperCase() === 'TB' ? 'TD' : hm[2].toUpperCase()
+        direction: dir === 'TB' ? 'TD' : dir
       };
       headIdx = k;
       break;
@@ -250,23 +294,32 @@ export function parseFlow(src) {
   let cur = null; /* 当前所在的 subgraph(null=顶层) */
   const container = () => (cur ? cur.items : model.items);
 
-  /* 登记节点引用。首次出现 → 记下"定义写在哪条语句里";此前只是被连线带过的裸节点、现在才给出定义 → 以定义为准 */
+  /* 登记节点引用。首次出现 → 记下"定义写在哪条语句里";此前只是被连线带过的裸节点、现在才给出定义:
+     同一作用域内则并进首次出现处;若定义落在不同子图里(先在外部连线引用、后在子图内定义),
+     把定义与归属留在子图内,绝不把节点踢出子图(2026-12-08 审计) */
   const register = (ref, item) => {
     let node = byId[ref.id];
     if (!node) {
-      node = byId[ref.id] = { id: ref.id, label: ref.label, shape: ref.shape, fill: null, styleRest: null, first: item, group: cur };
+      node = byId[ref.id] = { id: ref.id, label: ref.label, shape: ref.shape, cls: ref.cls || '', fill: null, styleRest: null, first: item, group: cur };
       if (ref.shape === 'raw') { node.open = ref.open; node.close = ref.close; }
       model.nodes.push(node);
       const nm = /^n(\d+)$/.exec(ref.id);
       if (nm) model.usedNums.add(+nm[1]);
       return { node, absorbed: false };
     }
+    if (ref.cls && !node.cls) node.cls = ref.cls;
     let absorbed = false;
     if (node.shape === 'bare' && ref.shape !== 'bare') {
       node.label = ref.label; node.shape = ref.shape;
       if (ref.shape === 'raw') { node.open = ref.open; node.close = ref.close; }
-      /* 这条后置定义已被并进首次出现处,生成时不再单写一行 */
-      absorbed = true;
+      if (node.group === cur) {
+        /* 同一作用域的后置定义并进首次出现处,生成时不再单写一行 */
+        absorbed = true;
+      } else {
+        /* 跨子图后置定义:把定义锚留在当前子图语句里,防止节点被吸出子图 */
+        node.first = item;
+        node.group = cur;
+      }
     }
     return { node, absorbed };
   };
@@ -298,14 +351,16 @@ export function parseFlow(src) {
     }
   };
 
-  /* 行尾注释(A --> B %% 说明)与顶层分号分段;引号/定界内的不算 */
+  /* 行尾注释(A --> B %% 说明)与顶层分号分段;引号 / 定界 / 管道标签 |…| 内的不算 */
   const cutLine = (t) => {
-    let depth = 0, quoted = false, cut = -1;
+    let depth = 0, quoted = false, inPipe = false, cut = -1;
     const semi = [];
     for (let i = 0; i < t.length; i++) {
       const c = t[i];
       if (quoted) { if (c === '"') quoted = false; continue; }
       if (c === '"') { quoted = true; continue; }
+      if (c === '|' && depth === 0) { inPipe = !inPipe; continue; }
+      if (inPipe) continue;
       if ('[({'.includes(c)) depth++;
       else if ('])}'.includes(c)) depth = Math.max(0, depth - 1);
       else if (c === ';' && depth === 0) semi.push(i);
@@ -383,12 +438,13 @@ export function parseFlow(src) {
 /* ---------- 生成 ---------- */
 
 function nodeDef(n) {
+  const cls = n.cls ? ':::' + n.cls : '';
   const label = encodeLabel(n.label);
-  if (n.shape === 'bare' && n.label === n.id) return n.id;
-  if (n.shape === 'bare') return n.id + '[' + label + ']';
-  if (n.shape === 'raw') return n.id + n.open + label + n.close;
+  if (n.shape === 'bare' && n.label === n.id) return n.id + cls;
+  if (n.shape === 'bare') return n.id + '[' + label + ']' + cls;
+  if (n.shape === 'raw') return n.id + n.open + label + n.close + cls;
   const sh = SHAPES[n.shape] || SHAPES.rect;
-  return n.id + sh.open + label + sh.close;
+  return n.id + sh.open + label + sh.close + cls;
 }
 
 /*
@@ -467,11 +523,15 @@ export function serializeFlow(model) {
   return out.join('\n');
 }
 
-/** 下一个可用的新节点 id:n1、n2…(避开已有节点与原样语句里出现过的) */
+/** 下一个可用的新节点 id:n1、n2…(避开已有节点、原样语句与子图标题里出现过的) */
 export function nextNodeId(model) {
   const used = new Set(model.usedNums || []);
   const scan = (items) => items.forEach((it) => {
-    if (it.t === 'g') scan(it.g.items);
+    if (it.t === 'g') {
+      /* 子图也占名字(subgraph n3[…]):撞上时连线接到子图框上,而不是节点(2026-12-08 审计) */
+      for (const m of it.g.head.matchAll(/\bn(\d+)\b/g)) used.add(+m[1]);
+      scan(it.g.items);
+    }
     else if (it.t === 'l') { for (const m of it.text.matchAll(/\bn(\d+)\b/g)) used.add(+m[1]); }
     else if (it.t === 'd') { it.refs.forEach((r) => { for (const m of (r.raw || '').matchAll(/\bn(\d+)\b/g)) used.add(+m[1]); }); }
   });
@@ -492,6 +552,8 @@ export function nextNodeId(model) {
 export function flowAdd(model, node, edge, group) {
   model.nodes.push(node);
   model.byId[node.id] = node;
+  const nm = /^n(\d+)$/.exec(node.id);
+  if (nm && model.usedNums) model.usedNums.add(+nm[1]);
   node.group = group || null;
   let item;
   if (edge) {
@@ -543,8 +605,21 @@ function flowPrune(model, predEdge, goneNode) {
       } else if (it.t === 'd') {
         it.refs = it.refs.filter((r) => model.byId[r.node.id]);
         if (!it.refs.length) items.splice(i, 1);
-      } else if (it.t === 'l' && it.styleId && goneNode && goneNode(it.styleId)) {
-        items.splice(i, 1);
+      } else if (it.t === 'l') {
+        /* linkStyle 按序号引用连线(Mermaid 以连线在全文的出现顺序编号):删线后序号随之重排。
+           带序号的行按下标映射改写;它引用的线全没了就删掉这行;linkStyle default 不带序号,原样保留。
+           此前不重排:第 0 条线删掉后,原本给第 1 条线的样式落到新的第 0 条(另一条线)上,
+           序号越界时 Mermaid 直接内部崩溃(2026-12-08 审计) */
+        const ls = /^(linkStyle\s+)([\d\s,]+)(\s.*)$/i.exec(it.text);
+        if (ls) {
+          const kept = ls[2].split(',').map((x) => x.trim()).filter(Boolean).map((x) => map[+x]).filter((x) => x >= 0);
+          if (!kept.length) { items.splice(i, 1); continue; }
+          it.text = ls[1] + kept.join(',') + ls[3];
+          continue;
+        }
+        if (it.styleId && goneNode && goneNode(it.styleId)) {
+          items.splice(i, 1);
+        }
       }
     }
   };

@@ -9,13 +9,14 @@ w.document.elementFromPoint = () => null;
 w.__toasts = [];
 w.layer = { msg: (message) => w.__toasts.push(String(message)) };
 w.eval(fs.readFileSync(new URL('../dist/lry-editor.js', import.meta.url), 'utf8'));
+const PKG_VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version; /* 编辑器版本的事实源 */
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.error('  FAIL ' + m); } };
 const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const doc = w.document;
 
 ok(!!w.LRYEditor && !!w.LRYEditor.create, 'global create');
-ok(w.LRYEditor.VERSION === '1.6.0', 'version 1.6.0 (got ' + w.LRYEditor.VERSION + ')');
+ok(w.LRYEditor.VERSION === PKG_VERSION, 'version 与 package.json 一致(' + w.LRYEditor.VERSION + ')');
 const inst = w.LRYEditor.create({ mount: doc.querySelector('#h'), textarea: 't', value: '<p>hello</p><ul class="lry-task"><li class="lry-task-item lry-task-done"><span class="lry-task-check">☑</span><div class="lry-task-body"><p>done</p></div></li></ul>', wordCount: false });
 ok(inst.getContent().includes('hello') && inst.getContent().includes('lry-task-done'), 'contract roundtrip');
 ok(inst.getContent().includes('task-done'), 'task done attr');
@@ -509,10 +510,12 @@ mini.destroy();
 const fullp = w.LRYEditor.create({ mount: '#pre_host', textarea: 'pre_content2', preset: 'full' });
 await tick();
 const fullCommands = fullp.toolbarConfig.flat().filter((x) => x !== '|');
-const renderedFull = new Set([...doc.querySelectorAll('#pre_host .lry-tool-btn')].map((b) => b.getAttribute('data-cmd')).filter(Boolean));
-/* 91 = 原 90 按钮 + v1.5.0 的「专注 / 打字机模式」 */
+/* 91 = 原 90 按钮 + v1.5.0 的「专注 / 打字机模式」。列表按钮旁的「样式」小箭头(v1.6.1)data-cmd 带 :style 后缀,单独断言 */
+const renderedFull = new Set([...doc.querySelectorAll('#pre_host .lry-tool-btn')].map((b) => b.getAttribute('data-cmd')).filter((c) => c && !/:style$/.test(c)));
+const splitBtns = [...doc.querySelectorAll('#pre_host .lry-tool-btn[data-cmd$=":style"]')].map((b) => b.getAttribute('data-cmd')).sort();
 ok(fullCommands.length === 91 && fullCommands.every((command) => renderedFull.has(command)) && renderedFull.size === 91,
   'preset full: 配置的 91 个命令全部渲染(缺:' + fullCommands.filter((command) => !renderedFull.has(command)).join(',') + ')');
+ok(splitBtns.join() === 'insertorderedlist:style,insertunorderedlist:style', 'preset full: 有序 / 无序列表各带一个「列表样式」小箭头(' + splitBtns.join() + ')');
 fullp.destroy();
 /* CMS 集成形态(以 YzmCMS 升级包的 form::editor() 为准):挂在既有隐藏 textarea 上、不带 textarea 选项;
    资源平铺在 plugin/lry-editor/(无 dist/),包根由 window.LRY_EDITOR_BASE 指定。
@@ -1128,10 +1131,379 @@ const ph2El = PH2.wrapper.querySelector('.ProseMirror p[data-placeholder]');
 ok(!ph2El || !ph2El.getAttribute('data-placeholder'), 'Placeholder:placeholder:false 时不显示提示');
 PH2.destroy();
 
+/* =====================================================================
+ * v1.7.0 审计轮(与主站同源修复 + 开源版差异:适配器层的粘贴外链图自动转存 / 预览所见即所得)
+ * 每一条在修复前都是失败用例。版本号读 package.json(事实源),升级时不必改这里。
+ * ===================================================================== */
+{
+  const setOf = async (x, html) => { x.setContent(html); await tick(15); return x.getContent(); };
+  const pasteEv = (x, data) => {
+    const ev = new w.Event('paste', { bubbles: true, cancelable: true });
+    ev.clipboardData = { files: [], types: Object.keys(data), getData: (t) => (data[t] === undefined ? '' : data[t]) };
+    x.editor.view.dom.dispatchEvent(ev);
+  };
+  const GH_TASK = '<ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" checked="" disabled="">已完成</li><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="">待办<ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="">子项</li></ul></li></li></ul>';
+  const TASK_WANT = '<ul class="lry-task"><li class="lry-task-item lry-task-done"><span class="lry-task-check">☑</span><div class="lry-task-body"><p>已完成</p></div></li><li class="lry-task-item"><span class="lry-task-check">☐</span><div class="lry-task-body"><p>待办</p><ul class="lry-task"><li class="lry-task-item"><span class="lry-task-check">☐</span><div class="lry-task-body"><p>子项</p></div></li></ul></div></li></ul>';
+  const A = mk('v17_a', '<p>x</p>', { images: true });
+
+  /* ---- 自动链接不再把文件名当网址 ---- */
+  ok(I.shouldAutoLinkUrl('https://a.b') && I.shouldAutoLinkUrl('//a.b/x') && I.shouldAutoLinkUrl('www.a.b') && I.shouldAutoLinkUrl('me@a.b') && I.shouldAutoLinkUrl('example.in/path'), 'v17 自动链接:带协议 / 协议相对 / www. / 邮箱 / 带路径的裸域名 → 识别');
+  ok(!I.shouldAutoLinkUrl('README.md') && !I.shouldAutoLinkUrl('main.py') && !I.shouldAutoLinkUrl('deploy.sh') && !I.shouldAutoLinkUrl('zh_CN.mo') && !I.shouldAutoLinkUrl(''), 'v17 自动链接:文件名样的裸域名 / 带下划线的主机 / 空串 → 不识别');
+  {
+    const typed = async (s) => { A.editor.commands.setContent('<p>x</p>'); A.editor.commands.setTextSelection(3); pasteEv(A, { 'text/plain': s }); await tick(50); return A.getContent().indexOf('<a ') >= 0; };
+    const no = ['README.md', 'main.py', 'deploy.sh', 'tool.rs', 'libssl.so', '见 README.md 说明'];
+    const yes = ['example.com', 'example.com/path', 'www.example.com', 'https://example.com/a', 'me@example.com'];
+    const badNo = [], badYes = [];
+    for (const s of no) if (await typed(s)) badNo.push(s);
+    for (const s of yes) if (!(await typed(s))) badYes.push(s);
+    ok(badNo.length === 0, 'v17 输入 / 粘贴文件名不自动转链接(误转:' + badNo.join(' ') + ')');
+    ok(badYes.length === 0, 'v17 真网址照常自动转链接(漏转:' + badYes.join(' ') + ')');
+  }
+
+  /* ---- 存量内容归一化 ---- */
+  ok((await setOf(A, '<p><a name="top">返回顶部</a>后文</p>')) === '<p><a name="top"></a>返回顶部后文</p>', 'v17 带内容的锚点:文字不丢(锚点拆成空标签)');
+  ok((await setOf(A, '<p><a id="note">文字</a></p>')) === '<p><a name="note"></a>文字</p>', 'v17 HTML5 锚点(id)转成 name');
+  ok(/<img src="\/uploads\/a.png" width="300" height="200"/.test(await setOf(A, '<p><img src="/uploads/a.png" style="width: 300px; height: 200px"></p>')), 'v17 图片 style 里的宽高 → width/height 属性');
+  ok((await setOf(A, '<pre class="brush:html;toolbar:false;">&lt;a&nbsp;href="x"&gt;&nbsp;&nbsp;&lt;/a&gt;</pre>')) === '<pre class="brush:html;toolbar:false;">&lt;a href="x"&gt;  &lt;/a&gt;</pre>', 'v17 代码块里的不换行空格还原成普通空格');
+  ok(/font-size: 18px/.test(await setOf(A, '<p>我喜欢<span style="font-size: 18px;"><strong><span style="color: rgb(227, 108, 9);">8小时工作制</span></strong></span>。</p>')), 'v17 嵌套 span:外层字号不被里层颜色顶掉');
+  ok(/line-height: 2/.test(await setOf(A, '<p><span style="line-height: 2;">行距</span></p>')), 'v17 未建模的行内属性(行距)保留');
+
+  /* ---- 粘贴:任务清单 / 列表 / 纯文本里的 # 注释 ---- */
+  {
+    const forms = [
+      ['Tiptap 系 data-type 写法', '<ul data-type="taskList"><li data-type="taskItem" data-checked="true">已完成</li><li data-type="taskItem">待办<ul data-type="taskList"><li data-type="taskItem">子项</li></ul></li></ul>'],
+      ['GitHub / Typora 导出', GH_TASK],
+      ['本站契约形态', TASK_WANT]
+    ];
+    for (const [label, html] of forms) {
+      A.editor.commands.setContent('<p>x</p>');
+      A.editor.commands.setTextSelection(3);
+      pasteEv(A, { 'text/html': html, 'text/plain': 'x' });
+      await tick(60);
+      ok(A.getContent() === '<p>x</p>' + TASK_WANT, 'v17 粘贴任务清单(' + label + '):首项与勾选态都在、父子关系正确(' + A.getContent().slice(0, 140) + ')');
+    }
+    A.editor.commands.setContent('<p>x</p>');
+    A.editor.commands.setTextSelection(3);
+    pasteEv(A, { 'text/html': '<ul><li><p>甲</p></li><li><p>乙</p></li></ul>', 'text/plain': 'x' });
+    await tick(60);
+    ok(A.getContent() === '<p>x</p><ul><li>甲</li><li>乙</li></ul>', 'v17 粘贴普通列表到段落末尾:两项都在(此前首项被并进段落)(' + A.getContent() + ')');
+    for (const text of ['nginx -t\n# 重载配置\nsystemctl reload nginx', '# 备份数据库\nmysqldump -u root db > bak.sql']) {
+      A.editor.commands.setContent('<p>x</p>');
+      A.editor.commands.setTextSelection(3);
+      pasteEv(A, { 'text/plain': text });
+      await tick(60);
+      ok(!/<h[1-6]/.test(A.getContent()), 'v17 粘贴带 # 注释的命令文本不当成 Markdown 标题');
+    }
+    ok(I.looksLikeMarkdown('# 标题\n\n- 甲\n\n**粗**') && !I.looksLikeMarkdown('server {\n  listen 80;\n  # 注释\n  root /var/www;\n}'), 'v17 Markdown 判定:真 Markdown 识别、配置片段不误判');
+  }
+
+  /* ---- 转大小写 / 字数 / 多格选区 / 代码块语言下拉 ---- */
+  await setOf(A, '<p>second paragraph</p><p><img src="/uploads/a.png"></p>');
+  A.editor.commands.selectAll();
+  A.wrapper.querySelector('[data-cmd=touppercase]').click();
+  await tick(30);
+  ok(/SECOND PARAGRAPH/.test(A.getContent()) && /<img src="\/uploads\/a.png"/.test(A.getContent()), 'v17 转大写:文字变了,图片还在(此前图片被删)');
+  ok(I.computeStats(A.editor.state.doc).words === 2, 'v17 字数统计:"SECOND PARAGRAPH" 两个词,图片不算(此前跨块拼词)');
+  await setOf(A, '<table><tbody><tr><td>甲</td><td>乙</td></tr><tr><td>丙</td><td>丁</td></tr></tbody></table>');
+  {
+    const cp = [];
+    A.editor.state.doc.descendants((n, pos) => { if (n.type.name === 'tableCell') cp.push(pos); });
+    A.editor.commands.setTextSelection(cp[0] + 2);
+    A.editor.commands.setCellSelection({ anchorCell: cp[0], headCell: cp[3] });
+    I.setCellBackground(A.editor, '#ffff00');
+    await tick(20);
+    let painted = 0, cells = 0;
+    A.editor.state.doc.descendants((n) => { if (n.type.name === 'tableCell') { cells++; if (/background-color:\s*#ffff00/i.test(n.attrs.style || '')) painted++; } });
+    ok(cells === 4 && painted === 4, 'v17 多格选区设背景色:四格全部生效(实际 ' + painted + '/' + cells + ')');
+  }
+  await setOf(A, '<pre class="brush:js;toolbar:false;">const a = 1;</pre>');
+  await tick(60);
+  {
+    const langBtn = A.wrapper.querySelector('.lry-codebar-lang');
+    langBtn.dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    langBtn.click();
+    const search = () => doc.querySelector('.lry-codelang-search');
+    ok(!!search(), 'v17 代码块:点语言名弹出语言表');
+    search().dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await tick(30);
+    ok(/brush:js;/.test(A.getContent()), 'v17 代码块:不输入直接回车语言不变(此前变成 ActionScript)');
+    langBtn.click();
+    /* 没输过滤词时从当前语言(JavaScript,表里第一项)出发按 ↓:落到第二项;↑ 回到当前语言 */
+    const focusName = () => { const el = doc.querySelector('.lry-codelang-pop .lry-menu-item.lry-menu-focus .lry-menu-text'); return el ? el.textContent : ''; };
+    search().dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    const downName = focusName();
+    ok(downName !== '' && downName !== 'JavaScript', 'v17 代码块:没输过滤词按 ↓,高亮从当前语言往下走一项(' + downName + ')');
+    search().dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+    ok(focusName() === 'JavaScript', 'v17 代码块:↑ 回到当前语言');
+    search().value = 'py';
+    search().dispatchEvent(new w.Event('input'));
+    ok(focusName() === 'Python', 'v17 代码块:输了过滤词首项预选');
+    search().dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await tick(30);
+    ok(/brush:python/.test(A.getContent()), 'v17 代码块:回车选中预选项(' + A.getContent() + ')');
+  }
+
+  /* ---- 自动保存:同名字段键名不撞车;配额满了有提示 ---- */
+  {
+    const d1 = doc.createElement('div'); d1.id = 'v17_d1'; doc.body.appendChild(d1);
+    const d2 = doc.createElement('div'); d2.id = 'v17_d2'; doc.body.appendChild(d2);
+    const a1 = w.LRYEditor.create({ mount: d1, textarea: 'v17_same', value: '<p>甲的内容</p>', wordCount: false, elementPath: false });
+    const a2 = w.LRYEditor.create({ mount: d2, textarea: 'v17_same', value: '<p>乙的内容</p>', wordCount: false, elementPath: false });
+    a1.editor.commands.insertContent('改');
+    a2.editor.commands.insertContent('动');
+    await tick(2300);
+    const keys = Object.keys(w.localStorage).filter((k) => /^lry-autosave-/.test(k) && k.indexOf('v17_same') >= 0 && !/-snaps$/.test(k)).sort();
+    ok(keys.length === 2, 'v17 自动保存:同页两个同名字段的实例草稿键不撞车(' + keys.length + ' 个)');
+    const vals = keys.map((k) => JSON.parse(w.localStorage.getItem(k)).html);
+    ok(vals.some((v) => v.indexOf('甲的内容') >= 0) && vals.some((v) => v.indexOf('乙的内容') >= 0), 'v17 自动保存:两份草稿各是各的内容');
+    const orig = w.Storage.prototype.setItem;
+    w.Storage.prototype.setItem = function () { throw new w.DOMException('QuotaExceededError', 'QuotaExceededError'); };
+    a1.editor.commands.insertContent('再改');
+    await tick(2300);
+    w.Storage.prototype.setItem = orig;
+    ok(w.__toasts.some((t) => t.indexOf('本地存储空间已满') >= 0), 'v17 自动保存:草稿写不进去时有提示(此前一声不吭)');
+    a1.destroy(); a2.destroy();
+    try { w.localStorage.clear(); } catch (e) { /* ignore */ }
+  }
+
+  /* ---- v1.6.1 列表样式:项目符号 / 起始编号 / 序号样式 ---- */
+  {
+    await setOf(A, '<ol start="3" type="a" style="list-style-type: lower-alpha;"><li>甲</li></ol><ul class="lry-list-square"><li>乙</li></ul>');
+    const html = A.getContent();
+    ok(/<ol start="3" type="a" style="list-style-type: lower-alpha;">/.test(html) && /<ul class="lry-list-square">/.test(html), 'v17 列表样式契约往返:起始编号 / 序号类型 / 项目符号类名原样保留(' + html + ')');
+    ok(typeof I.setListAttrs === 'function' && typeof I.normalizeOrderedType === 'function' && I.BULLET_STYLES.length >= 4 && I.ORDERED_TYPES.length === 5, 'v17 列表样式:五种序号类型与项目符号选项已导出');
+    ok(!!A.wrapper.querySelector('[data-cmd="insertorderedlist:style"]') && !!A.wrapper.querySelector('[data-cmd="insertunorderedlist:style"]'), 'v17 列表样式:列表按钮旁有「样式」小箭头');
+    A.editor.commands.setContent('<ul><li><p>项</p></li></ul>');
+    A.editor.commands.setTextSelection(3);
+    ok(I.setListAttrs(A.editor, 'bulletList', { listStyle: 'dash' }) === true && A.getContent() === '<ul class="lry-list-dash"><li>项</li></ul>', 'v17 列表样式:setListAttrs 换项目符号,写进类名(' + A.getContent() + ')');
+    ok(I.setListAttrs(A.editor, 'bulletList', { listStyle: 'dash' }) === false, 'v17 列表样式:值没变化返回 false');
+    ok(I.bulletStyleOf(A.wrapper.querySelector('ul')) === 'dash', 'v17 列表样式:bulletStyleOf 从 DOM 读出当前符号');
+  }
+
+  /* ---- Markdown 内核往返(经编辑器) ---- */
+  {
+    const rt = async (html) => {
+      const stored = await setOf(A, html);
+      const md = I.htmlToMarkdown(stored, { preserveLeadingNbsp: true });
+      const back = await setOf(A, I.markdownToHtml(md));
+      return { stored, md, back, same: back === stored };
+    };
+    const mdCases = [
+      ['任务清单', '- [x] 已完成\n- [ ] 待办\n  - 子项\n'],
+      ['非数字脚注标签', '正文一[^note]正文二[^tip]\n\n[^note]: 第一条\n[^tip]: 第二条\n'],
+      ['手写缩进代码块', '说明\n\n    a ==x== $y$ [^1]\n    b\n']
+    ];
+    for (const [label, md] of mdCases) {
+      const r = await rt(I.markdownToHtml(md));
+      ok(r.same, 'v17 Markdown 往返 ' + label + ':逐字一致' + (r.same ? '' : '(' + r.back.slice(0, 160) + ')'));
+    }
+    const htmlCases = [
+      ['契约标记独占行', '<p>[hide]</p><p>隐藏内容</p><p>[/hide]</p>'],
+      ['代码块文件名与换行', '<pre class="brush:js;toolbar:false;lry-code-wrap" title="app.js">let a = 1;</pre>'],
+      ['图片 alt 含括号', '<p><img src="/uploads/a.png" alt="图 [1] (甲)"></p>'],
+      ['段落行首 :::', '<p>:::info 不是容器</p>'],
+      ['整段短横线', '<p>---</p>'],
+      ['硬换行', '<p>第一行<br>第二行</p>'],
+      ['中间的空段落', '<p>甲</p><p><br></p><p>乙</p>'],
+      ['锚点', '<p><a name="top"></a></p><p>正文<a name="s1"></a>后文</p>'],
+      ['段首缩进', '<p>&nbsp;&nbsp;&nbsp;&nbsp;缩进正文</p><p>&nbsp; 第二段</p>']
+    ];
+    for (const [label, html] of htmlCases) {
+      const r = await rt(html);
+      ok(r.same, 'v17 Markdown 往返 ' + label + ':逐字一致' + (r.same ? '' : '(' + r.md.slice(0, 120) + ' → ' + r.back.slice(0, 160) + ')'));
+    }
+    const r1 = await setOf(A, I.markdownToHtml('- [x] 已完成\n- [ ] 待办\n  - 子项\n'));
+    ok(I.htmlToMarkdown(r1) === '- [x] 已完成\n- [ ] 待办\n  - 子项\n', 'v17 任务清单导出成标准任务列表语法');
+  }
+
+  /* ---- 分栏同步:预览侧改动 + 400ms 内源码栏键入,两处都保留;未变的块不重建 ---- */
+  {
+    const B = mk('v17_md', '<p>表前</p><table style="width: 100%;"><colgroup><col style="min-width: 25px;"><col style="min-width: 25px;"></colgroup><tbody><tr><td>甲</td><td>乙</td></tr></tbody></table><p><span style="color: rgb(255, 0, 0);">红字段落</span></p><p>末段</p>');
+    await B.mdApi.toggle();
+    await tick(100);
+    const ta = () => doc.querySelector('.lry-md-src');
+    ok(!!ta(), 'v17 分栏:进入后源码栏出现');
+    B.editor.commands.setTextSelection(2); /* 「表前」两字之间 */
+    B.editor.commands.insertContent('[预览改]');
+    const t = ta();
+    t.value += '源码加的字';
+    t.setSelectionRange(t.value.length, t.value.length);
+    t.dispatchEvent(new w.Event('input', { bubbles: true }));
+    await tick(450);
+    const after = B.getContent();
+    ok(/表\[预览改\]前/.test(after) && /源码加的字/.test(after), 'v17 分栏:预览侧改动 + 400ms 内源码栏键入,两处都保留(此前预览那次被覆盖)(' + after.slice(0, 120) + ')');
+    await tick(450);
+    const before = [B.editor.state.doc.child(0), B.editor.state.doc.child(1), B.editor.state.doc.child(2)];
+    const t2 = ta();
+    t2.value = t2.value.replace('末段', '末段改');
+    t2.dispatchEvent(new w.Event('input', { bubbles: true }));
+    await tick(450);
+    ok(B.editor.state.doc.child(1) === before[1] && B.editor.state.doc.child(2) === before[2] && /末段改/.test(B.editor.state.doc.lastChild.textContent), 'v17 分栏:改末段时表格与彩色段落原样保留(此前每键重建其后的块)');
+    await B.mdApi.toggle();
+    B.destroy();
+  }
+
+  /* ---- 画布语法层 ---- */
+  {
+    const flowEdit = (src, fn) => { const r = I.parseFlow(src); if (!r.ok) return '(解析失败)'; fn(r.model); return I.serializeFlow(r.model); };
+    let out = flowEdit('graph TD\n  A --> B\n  B --> C\n  C --> D\n  linkStyle 0,1 stroke:red\n  linkStyle default interpolate basis\n  linkStyle 2 stroke:blue', (m) => I.flowRemoveEdge(m, 0));
+    ok(out === 'graph TD\nA\nB\nB --> C\nC --> D\nlinkStyle 0 stroke:red\nlinkStyle default interpolate basis\nlinkStyle 1 stroke:blue', 'v17 画布:删线后 linkStyle 序号重排(样式不搬到别的线上)');
+    out = flowEdit('graph TD\n  A --> B\n  linkStyle 0 stroke:red', (m) => I.flowRemoveEdge(m, 0));
+    ok(out === 'graph TD\nA\nB', 'v17 画布:样式引用的线全删了,这一行一并去掉');
+    ok(I.decodeLabel('&#128512;') === '😀' && I.decodeLabel('a #amp; b #lt;c#gt;') === 'a & b <c>', 'v17 画布:数字实体按码点解码、具名实体解码');
+    ok(I.decodeLabel(I.encodeLabel('a < b & c #1\n第二行')) === 'a < b & c #1\n第二行', 'v17 画布:标签含 < > & # 与换行往返不丢');
+    const r1 = I.parseFlow('graph TD\n  A -->|"第一行<br/>第二行"| B');
+    ok(r1.ok && r1.model.edges[0].label === '第一行\n第二行', 'v17 画布:连线文字里的换行读成换行');
+    const r2 = I.parseFlow('graph TD\n  subgraph n3[组]\n  end\n  n1 --> n2');
+    ok(I.nextNodeId(r2.model) === 'n4', 'v17 画布:新节点 id 避开子图名');
+    let r = I.parseClass('classDiagram\n  class Animal\n  style Animal fill:#f9f,stroke:#333,stroke-width:4px\n  Animal : +name');
+    I.classRename(r.model, r.model.byId.Animal, '动物');
+    out = I.serializeClass(r.model);
+    ok(/cssClass "动物" lryF9F\n/.test(out) && /classDef lryF9F fill:#f9f,stroke:#333,stroke-width:4px/.test(out), 'v17 画布:类图改名后描边等声明并入 classDef');
+    r = I.parseClass('classDiagram\n  direction TB\n  class A\n  direction LR\n  class B');
+    I.classSetDirection(r.model, 'RL');
+    out = I.serializeClass(r.model);
+    ok(!/direction (TB|LR)/.test(out) && (out.match(/direction RL/g) || []).length === 2, 'v17 画布:多条 direction 全部改写');
+    const src2 = 'graph TD\n  A --> B\n%% lry-layout v1\n%% {"v":1,"n":{"A":[1,2]}}\n%% lry-layout v1\n%% {"v":1,"n":{"B":[5,6]}}';
+    const lay = I.parseLayout(src2);
+    ok(!!lay.n.B && lay.n.B[0] === 5 && !lay.n.A && I.stripLayout(src2) === 'graph TD\n  A --> B', 'v17 画布:两个布局块以最后一块为准、去掉时全去掉');
+    const rm = I.parseMind('mindmap\n  root\n    a\n    %% 说明\n      b\n');
+    ok(rm.ok && I.serializeMind(rm.model) === 'mindmap\n  root\n    a\n    %% 说明\n      b', 'v17 画布:思维导图中间的注释留在原位');
+    const CB = await import('../src/diagram/clipboard.js');
+    const text = CB.encodeClipboard({ kind: 'flow', nodes: [{ id: 'a', label: 'x', shape: 'rect', fill: '#fff" onmouseover="alert(1)' }], edges: [{ from: 'a', to: 'zzz' }, { from: 'a', to: 'a', type: 'arrow', label: 5 }], items: [null, { k: 'line', a: { n: 'x' }, b: 'oops' }] });
+    const pay = CB.decodeClipboard(text);
+    ok(pay && pay.nodes[0].fill === '' && pay.edges.length === 1 && pay.edges[0].label === '' && pay.items.length === 1 && Array.isArray(pay.items[0].b), 'v17 画布:系统剪贴板里的画板内容逐字段校验');
+    const good = { kind: 'flow', v: 1, nodes: [{ id: 'A', label: '含 <尖括号> & "引号"' }], edges: [], items: [{ id: 'i1', k: 'text', x: 1, y: 2, t: '文字' }], pos: { A: [12.34, 56.78] } };
+    ok(JSON.stringify(CB.decodeClipboard(CB.encodeClipboard(good))) === JSON.stringify(Object.assign({ v: 1 }, good)), 'v17 画布:合规的剪贴板内容原样读回');
+  }
+
+  /* ---- 新功能:粘贴外链图自动转存(适配器层) ---- */
+  {
+    /* 直接调 src 模块时,模块里用到的 window / document 要指向 jsdom(和上面 md-core 的用法一样) */
+    const gWin = globalThis.window, gDoc = globalThis.document;
+    globalThis.window = w; globalThis.document = doc;
+    const U = await import('../src/upload.js');
+    ok(U.isRemoteImage('https://cdn.example.com/a.png') && !U.isRemoteImage('http://localhost/a.png') && !U.isRemoteImage('//cdn.example.com/a.png') && !U.isRemoteImage('data:image/png;base64,xx') && !U.isRemoteImage('/uploads/a.png'), 'v17 外链图判定:只认别的站点上的 http(s) 地址');
+    ok((await import('../src/adapters.js')).memoryAdapter.autoCatchRemote === false, 'v17 自动转存:默认 memory 适配器不参与(浏览器里直接抓外站图受跨域限制)');
+    const { createUrlAdapter: mkUrl } = await import('../src/adapters.js');
+    ok(mkUrl({}).autoCatchRemote === true && mkUrl({ autoCatchRemote: false }).autoCatchRemote === false, 'v17 自动转存:url 适配器默认参与,可用 autoCatchRemote:false 关掉');
+    const calls = [];
+    const adapter = {
+      name: 'v17-probe',
+      async upload(file) { return { url: '/probe/' + file.name }; },
+      async list() { return { list: [], total: 0 }; },
+      async catch(sources) { calls.push(sources.slice()); return { state: 'SUCCESS', list: sources.map((s) => ({ state: s.indexOf('bad') >= 0 ? 'ERROR' : 'SUCCESS', url: '/store/' + s.split('/').pop().split('?')[0], source: s.replace(/&/g, '&amp;') })) }; },
+      async ai() { return ''; }
+    };
+    /* ① 适配器没声明 autoCatchRemote:粘贴外链图不发请求 */
+    const d = doc.createElement('div'); d.id = 'v17_r1'; doc.body.appendChild(d);
+    const R1 = w.LRYEditor.create({ mount: d, textarea: 'v17_r1', value: '<p>甲</p>', wordCount: false, elementPath: false, adapter });
+    R1.editor.commands.setTextSelection(2);
+    pasteEv(R1, { 'text/html': '<p><img src="https://cdn.example.com/a.png"></p>' });
+    await tick(1100);
+    ok(calls.length === 0, 'v17 自动转存:适配器未声明 autoCatchRemote 时不发请求(「图转存」按钮照常可用)');
+    R1.destroy();
+    /* ② 声明了:只转这次粘贴新带进来的 */
+    const d2 = doc.createElement('div'); d2.id = 'v17_r2'; doc.body.appendChild(d2);
+    const R2 = w.LRYEditor.create({ mount: d2, textarea: 'v17_r2', value: '<p>甲</p><p><img src="https://old.example.com/old.png"></p>', wordCount: false, elementPath: false, adapter: Object.assign({ autoCatchRemote: true }, adapter) });
+    await tick(30); /* 粘贴监听在 create 事件(下一个事件循环)里挂上 */
+    R2.editor.commands.setTextSelection(2);
+    pasteEv(R2, { 'text/html': '<p><img src="https://cdn.example.com/a.png?w=1&h=2"><img src="https://cdn.example.com/bad.png"><img src="https://old.example.com/old2.png"><img src="http://localhost/local.png"></p>' });
+    await tick(1100);
+    ok(calls.length === 1 && JSON.stringify(calls[0]) === JSON.stringify(['https://cdn.example.com/a.png?w=1&h=2', 'https://cdn.example.com/bad.png']), 'v17 自动转存:只请求这次新带进来的外链图(文章里原有的、本站的、域名此前已在文章里出现过的都不转)' + JSON.stringify(calls));
+    const h2 = R2.getContent();
+    ok(/<img src="\/store\/a.png">/.test(h2) && /cdn\.example\.com\/bad\.png/.test(h2) && /old2\.png/.test(h2) && /localhost\/local\.png/.test(h2), 'v17 自动转存:转存的换成新地址,转不成 / 不该转的原地址保留(' + h2.slice(0, 200) + ')');
+    ok(w.__toasts.splice(0).some((m) => m.indexOf('已转存 1 张外链图片') >= 0), 'v17 自动转存:有结果提示');
+    R2.editor.commands.setContent('<p>x</p>');
+    R2.editor.commands.setTextSelection(2);
+    pasteEv(R2, { 'text/html': '<p><img src="https://cdn.example.com/bad.png"></p>' });
+    await tick(1100);
+    ok(calls.length === 1, 'v17 自动转存:转不成的地址不再重复请求');
+    /* ③「图转存」:source 被后端转义过也换得上;按地址定位替换 */
+    const fakeInst = (catchFn) => ({ options: { adapter: Object.assign({}, adapter, { catch: catchFn }) } });
+    const map = await U.catchRemoteMap(['https://x.example/a.png?w=800&h=600', 'https://x.example/b.png'], fakeInst(async () => ({ state: 'SUCCESS', list: [{ state: 'SUCCESS', url: '/s/a.png', source: 'https://x.example/a.png?w=800&amp;h=600' }, { state: 'ERROR' }] })));
+    ok(map.size === 1 && map.get('https://x.example/a.png?w=800&h=600') === '/s/a.png', 'v17 图转存:后端回的 source 被 HTML 转义过(查询串里的 &)也对得上');
+    const map2 = await U.catchRemoteMap(['https://x.example/a.png', 'https://x.example/b.png'], fakeInst(async () => ({ state: 'SUCCESS', list: [{ state: 'SUCCESS', url: '/s/a.png' }, { state: 'SUCCESS', url: '/s/b.png' }] })));
+    ok(map2.size === 2 && map2.get('https://x.example/b.png') === '/s/b.png', 'v17 图转存:后端没回 source、但条数对得上时按顺序对应');
+    const map3 = await U.catchRemoteMap(['https://x.example/a.png', 'https://x.example/b.png'], fakeInst(async () => ({ state: 'SUCCESS', list: [{ state: 'SUCCESS', url: '/s/b.png' }] })));
+    ok(map3.size === 0, 'v17 图转存:后端跳过了地址又没回 source 时宁可不换,也不换错');
+    R2.editor.commands.setContent('<p><img src="https://cdn.example.com/bad.png"></p>');
+    ok(U.replaceImageSrc(R2.editor, new Map([['https://cdn.example.com/bad.png', '/store/fixed.png']])) === 1 && /\/store\/fixed\.png/.test(R2.getContent()), 'v17 图转存:按旧地址定位替换图片');
+    R2.destroy();
+    if (gWin === undefined) delete globalThis.window; else globalThis.window = gWin;
+    if (gDoc === undefined) delete globalThis.document; else globalThis.document = gDoc;
+  }
+
+  /* ---- 新功能:Ctrl/⌘ + 点击链接新窗口打开;预览所见即所得 ---- */
+  {
+    const C = mk('v17_link', '<p>看 <a href="https://a.b/c">链接</a> 与 <a href="javascript:alert(1)">坏链接</a></p>');
+    const opened = [];
+    const origOpen = w.open;
+    w.open = (u, n, f) => { opened.push([u, n, f]); return null; };
+    const a = C.wrapper.querySelector('.ProseMirror a');
+    a.dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+    a.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    ok(opened.length === 0, 'v17 链接:普通点击 / 按下不跳转');
+    a.dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true, ctrlKey: true, button: 0 }));
+    a.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true, button: 0 }));
+    ok(JSON.stringify(opened) === JSON.stringify([['https://a.b/c', '_blank', 'noopener']]), 'v17 链接:Ctrl+点击新窗口打开一次(带 noopener;mousedown 已处理后随后的 click 不重复开)' + JSON.stringify(opened));
+    ok(C.wrapper.querySelectorAll('.ProseMirror a').length === 1, 'v17 链接:javascript: 地址进不了文档(只剩一个链接)');
+    ok(opened.length === 1, 'v17 链接:普通点击后仍只打开过一次');
+    w.open = origOpen;
+    /* 光标在链接文字里按 Ctrl+K → 对话框带着现有地址,打开方式跟原链接走(当前窗口) */
+    C.editor.commands.setTextSelection(5);
+    /* 快捷键只在焦点位于可编辑区时生效,事件派发在编辑区上 */
+    C.editor.view.dom.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+    await tick(120);
+    const dlg = doc.querySelector('.lry-dialog');
+    const ins = dlg ? [...dlg.querySelectorAll('input, select')].filter((el) => el.offsetParent !== undefined) : [];
+    const hrefIn = dlg && [...dlg.querySelectorAll('input')].find((i) => /^https?:\/\//.test(i.value));
+    const sel = dlg && dlg.querySelector('select');
+    ok(!!hrefIn && hrefIn.value === 'https://a.b/c', 'v17 链接对话框:光标在链接里按 Ctrl+K 带出既有地址');
+    ok(!!sel && sel.value === '', 'v17 链接对话框:原链接在当前窗口打开 → 打开方式默认「当前窗口」(此前默认新窗口,确定后被顺手加上 target=_blank)');
+    if (dlg) { const x = dlg.querySelector('.lry-dialog-x'); if (x) x.click(); }
+    await tick(80);
+    C.destroy();
+    /* 预览:iframe 里用同一份编辑器脚本建只读实例 */
+    const PV = mk('v17_preview', '<p>公式:<span class="lry-math">\\(a^2\\)</span></p><table style="width:100%;"><tbody><tr><td>甲</td></tr></tbody></table>');
+    PV.wrapper.querySelector('[data-cmd=preview]').click();
+    await tick(80);
+    const frame = doc.querySelector('.lry-preview-frame');
+    const sd = frame ? frame.srcdoc : '';
+    ok(!!frame && /readonly: true/.test(sd) && /lry-editor\.js/.test(sd) && /lry-editor\.css/.test(sd), 'v17 预览所见即所得:预览框里装编辑器脚本 + 样式,建只读实例(此前只有裸 HTML)');
+    ok(/lry-editor > :not\(\.lry-editor-content\)\{display:none!important;\}/.test(sd), 'v17 预览:工具栏 / 状态栏 / 大纲 / 行柄不显示');
+    ok(/a\^2/.test(sd) && !/<span/.test(sd.slice(sd.indexOf('value: '))) && !/<\/script>[^<]*<script/.test(sd.replace(/<script [^>]*><\/script>/g, '')), 'v17 预览:正文放进脚本时尖括号已转义(内容里有 <script> 也截不断)' + sd.slice(sd.indexOf('value: '), sd.indexOf('value: ') + 90));
+    const x2 = doc.querySelector('.lry-dialog .lry-dialog-x');
+    if (x2) x2.click();
+    PV.destroy();
+  }
+
+  /* ---- AI 面板:提示词里的特殊序列不展开 ---- */
+  {
+    const prompts = [];
+    const AI = mk('v17_ai', '<p>价格 $& 元,$\` 与 $\' 也是正文</p>', { adapter: { name: 'v17-ai', async upload() { return { url: '/x' }; }, async list() { return { list: [], total: 0 }; }, async catch() { return { state: 'ERROR', list: [] }; }, async ai(messages) { prompts.push(messages[0].content); return '译文'; } } });
+    AI.editor.commands.selectAll();
+    AI.aiApi.open();
+    await tick(80);
+    const btn = [...doc.querySelectorAll('.lry-btn')].find((b) => b.textContent.trim() === '翻译');
+    ok(!!btn, 'v17 AI 面板:打开后有「翻译」');
+    if (btn) btn.click();
+    await tick(60);
+    ok(prompts.length === 1 && prompts[0].indexOf('价格 $& 元,$` 与 $\' 也是正文') >= 0 && prompts[0].indexOf('{selectText}') < 0, 'v17 AI 面板:正文里的 $& / $` / $\' 原样进提示词(此前被 String.replace 当指令展开、正文丢失)' + JSON.stringify(prompts));
+    AI.destroy();
+  }
+
+  /* ---- 代码语言自动识别:key: value 形态不再判成 css ---- */
+  ok(I.detectLanguage('listen 80;\nserver_name example.com;\nroot /var/www;') !== 'css', 'v17 语言识别:"key: value" 形态不再标成 css');
+  ok(I.detectLanguage('body {\n  color: red;\n}\n.a {\n  margin: 0;\n}') === 'css', 'v17 语言识别:真 CSS 照常识别');
+
+  A.destroy();
+}
+
 /* ---------- lry-editor-lite(留言/评论简约版,独立 IIFE bundle) ---------- */
 [...w.LRYEditor.instances.values()].forEach((x) => { try { x.destroy(); } catch (e) { /* ignore */ } });
 w.eval(fs.readFileSync(new URL('../dist/lry-editor-lite.js', import.meta.url), 'utf8'));
-ok(!!w.LRYEditorLite && w.LRYEditorLite.VERSION === '1.6.0', 'lite: global create / version 1.6.0');
+ok(!!w.LRYEditorLite && w.LRYEditorLite.VERSION === PKG_VERSION, 'lite: global create / version 与 package.json 一致');
 const div = doc.createElement('div');
 div.id = 'lite_host';
 doc.body.appendChild(div);
@@ -1147,7 +1519,8 @@ ok(doc.querySelectorAll('#lite_host .lry-tool-btn[aria-label]').length === 15, '
 /* 链接弹层(Ctrl+K):地址过协议白名单(存量缺陷:javascript: 可入);链接默认新窗口 */
 const litePop = async () => {
   lite.editor.chain().setTextSelection(1).run();
-  lite.wrapper.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+  /* 快捷键只在焦点位于可编辑区时生效(v1.7.0 审计:工具栏 / 弹层的输入框里按 Ctrl+K 不再被抢),所以事件派发在编辑区上 */
+  lite.editor.view.dom.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
   await tick(40);
   return doc.querySelector('.lry-lite-link');
 };
@@ -1199,6 +1572,139 @@ await tick(40);
 ok(liteCalls.length === 1 && liteCalls[0][1] === 'a.png' && liteCalls[0][2] === 1, 'lite: 贴图经该实例的 adapter 上传(filetype 1)');
 ok(/<img src="\/lite-probe\/a\.png"/.test(lite2.getContent()), 'lite: 贴图后插入适配器返回的地址(' + lite2.getContent() + ')');
 lite2.destroy();
+
+/* v1.7.0:评论框里贴截图 / 拖图片即上传(此前只有工具栏按钮);任务清单与普通列表粘贴 */
+const liteCalls3 = [];
+const div3 = doc.createElement('div');
+div3.id = 'lite_host3';
+doc.body.appendChild(div3);
+const lite3 = w.LRYEditorLite.create({
+  mount: '#lite_host3', textarea: 'lite_content3', images: true,
+  adapter: { name: 'lite-probe3', async upload(file, onProgress, extra) { liteCalls3.push(['upload', file.name, extra.filetype]); return { url: '/lite-probe3/' + file.name, filetype: 1 }; } }
+});
+await tick(30); /* 粘贴 / 拖入监听在 create 事件(下一个事件循环)里挂上 */
+const fileEvent = (type, file, text) => {
+  const ev = new w.Event(type, { bubbles: true, cancelable: true });
+  const dt = { files: [file], types: text ? ['Files', 'text/plain'] : ['Files'], getData: (t) => (text && t === 'text/plain' ? text : '') };
+  if (type === 'paste') ev.clipboardData = dt; else ev.dataTransfer = dt;
+  return ev;
+};
+lite3.editor.view.dom.dispatchEvent(fileEvent('paste', new w.File(['x'], 'shot.png', { type: 'image/png' })));
+await tick(80);
+ok(liteCalls3.length === 1 && liteCalls3[0][1] === 'shot.png' && liteCalls3[0][2] === 1 && /<img src="\/lite-probe3\/shot\.png"/.test(lite3.getContent()), 'lite v1.7: 粘贴截图文件经该实例的 adapter 上传并插入(此前只有工具栏按钮)' + JSON.stringify(liteCalls3));
+/* 拖入的落点要靠布局量(jsdom 没有):把坐标 → 位置换算桩住,真实浏览器里由 ProseMirror 自己算 */
+lite3.editor.view.posAtCoords = () => ({ pos: lite3.editor.state.doc.content.size, inside: 1 }); /* 落在文末 */
+lite3.editor.view.dom.dispatchEvent(fileEvent('drop', new w.File(['y'], 'drag.png', { type: 'image/png' })));
+await tick(80);
+ok(liteCalls3.length === 2 && liteCalls3[1][1] === 'drag.png' && /lite-probe3\/drag\.png/.test(lite3.getContent()), 'lite v1.7: 拖入图片文件同样上传');
+lite3.editor.view.dom.dispatchEvent(fileEvent('paste', new w.File(['z'], 'mix.png', { type: 'image/png' }), '图文混排的文字'));
+await tick(80);
+ok(liteCalls3.length === 2 && /图文混排的文字/.test(lite3.getContent()), 'lite v1.7: 剪贴板同时带文字(图文混排)不走"纯文件"分支,按文字粘贴');
+lite3.editor.commands.setContent('<p>x</p>');
+lite3.editor.commands.setTextSelection(2);
+{
+  const ev = new w.Event('paste', { bubbles: true, cancelable: true });
+  ev.clipboardData = { files: [], types: ['text/html'], getData: (t) => (t === 'text/html' ? '<ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" checked="" disabled="">已完成</li><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="">待办<ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="">子项</li></ul></li></li></ul>' : '') };
+  lite3.editor.view.dom.dispatchEvent(ev);
+  await tick(60);
+  ok(lite3.getContent() === '<p>x</p><ul class="lry-task"><li class="lry-task-item lry-task-done"><span class="lry-task-check">☑</span><div class="lry-task-body"><p>已完成</p></div></li><li class="lry-task-item"><span class="lry-task-check">☐</span><div class="lry-task-body"><p>待办</p><ul class="lry-task"><li class="lry-task-item"><span class="lry-task-check">☐</span><div class="lry-task-body"><p>子项</p></div></li></ul></div></li></ul>', 'lite v1.7: GitHub 形态的任务清单粘贴:首项与勾选态都在(' + lite3.getContent().slice(0, 160) + ')');
+}
+lite3.editor.commands.setContent('<p>x</p>');
+lite3.editor.commands.setTextSelection(2);
+{
+  const ev = new w.Event('paste', { bubbles: true, cancelable: true });
+  ev.clipboardData = { files: [], types: ['text/html', 'text/plain'], getData: (t) => (t === 'text/html' ? '<ul><li>甲</li><li>乙</li></ul>' : 'x') };
+  lite3.editor.view.dom.dispatchEvent(ev);
+  await tick(60);
+  ok(lite3.getContent() === '<p>x</p><ul><li>甲</li><li>乙</li></ul>', 'lite v1.7: 粘贴普通列表到段落末尾两项都在(' + lite3.getContent() + ')');
+}
+lite3.destroy();
+
+/* =====================================================================
+ * v1.8.0 标题板块折叠 + v1.8.1 深度审计修复
+ * ==================================================================== */
+{
+  const fHost = doc.createElement('div');
+  doc.body.appendChild(fHost);
+  const hf = w.LRYEditor.create({
+    mount: fHost, textarea: 'os_hfold', wordCount: false,
+    value: '<h1>第一章</h1><p>甲段</p><h2>小节</h2><p>乙段</p><h1>第二章</h1><p>丙段</p>'
+  });
+  await tick(30);
+  const rawBefore = hf.getContent();
+  const arrows = [...hf.wrapper.querySelectorAll('.lry-hfold')];
+  ok(arrows.length === 3, 'v1.8 标题折叠:三个带正文标题均有折叠箭头(' + arrows.length + ')');
+  arrows[0].click();
+  await tick(20);
+  ok(hf.wrapper.querySelectorAll('.lry-node-hidden').length === 3 && !!hf.wrapper.querySelector('.lry-hfold-bar'), 'v1.8 标题折叠:收起 H1 隐藏到下一 H1 之间全部块并显示摘要条');
+  ok(hf.getContent() === rawBefore, 'v1.8 标题折叠:仅视图层收起,不改动存储 HTML');
+  /* 整节下移:折叠态随节迁移 */
+  ok(I.moveVisibleUnit(hf.editor, 0, 1) === true, 'v1.8.1 整节移动:moveVisibleUnit 下移折叠章节');
+  const foldedAfterMv = I.headingFoldPlan(hf.editor.state, hf.editor).sections.filter((s) => s.folded).map((s) => s.node.textContent);
+  ok(JSON.stringify(foldedAfterMv) === '["第一章"]' && hf.editor.state.doc.firstChild.textContent === '第二章', 'v1.8.1 整节移动:折叠态跟随迁移');
+  /* 只读实例无行柄与折叠箭头 */
+  const roHost = doc.createElement('div');
+  doc.body.appendChild(roHost);
+  const ro = w.LRYEditor.create({ mount: roHost, textarea: 'os_ro', readonly: true, wordCount: false, value: '<h1>只读章</h1><p>内容</p>' });
+  await tick(20);
+  ok(ro.wrapper.querySelectorAll('.lry-hfold, .lry-row-handle, .lry-row-drag').length === 0, 'v1.8.1 只读实例不出折叠箭头与行柄');
+  ro.destroy(); roHost.remove();
+  /* 容器内折叠后紧跟段落按 ↑ 跨过 & Backspace 被守卫拦住 */
+  hf.setContent('<blockquote><h3>内标题</h3><p>隐藏段</p></blockquote><p>后续段</p>');
+  await tick(20);
+  const h3Sec = I.headingFoldPlan(hf.editor.state, hf.editor).sections[0];
+  I.toggleHeadingFold(hf.editor, h3Sec.pos);
+  let pAfter = -1;
+  hf.editor.state.doc.descendants((n, pos) => { if (pAfter < 0 && n.isTextblock && n.textContent === '后续段') pAfter = pos + 1; });
+  hf.editor.commands.setTextSelection(pAfter);
+  const stepUp = I.stepOverHidden(hf.editor.state, -1);
+  ok(!!stepUp && hf.editor.state.doc.resolve(stepUp.from).parent.textContent === '内标题', 'v1.8.1 容器内折叠块后按 ↑ 跨回内标题');
+  const bsEv = new w.KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true });
+  let bsStopped = false; bsEv.stopImmediatePropagation = () => { bsStopped = true; };
+  hf.editor.view.dom.querySelector(':scope > p').dispatchEvent(bsEv);
+  ok(bsStopped && bsEv.defaultPrevented, 'v1.8.1 容器内折叠块后按 Backspace 被守卫拦截');
+  /* 标题开头块级粘贴不拆原标题 */
+  hf.setContent('<h2>原标题</h2><p>尾</p>');
+  hf.editor.commands.setTextSelection(1);
+  const sch = hf.editor.state.schema;
+  const frag = sch.node('doc', null, [sch.node('heading', { level: 3 }, [sch.text('新节')]), sch.node('paragraph', null, [sch.text('新段')])]).content;
+  const SliceCtor = hf.editor.state.doc.slice(0, 0).constructor;
+  ok(I.pasteBeforeHeading(hf.editor.view, new SliceCtor(frag, 1, 1)) === true && hf.getContent() === '<h3>新节</h3><p>新段</p><h2>原标题</h2><p>尾</p>', 'v1.8.1 标题开头块粘贴保留原标题');
+  hf.destroy(); fHost.remove();
+}
+
+/* v1.8.1 Markdown 内核、画板语法与导出安全 */
+{
+  const m1 = I.markdownToHtml('==前置 `code` 与 [官网](https://a.com) 和 **粗**== 与 $a <x> b$');
+  ok(!/LRYPT/.test(m1) && /<mark>前置 <code>code<\/code>/.test(m1) && /<strong>粗<\/strong>/.test(m1) && /a &lt;x&gt; b/.test(m1), 'v1.8.1 MD: ==高亮== 与公式无 LRYPT 占位符泄漏');
+  const mFence = I.markdownToHtml('正文\n\n    ```js\n    alert(1)\n    ```\n');
+  ok(!/<pre[^>]*><pre/.test(mFence) && /```js\nalert\(1\)\n```/.test(mFence), 'v1.8.1 MD: 缩进代码块内围栏示例不被拆成双层 pre');
+  const mdBr = I.htmlToMarkdown('<h2>一<br>二</h2><ul><li><p>甲</p><p>乙</p></li></ul><p>a ==b== c :new:</p><ol start="0"><li>零</li><li>一</li></ol><p style="background-color:#ffeeee">底色</p>', { preserveLeadingNbsp: true });
+  ok(!/\u0001/.test(mdBr) && /0\. 零/.test(mdBr) && /background-color/.test(mdBr), 'v1.8.1 MD: 无 \\u0001 泄漏,保留 start=0 与段落底色');
+  const backHtml = I.markdownToHtml(mdBr);
+  ok(/<h2[^>]*>一<br>二<\/h2>/.test(backHtml) && /<ol start="0">/.test(backHtml) && !/<mark>/.test(backHtml) && !/🆕/.test(backHtml), 'v1.8.1 MD: 标题换行 / start=0 / 字面 == 与 :emoji: 往返保真');
+  /* 画板语法与剪贴板 / 导出安全 */
+  ok(I.layoutKind('graph TD\n  A["mindmap"] --> B') === 'flow', 'v1.8.1 画板: layoutKind 只看首条有效声明');
+  const fl = I.parseFlow('graph TD\n  A --> B\n  subgraph S1\n    B[后端]\n  end');
+  ok(fl.ok && /subgraph S1\n\s+B\[后端\]\nend/.test(I.serializeFlow(fl.model)), 'v1.8.1 画板: 子图后置定义不被踢出子图');
+  const mm = I.parseMind('mindmap\n  root\n    a["&#128512;笑脸"]\n    std::vector');
+  ok(mm.ok && mm.model.root.children[0].text === '😀笑脸' && mm.model.root.children[1].text === 'std::vector', 'v1.8.1 思维导图: 4字节 emoji 与 std::vector 准确解析');
+  const cl = I.parseClass('classDiagram\n  classDef r fill:rgb(255,0,0)\n  class A["arr[0]"]\n  cssClass "A" r');
+  let clCrash = false, clOut = '';
+  try { clOut = I.serializeClass(cl.model); } catch (e) { clCrash = true; }
+  ok(cl.ok && !clCrash && !/classDef\s+lry/.test(clOut), 'v1.8.1 类图: rgb() 不崩且自定义 cssClass 不污染');
+  const dec = I.decodeClipboard(I.encodeClipboard({
+    kind: 'flow', v: 1, nodes: [{ id: 'A', label: 'a' }], edges: [],
+    pos: Object.fromEntries(Array.from({ length: 300 }, (_, i) => ['k' + i, [i, i]])),
+    items: [{ id: 'i1', k: 'image', x: 0, y: 0, src: 'javascript:alert(1)' }, { id: 'i2', k: 'line', a: [0, 0], b: [1, 1], c: 'url(javascript:x)' }]
+  }));
+  ok(Object.keys(dec.pos).length <= 200 && dec.items[0].src === '' && dec.items[1].c === '', 'v1.8.1 画布剪贴板: pos 截断且消毒 javascript: 图与非法颜色');
+  const rawSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  rawSvg.setAttribute('viewBox', '0 0 100 50');
+  rawSvg.innerHTML = '<script>alert(1)</script><rect onload="x()" width="10" height="10"/><a href="javascript:alert(1)"></a>';
+  const exp = await I.svgForExport(rawSvg);
+  ok(!/<script/i.test(exp.text) && !/\sonload=/i.test(exp.text) && !/javascript:/i.test(exp.text), 'v1.8.1 画板导出: svgForExport 消毒脚本与事件属性');
+}
 
 console.log('PASS ' + pass + ' / FAIL ' + fail);
 process.exit(fail ? 1 : 0);

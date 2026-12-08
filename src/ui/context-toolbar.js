@@ -41,9 +41,12 @@ export function linkSegmentAt($pos) {
     const mark = child.marks && child.marks.find((m) => m.type.name === 'link');
     if (mark) {
       const end = base + offset + child.nodeSize;
-      if (cur) cur.to = end;
+      const href = (mark.attrs && mark.attrs.href) || '';
+      /* 相邻但地址不同的两个链接是两段(2026-12-08 审计):以前只看"带不带 link 标记",紧挨着的两个链接被并成一段,
+         上下文条显示的、点「打开」「复制地址」用到的都是前一个链接的地址 */
+      if (cur && cur.href === href) cur.to = end;
       else {
-        cur = { from: base + offset, to: end, href: (mark.attrs && mark.attrs.href) || '' };
+        cur = { from: base + offset, to: end, href };
         segs.push(cur);
       }
     } else cur = null;
@@ -256,14 +259,21 @@ function imageTools(inst) {
   const sizeActive = (pct) => Math.abs(displayedWidth() - sizeTarget(pct)) <= 2;
   const replace = () => {
     const input = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' } });
+    /* 取消选择不触发 change:窗口重新获得焦点时收尾,否则隐藏 input 永久留在编辑器里,点一次多一个(2026-12-08 审计) */
+    let settled = false;
+    const onFocus = () => setTimeout(() => { if (!settled) { settled = true; input.remove(); window.removeEventListener('focus', onFocus); } }, 600);
+    window.addEventListener('focus', onFocus);
     input.addEventListener('change', async () => {
       const f = input.files && input.files[0];
+      settled = true;
       input.remove();
+      window.removeEventListener('focus', onFocus);
       if (!f) return;
       toast('上传中…');
       try {
         const r = await uploadFile(f, { filetype: 1, module: inst.options.module }, inst);
-        set({ src: r.url });
+        /* 宽高清掉:旧尺寸是按原图比例量的,留给新图会变形 */
+        set({ src: r.url, width: null, height: null });
         toast('图片已替换', 'success');
       } catch (e) { toast(e.message, 'error'); }
     });

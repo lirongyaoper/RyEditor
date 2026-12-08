@@ -24,6 +24,7 @@ import { openFormulaDialog } from './formula.js';
 import { openBookmarkDialog } from './block-dialogs.js';
 import { insertFootnote } from './footnote.js';
 import { isBlankParagraph, slotRange, settleAfterBlock } from './insert-slot.js';
+import { headingFoldPlan, sectionHasBody, toggleHeadingFold, remapHeadingFolds, isHeading, FOLD_SHORTCUT_LABEL } from './outline.js';
 import { focusDiagramAt } from './mermaid-view.js';
 import { STARTER } from '../diagram/kind.js';
 
@@ -70,6 +71,74 @@ export function moveTopBlock(ed, fromIndex, toIndex) {
   ed.view.dispatch(tr);
   return true;
 }
+
+/* 可见单元(2026-12-08 审计):顶层块按"看得见的一个整体"计数——折叠中的标题带着它名下被隐藏的块算一个单元。
+   上移 / 下移按可见单元走。以前按文档原始索引一步一步挪:紧跟折叠板块的标题按 Alt+↑ 被塞进隐藏块中间,
+   板块被劈开、隐藏的段落归到了别的标题下面;折叠中的标题自己被挪时(先删后插,位置映射认不出它)折叠态也丢 */
+function visibleUnits(ed) {
+  const { doc } = ed.state;
+  const plan = headingFoldPlan(ed.state, ed);
+  const units = [];
+  const childCount = doc.childCount;
+  for (let i = 0; i < childCount;) {
+    const node = doc.child(i);
+    const sec = node.type.name === 'heading' ? plan.byPos.get(topBlockOffset(doc, i)) : null;
+    const count = sec && sec.folded ? 1 + sec.blocks.length : 1;
+    units.push({ start: i, count, node });
+    i += count;
+  }
+  return units;
+}
+const unitIndexAt = (units, idx) => units.findIndex((u) => idx >= u.start && idx < u.start + u.count);
+function canMoveUp(ed, idx) { const units = visibleUnits(ed); const u = unitIndexAt(units, idx); return u > 0; }
+function canMoveDown(ed, idx) { const units = visibleUnits(ed); const u = unitIndexAt(units, idx); return u >= 0 && u < units.length - 1; }
+/** 把 idx 所在的可见单元往上 / 往下挪一个单元(单事务 = 一步撤销);原地挪不了返回 false */
+export function moveVisibleUnit(ed, idx, dir) {
+  const units = visibleUnits(ed);
+  const u = unitIndexAt(units, idx);
+  const tu = u + (dir < 0 ? -1 : 1);
+  if (u < 0 || tu < 0 || tu >= units.length) return false;
+  const unit = units[u];
+  const to = dir < 0 ? units[tu].start : units[tu].start + units[tu].count;
+  return moveTopRange(ed, unit.start, unit.count, to);
+}
+/** 把连续 count 个顶层块(从 fromIndex 起)整体移到第 toIndex 个块之前。两个索引都按搬动前的文档计
+ *  (toIndex === 子节点总数表示移到文末;落在被搬范围内部的 toIndex 视为原地) */
+export function moveTopRange(ed, fromIndex, count, toIndex) {
+  const { state } = ed;
+  const doc = state.doc;
+  count = Math.max(1, count);
+  if (fromIndex < 0 || fromIndex + count > doc.childCount) return false;
+  if (toIndex < 0 || toIndex > doc.childCount) return false;
+  if (toIndex >= fromIndex && toIndex <= fromIndex + count) return false;
+  /* 目标在被搬范围后面时:删掉这些块以后它前面的块少了 count 个 */
+  if (toIndex > fromIndex) toIndex -= count;
+  const fromPos = topBlockOffset(doc, fromIndex);
+  const nodes = [];
+  const heads = [];
+  let size = 0;
+  for (let i = 0; i < count; i++) {
+    const n = doc.child(fromIndex + i);
+    if (isHeading(n)) heads.push(size);
+    nodes.push(n);
+    size += n.nodeSize;
+  }
+  const tr = state.tr;
+  tr.delete(fromPos, fromPos + size);
+  const target = toIndex === doc.childCount ? tr.doc.content.size : topBlockOffset(tr.doc, toIndex);
+  tr.insert(target, nodes);
+  /* 标题的折叠态跟着标题走 */
+  remapHeadingFolds(tr, heads.map((off) => [fromPos + off, target + off]));
+  if (nodes.length === 1 && (nodes[0].isAtom || nodes[0].isLeaf)) {
+    try { tr.setSelection(NodeSelection.create(tr.doc, target)); } catch (e) { tr.setSelection(TextSelection.near(tr.doc.resolve(target))); }
+  } else {
+    tr.setSelection(TextSelection.near(tr.doc.resolve(target + 1)));
+  }
+  tr.scrollIntoView();
+  ed.view.dispatch(tr);
+  return true;
+}
+
 
 /** 复制当前顶层块并插入在其正下方(单事务可一次撤销) */
 export function duplicateTopBlock(ed, blockPos, node) {
@@ -198,8 +267,7 @@ export const RowHandle = Extension.create({
       if (this.editor.view.composing || !this.editor.isEditable) return false;
       const idx = topBlockIndexAt(this.editor.state.selection.$from);
       if (idx < 0) return false;
-      const to = dir < 0 ? idx - 1 : idx + 2;
-      return moveTopBlock(this.editor, idx, to);
+      return moveVisibleUnit(this.editor, idx, dir);
     };
     return {
       'Alt-ArrowUp': () => moveDir(-1),
@@ -248,20 +316,34 @@ export const RowHandle = Extension.create({
       let off = 0;
       let bestIdx = doc.childCount;
       let bestY = null;
+      let broke = false;
+      /* 被标题折叠隐藏的块不参与:它们没有渲染,量出来是 0 高,落点线会画错 */
+      const hidden = headingFoldPlan(view.state, editor).startSet;
       const domRect = view.dom.getBoundingClientRect();
       for (let i = 0; i < doc.childCount; i++) {
         const n = doc.child(i);
         const dom = view.nodeDOM(off);
+        const start = off;
         off += n.nodeSize;
-        if (!dom || typeof dom.getBoundingClientRect !== 'function') continue;
+        if ((hidden && hidden.has(start)) || !dom || typeof dom.getBoundingClientRect !== 'function') continue;
         const r = dom.getBoundingClientRect();
         const mid = r.top + r.height / 2;
         if (clientY < mid) {
           bestIdx = i;
           bestY = r.top;
+          broke = true;
           break;
         }
         bestY = r.bottom;
+      }
+      /* 文末是折叠掉的块:可见内容的底边是编辑区里最后一个有高度的子元素(摘要条) */
+      if (!broke && bestY !== null && hidden && hidden.has(doc.content.size - doc.lastChild.nodeSize)) {
+        for (let k = view.dom.childNodes.length - 1; k >= 0; k--) {
+          const el = view.dom.childNodes[k];
+          if (el.nodeType !== 1 || typeof el.getBoundingClientRect !== 'function') continue;
+          const r = el.getBoundingClientRect();
+          if (r.height) { bestY = r.bottom; break; }
+        }
       }
       return { idx: bestIdx, y: bestY !== null ? bestY : domRect.bottom, left: domRect.left, width: domRect.width };
     };
@@ -271,13 +353,21 @@ export const RowHandle = Extension.create({
         key: rowKey,
         props: {
           decorations(state) {
+            /* 只读实例不出行柄、拖拽柄、待写行(2026-12-08 审计):以前只把拖拽柄包在 editable 里,
+               行柄「+」照挂、菜单 37 项照弹——菜单里的操作是直接派发事务,不受 ProseMirror 的 editable:false 拦,
+               点「删除行」就把只读文档删了 */
+            if (editor.isEditable === false) return DecorationSet.empty;
             const decos = [];
             const waiting = isWaitingLine(state.doc);
-            const editable = editor.isEditable !== false;
+            const editable = true;
             const count = state.doc.childCount;
+            /* 被标题折叠隐藏的块不出行柄:块本身不渲染,行柄却会画在下一块的同位置上,
+               与它的行柄叠在一起(旧实现只在从大纲面板折叠时才会出现) */
+            const hidden = headingFoldPlan(state, editor).startSet;
             state.doc.forEach((node, offset, index) => {
               /* 不给分页符挂行柄 */
               if (node.type.name === 'lryPageBreak') return;
+              if (hidden && hidden.has(offset)) return;
               if (editable) {
                 decos.push(Decoration.widget(offset, (view) => {
                   const drag = document.createElement('button');
@@ -351,7 +441,15 @@ export const RowHandle = Extension.create({
               const from = dragFrom;
               const to = dropTo >= 0 ? dropTo : computeDropTarget(view, event.clientY).idx;
               clearDrop();
-              moveTopBlock(editor, from, to);
+              /* 拖的是折叠中的标题:连它名下被隐藏的块一起搬(只搬标题的话,正文留在原地、归到下一个标题名下) */
+              const d = view.state.doc;
+              let count = 1;
+              if (from >= 0 && from < d.childCount && isHeading(d.child(from))) {
+                const sec = headingFoldPlan(view.state, editor).byPos.get(topBlockOffset(d, from));
+                if (sec && sec.folded) count = 1 + sec.blocks.length;
+              }
+              if (count > 1) moveTopRange(editor, from, count, to);
+              else moveTopBlock(editor, from, to);
               return true;
             }
           }
@@ -363,6 +461,7 @@ export const RowHandle = Extension.create({
 
 function openMenu(editor, anchor, pos, node, idx) {
   const ed = editor;
+  if (!ed || ed.isEditable === false || ed.isDestroyed) return; /* 只读实例不该走到这里,兜底 */
   const endPos = pos + node.nodeSize;
   const count = ed.state.doc.childCount;
   const blockIdx = typeof idx === 'number' ? idx : -1;
@@ -453,8 +552,8 @@ function openMenu(editor, anchor, pos, node, idx) {
     node.type.name === 'lryFold' ? I(node.attrs.open === false ? '展开折叠块' : '收起折叠块', () => ed.chain().focus().setTextSelection(pos + 2).toggleFold().run()) : null,
 
     G('操作'),
-    blockIdx > 0 ? I('上移块', () => moveTopBlock(ed, blockIdx, blockIdx - 1), 'Alt+↑') : null,
-    blockIdx >= 0 && blockIdx < count - 1 ? I('下移块', () => moveTopBlock(ed, blockIdx, blockIdx + 2), 'Alt+↓') : null,
+    canMoveUp(ed, blockIdx) ? I('上移块', () => moveVisibleUnit(ed, blockIdx, -1), 'Alt+↑') : null,
+    canMoveDown(ed, blockIdx) ? I('下移块', () => moveVisibleUnit(ed, blockIdx, 1), 'Alt+↓') : null,
     I('创建副本', () => duplicateTopBlock(ed, pos, node)),
     I('复制行', () => {
       copyText(nodeText()).then(() => toast('已复制该行', 'success'), () => toast('复制失败', 'error'));
@@ -469,6 +568,10 @@ function openMenu(editor, anchor, pos, node, idx) {
     I('删除行', () => {
       ed.view.dispatch(ed.state.tr.delete(pos, endPos));
     }),
+    /* 标题板块折叠(与点标题左侧箭头等价;触屏 / 键盘用户的兜底入口)。下面没有内容的标题不出此项 */
+    node.type.name === 'heading' && sectionHasBody(ed.state.doc, pos)
+      ? I((headingFoldPlan(ed.state, ed).byPos.get(pos) || {}).folded ? '展开本节' : '折叠本节', () => toggleHeadingFold(ed, pos), FOLD_SHORTCUT_LABEL)
+      : null,
     I('增加缩进', () => indentRow(ed, pos, node, 1)),
     I('减少缩进', () => indentRow(ed, pos, node, -1)),
 
@@ -484,15 +587,9 @@ function openMenu(editor, anchor, pos, node, idx) {
       ed.schema.nodes.lryTabpane.create(null, [ed.schema.nodes.paragraph.create()]),
       ed.schema.nodes.lryTabpane.create(null, [ed.schema.nodes.paragraph.create()])
     ]))),
-    I('脚注', () => {
-      ed.chain().focus().setTextSelection(isBlank || node.type.name === 'paragraph' ? pos + node.nodeSize - 1 : endPos).run();
-      insertFootnote(ed);
-    }),
-    /* 状态卡是行内胶囊:段落 → 追加到本行文字末尾(光标落行内。此前落在块边界上,是个越界的
-       非法光标位置);其余块沿用"其后最近文本处" */
-    I('状态卡', () => ed.chain().focus()
-      .setTextSelection(isBlank || node.type.name === 'paragraph' ? pos + node.nodeSize - 1 : endPos)
-      .insertStatus('info', '进行中').run()),
+    I('脚注', () => { inlineSlot().run(); insertFootnote(ed); }),
+    /* 状态卡是行内胶囊:落点规则同上(此前落在块边界上,是个越界的非法光标位置) */
+    I('状态卡', () => inlineSlot().insertStatus('info', '进行中').run()),
     I('画板', () => putDiagram(STARTER.flow)),
     I('思维导图', () => putDiagram(STARTER.mind)),
     I('流程图', () => putDiagram(STARTER.flow)),
@@ -503,7 +600,28 @@ function openMenu(editor, anchor, pos, node, idx) {
     emojiBtn
   );
 
-  popover(anchor, menu, { className: 'lry-row-pop' });
+  /* 行内内容(脚注引用 / 状态胶囊)的落点(2026-12-08 审计):此前非段落块一律把块边界位置当行内光标,
+     那是个越界的非法位置(ProseMirror 报 TextSelection endpoint 警告后自行挪位,落点不确定)。
+     规则:段落 → 本行末尾;其它文字块(标题)→ 块内末尾;代码块 / 表格 / 画板这些放不进光标的块 → 其后新起一段 */
+  const inlineSlot = () => {
+    if (isBlank || node.type.name === 'paragraph' || (node.isTextblock && node.type.spec.code !== true)) {
+      return ed.chain().focus().setTextSelection(pos + node.nodeSize - 1);
+    }
+    return ed.chain().focus().command(({ tr }) => {
+      tr.insert(endPos, tr.doc.type.schema.nodes.paragraph.create());
+      tr.setSelection(TextSelection.create(tr.doc, endPos + 1));
+      return true;
+    });
+  };
+
+  /* 菜单打开期间文档一变就收起菜单(2026-12-08 审计):菜单项用的是打开那一刻的块位置,
+     之后在别处输入、撤销、粘贴都会让位置过期——「删除行」按旧坐标删,删掉的是别的块 */
+  const onDocChange = ({ transaction }) => { if (transaction && transaction.docChanged) closePopover(); };
+  ed.on('transaction', onDocChange);
+  popover(anchor, menu, {
+    className: 'lry-row-pop',
+    onClose: () => ed.off('transaction', onDocChange)
+  });
 }
 
 /* 行缩进:列表项 sink/lift;段落/标题 indentLeft ±2em */

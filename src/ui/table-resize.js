@@ -133,9 +133,9 @@ function containsTable(doc) {
       if (!node) return;
       let width;
       if (t.sameSpan) width = lastW;
-      else if (t.numeric) width = Math.max(MIN_W, t.numeric + delta);
+      else if (t.numeric) width = Math.max(MIN_W, Math.round(t.numeric + delta)); /* 像素整数:startW 通常是带小数的布局宽度 */
       else return;
-      width = String(width);
+      width = String(Math.round(width));
       if (width !== node.attrs.width) {
         tr.setNodeMarkup(t.pos, undefined, { ...node.attrs, width });
         changed = true;

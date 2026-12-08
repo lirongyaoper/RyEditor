@@ -23,6 +23,29 @@ export function safeSrcUrl(raw) {
   return r;
 }
 
+/* 自动转链接的放行判定(2026-12-08 审计轮)。自动识别用的是 linkifyjs,它按真实顶级域名表认网址,
+   而 .md / .py / .sh / .rs / .java 这些既是国家顶级域名、又是最常见的文件扩展名——README.md、main.py、
+   deploy.sh 一经输入或粘贴就被转成指向 https://readme.md 的"网址"。规则:
+   ① 带协议、// 开头、www. 开头、邮箱 → 照常识别;
+   ② 裸主机段带下划线(合法域名不允许)→ 是文件名;
+   ③ 主机后面带路径(foo.in/page)→ 照常识别;
+   ④ 其余裸域名:后缀落在"同时也是文件扩展名"的顶级域名里 → 不转(要转请写 www. 或 https://) */
+const FILELIKE_TLDS = new Set([
+  'md', 'sh', 'py', 'rs', 'java', 'pl', 'pm', 'ml', 'rb', 'lua', 'so', 'in', 'am', 'mk', 'mo', 'pt', 'au',
+  'ps', 'sv', 'as', 'st', 'run', 'app', 'ai', 'mov', 'zip', 'mobi', 'pro', 'fo', 'ph', 'cat', 'nc', 'sb'
+]);
+export function shouldAutoLinkUrl(raw) {
+  const s = String(raw || '');
+  if (!s) return false;
+  if (/^(?:[a-z][a-z0-9+.\-]*:|\/\/|www\.)/i.test(s) || s.indexOf('@') !== -1) return true;
+  const host = /^([^/?#:]+)/.exec(s);
+  if (!host) return true;
+  if (/_/.test(host[1])) return false;
+  if (/^\/\S/.test(s.slice(host[1].length))) return true;
+  const tld = /\.([a-z]{2,})\.?$/i.exec(host[1]);
+  return !tld || !FILELIKE_TLDS.has(tld[1].toLowerCase());
+}
+
 /* 取域名短名(书签卡显示用):example.com/path → example.com */
 export function hostOf(href) {
   const m = /^(?:[a-z][a-z0-9+.\-]*:\/\/)?(?:[^@/]+@)?([^/:?#]+)/i.exec(String(href || ''));

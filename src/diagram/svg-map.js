@@ -70,12 +70,17 @@ export function labelRect(g) {
 
 /* 屏幕坐标 → 画布(viewBox)坐标 */
 export function toCanvasPoint(svg, clientX, clientY) {
+  if (!svg || typeof svg.createSVGPoint !== 'function') return { x: 0, y: 0 };
   const p = svg.createSVGPoint();
   p.x = clientX; p.y = clientY;
-  const ctm = svg.getScreenCTM();
+  const ctm = typeof svg.getScreenCTM === 'function' ? svg.getScreenCTM() : null;
   if (!ctm) return { x: 0, y: 0 };
-  const q = p.matrixTransform(ctm.inverse());
-  return { x: q.x, y: q.y };
+  try {
+    const q = p.matrixTransform(ctm.inverse());
+    return { x: isFinite(q.x) ? q.x : 0, y: isFinite(q.y) ? q.y : 0 };
+  } catch (e) {
+    return { x: 0, y: 0 };
+  }
 }
 
 /* 一个画布单位在屏幕上的像素数:手柄、选中框按它换算,保证观感大小不随图缩放 */
@@ -104,11 +109,15 @@ export function mapFlowSvg(svg, renderId, model) {
   const paths = [...svg.querySelectorAll('path.flowchart-link')];
   const edgePaths = [];
   const used = new Set();
+  /* data-id 去掉末尾的 "_<序号>":"L_A_B_0" → "L_A_B" */
+  const coreOf = (id) => String(id || '').replace(/_\d+$/, '');
   model.edges.forEach((e, i) => {
-    /* 按 DOM 顺序在未用过的连线里找 data-id 前缀相同的那条:原样保留的语句里若有读不出的连线,
-       DOM 里会多出路径,不能简单按序号对齐 */
-    const want = 'L_' + e.from + '_' + e.to + '_';
-    const at = paths.findIndex((p, j) => !used.has(j) && (p.getAttribute('data-id') || '').indexOf(want) === 0);
+    /* 按 DOM 顺序在未用过的连线里找两头相同的那条:原样保留的语句里若有读不出的连线,
+       DOM 里会多出路径,不能简单按序号对齐。
+       必须整串相等:此前按前缀找,"L_A_B_" 也匹配得上 A → B_C 的 "L_A_B_C_0"——
+       A→B 排在前面时就把人家的路径认成自己的(2026-12-08 审计) */
+    const want = 'L_' + e.from + '_' + e.to;
+    const at = paths.findIndex((p, j) => !used.has(j) && coreOf(p.getAttribute('data-id')) === want);
     if (at >= 0) { used.add(at); edgePaths[i] = paths[at]; }
   });
   return { nodeEls, edgePaths };
@@ -147,14 +156,14 @@ export function mapClassSvg(svg, renderId, model) {
   });
   const paths = [...svg.querySelectorAll('path.relation')];
   const used = new Set();
-  /* 按 DOM 顺序在未用过的连线里找 data-id 前缀相同的那条 */
+  /* 按 DOM 顺序在未用过的连线里找两头相同的那条(data-id 去掉末尾 "_<序号>" 后整串相等,不按前缀) */
   const take = (pred) => {
-    const at = paths.findIndex((p, j) => !used.has(j) && pred(p.getAttribute('data-id') || ''));
+    const at = paths.findIndex((p, j) => !used.has(j) && pred(String(p.getAttribute('data-id') || '').replace(/_\d+$/, '')));
     if (at < 0) return null;
     used.add(at);
     return paths[at];
   };
-  const edgePaths = model.rels.map((r) => take((d) => d.indexOf('id_' + r.a + '_' + r.b + '_') === 0));
+  const edgePaths = model.rels.map((r) => take((d) => d === 'id_' + r.a + '_' + r.b));
   const notePaths = model.notes.map((n, i) => take((d) => d === 'edgeNote' + i));
   return { nodeEls, noteEls, edgePaths, notePaths };
 }

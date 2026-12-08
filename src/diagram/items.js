@@ -44,6 +44,71 @@ export function makeItem(kind, x, y, extra) {
   return Object.assign(it, extra || {}, { id: it.id });
 }
 
+const TOP = 1e6;
+const COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const cleanColor = (v) => {
+  if (typeof v !== 'string') return '';
+  const c = v.trim();
+  return !c || COLOR_RE.test(c) || c === 'transparent' ? c : '';
+};
+const cleanImgSrc = (v) => {
+  if (typeof v !== 'string') return '';
+  const src = v.slice(0, 2000).trim();
+  if (!src || /[\u0000-\u0020<>"']/.test(src)) return '';
+  if (/^data:/i.test(src)) return /^data:image\/(?:png|jpe?g|gif|webp|bmp|avif);base64,[a-z0-9+/=]+$/i.test(src) ? src : '';
+  if (/^(?:https?:\/\/|\/(?!\/)|\.{1,2}\/)/i.test(src)) return src;
+  return !/^[a-z][a-z0-9+.-]*:/i.test(src) && !src.startsWith('//') ? src : '';
+};
+
+/*
+ * 元素各字段的类型与取值是否都安全合规(可选字段没写也算对)。用于剪贴板:对的原对象原样保留,
+ * 不对的才换成 sanitizeItem 的收口结果——自己复制的内容解码回来必须与写进去的逐字相同,
+ * 同时杜绝"类型对了但值是 javascript: / url(...) / 超大数"跳过消毒(2026-12-08 审计)
+ */
+export function itemIsSound(it) {
+  if (!it || typeof it !== 'object' || Array.isArray(it) || typeof it.k !== 'string') return false;
+  const n = (v) => typeof v === 'number' && isFinite(v) && Math.abs(v) <= TOP;
+  const s = (v, max) => v === undefined || (typeof v === 'string' && v.length <= max);
+  const colOk = (v) => v === undefined || (typeof v === 'string' && v === cleanColor(v));
+  const idOk = it.id === undefined || (typeof it.id === 'string' && it.id.length <= 16);
+  const optNum = (v) => v === undefined || n(v);
+  const endOk = (p) => (Array.isArray(p) && p.length === 2 && n(p[0]) && n(p[1])) ||
+    (!!p && typeof p === 'object' && !Array.isArray(p) && typeof p.n === 'string' && p.n.length > 0 && p.n.length <= 80 && (p.s === undefined || ['l', 'r', 't', 'b'].indexOf(p.s) >= 0));
+  const box = n(it.x) && n(it.y) && idOk;
+  if (it.k === 'text') return box && optNum(it.w) && optNum(it.h) && s(it.t, 2000) && colOk(it.c) && optNum(it.s);
+  if (it.k === 'shape') return box && optNum(it.w) && optNum(it.h) && s(it.t, 2000) && colOk(it.fc) && colOk(it.sc) && (it.f === undefined || !!FORM_LABELS[it.f]);
+  if (it.k === 'line') return idOk && endOk(it.a) && endOk(it.b) && s(it.t, 500) && colOk(it.c);
+  if (it.k === 'sticker') return box && optNum(it.s) && s(it.e, 16);
+  if (it.k === 'image') return box && optNum(it.w) && optNum(it.h) && (it.src === undefined || it.src === '' || (typeof it.src === 'string' && it.src === cleanImgSrc(it.src)));
+  return false;
+}
+
+/*
+ * 从外部进来的元素(系统剪贴板里的内容)过一遍校验:每个字段按类型收口,认不出就丢或给默认值。
+ * 画的时候另有 safeColor / safeImageSrc / escHtml 兜底,这里管的是不让坏数据在交互代码里抛异常
+ * (端点既不是数组也不是对象 → linePoints / offsetItem 直接崩),以及别把超长内容写进图源码(2026-12-08 审计)
+ */
+const fin = (v, d) => (typeof v === 'number' && isFinite(v) && Math.abs(v) <= TOP ? v : d);
+const clipStr = (s, max) => (typeof s === 'string' ? s.slice(0, max) : '');
+export function sanitizeItem(it) {
+  if (!it || typeof it !== 'object' || typeof it.k !== 'string') return null;
+  const end = (p) => {
+    if (Array.isArray(p)) return [fin(+p[0], 0), fin(+p[1], 0)];
+    if (p && typeof p === 'object' && typeof p.n === 'string' && p.n) return { n: clipStr(p.n, 80), s: ['l', 'r', 't', 'b'].includes(p.s) ? p.s : 'r' };
+    return [0, 0];
+  };
+  const id = typeof it.id === 'string' ? it.id.slice(0, 16) : '';
+  if (it.k === 'text') return { id, k: 'text', x: fin(+it.x, 0), y: fin(+it.y, 0), w: fin(+it.w, 0) || 120, h: fin(+it.h, 0) || 24, t: clipStr(it.t, 2000), s: fin(+it.s, 0) || 14, c: cleanColor(it.c) };
+  if (it.k === 'shape') return { id, k: 'shape', x: fin(+it.x, 0), y: fin(+it.y, 0), w: fin(+it.w, 0) || 120, h: fin(+it.h, 0) || 56, f: FORM_LABELS[it.f] ? it.f : 'rounded', fc: cleanColor(it.fc), sc: cleanColor(it.sc), sw: fin(+it.sw, 0) || 1.5, t: clipStr(it.t, 2000) };
+  if (it.k === 'line') return { id, k: 'line', a: end(it.a), b: end(it.b), c: cleanColor(it.c), sw: fin(+it.sw, 0) || 1.5, arrow: it.arrow !== false, dash: !!it.dash, t: clipStr(it.t, 500) };
+  if (it.k === 'sticker') return { id, k: 'sticker', x: fin(+it.x, 0), y: fin(+it.y, 0), s: fin(+it.s, 0) || 48, e: clipStr(it.e, 16) || '😀' };
+  if (it.k === 'image') {
+    /* 图片地址与画的时候(safeImageSrc)同一个口径:http(s)、站内相对路径、栅格 data:image;别的协议不收 */
+    return { id, k: 'image', x: fin(+it.x, 0), y: fin(+it.y, 0), w: fin(+it.w, 0) || 160, h: fin(+it.h, 0) || 120, src: cleanImgSrc(it.src) };
+  }
+  return null;
+}
+
 /**
  * 克隆一个元素(粘贴用)。新 id 由 newId 给;连线上绑在节点上的端点按 mapKey(旧节点键 → 新节点键)改写,
  * 映射不到的(原来绑着的节点没一起复制)退成写死的坐标。
@@ -57,8 +122,8 @@ export function cloneItem(it, newId, mapKey, endPointOf) {
       if (p && !Array.isArray(p) && p.n) {
         const to = mapKey ? mapKey(p.n) : null;
         if (to) c[end] = { n: to, s: p.s || 'r' };
-        else c[end] = endPointOf ? endPointOf(p).slice() : [0, 0];
-      }
+        else c[end] = endPointOf && endPointOf(p) ? endPointOf(p).slice() : [0, 0];
+      } else if (!Array.isArray(p)) c[end] = [0, 0];
     });
   }
   return c;

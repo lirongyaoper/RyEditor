@@ -55,7 +55,8 @@ export function normalizeLegacyHtml(html, doc) {
   /* <font> → span */
   root.querySelectorAll('font').forEach(function (font) {
     const span = dom.createElement('span');
-    const style = {};
+    /* <font> 自己带的 style 先接住(2026-12-08 审计):以前从空对象起,font-size 等行内样式全丢 */
+    const style = styleToObj(font.getAttribute('style') || '') || {};
     if (font.getAttribute('color')) style.color = font.getAttribute('color');
     if (font.getAttribute('face')) style['font-family'] = font.getAttribute('face');
     const sz = font.getAttribute('size');
@@ -71,6 +72,30 @@ export function normalizeLegacyHtml(html, doc) {
     const a = dom.createElement('a');
     a.setAttribute('name', img.getAttribute('anchorname'));
     img.parentNode.replaceChild(a, img);
+  });
+
+  /* 带内容的锚点与 HTML5 锚点(2026-12-08 审计):锚点节点是行内原子,<a name="x">文字</a> 会连文字
+     一起被它吃掉——载入再保存,锚点里的文字整段丢失;<a id="x">(无 href)则被当普通元素忽略,锚点不见。
+     统一拆成"空锚点 + 原有内容":name(无 href 时也可以是 id)挪到前面的空 <a> 上,原元素只留链接语义 */
+  root.querySelectorAll('a').forEach(function (a) {
+    const href = a.getAttribute('href');
+    let name = a.getAttribute('name');
+    if (!name && !href) {
+      name = a.getAttribute('id');
+      if (name) a.removeAttribute('id');
+    }
+    if (!name) return;
+    /* 本身就是空的 <a name></a>(含上一步由锚点图片变来的):已是序列化形态,不动 */
+    if (!a.childNodes.length && !href && !a.getAttribute('id')) return;
+    const anchor = dom.createElement('a');
+    anchor.setAttribute('name', name);
+    a.parentNode.insertBefore(anchor, a);
+    a.removeAttribute('name');
+    if (!href) {
+      /* 只是个锚点包装:内容提出来,包装本身去掉 */
+      while (a.firstChild) a.parentNode.insertBefore(a.firstChild, a);
+      a.parentNode.removeChild(a);
+    }
   });
 
   /* img:_src 兜底 + edui 装饰类剥离(video 除外) */
@@ -130,6 +155,17 @@ export function normalizeLegacyHtml(html, doc) {
     }
   });
 
+  /* 代码块里的不换行空格还原成普通空格(2026-12-08 审计):UEditor 时代写代码块时把空格(尤其是缩进)存成了
+     &nbsp;。页面上看着一样,但读者复制代码会带出看不见的不换行空格——粘进终端 / 配置文件就是语法错误;
+     Markdown 往返也会把它改写成普通空格,同一块代码进出一次分栏内容就变。载入时统一成普通空格 */
+  root.querySelectorAll('pre').forEach(function (pre) {
+    if (!pre.textContent.includes('\u00a0')) return;
+    const walker = dom.createTreeWalker(pre, 4 /* NodeFilter.SHOW_TEXT */);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n.nodeValue.includes('\u00a0')) n.nodeValue = n.nodeValue.replace(/\u00a0/g, ' ');
+    }
+  });
+
   healBareMath(root, dom);
 
   /* 语雀块归一化(showdown 任务列表/mermaid 围栏产物统一契约形态) */
@@ -155,6 +191,9 @@ function healBareMath(root, dom) {
   root.querySelectorAll('p, div').forEach(function (el) {
     if (el.firstElementChild || skip(el.parentNode)) return;
     if (!/^\\\[[\s\S]+\\\]$/.test(el.textContent.trim())) return;
+    /* 结构容器(折叠块标题、分栏栏位、选项卡面板…)里整段是 \[…\] 的文字不是公式(2026-12-08 审计):
+       折叠块标题写成 \[a+b\],标题被当成块公式节点抢走,整个折叠块散架 */
+    if (/\blry-(?!math\b)/.test(' ' + (el.getAttribute('class') || '') + ' ')) return;
     const cls = (el.getAttribute('class') || '').split(/\s+/).filter(Boolean);
     if (!cls.includes('lry-math')) cls.push('lry-math');
     if (!cls.includes('lry-math-block')) cls.push('lry-math-block');

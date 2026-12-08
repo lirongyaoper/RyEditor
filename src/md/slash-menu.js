@@ -229,10 +229,18 @@ export function mountSlashMenu(inst) {
     close();
     pushRecentSlash(entry.it.label);
     /* 先删「触发符 + 过滤词」再执行:转换类动作作用于已清空的段落,不留残字 */
-    if (trigPos < to) ed.chain().focus().deleteRange({ from: trigPos, to }).run();
+    let typed = '';
+    if (trigPos < to) {
+      typed = ed.state.doc.textBetween(trigPos, to, undefined, '\ufffc');
+      ed.chain().focus().deleteRange({ from: trigPos, to }).run();
+    }
     try { entry.it.run(ed, inst); } catch (e) {
       console.error('[lry-editor] 斜杠面板执行失败:' + entry.it.label, e);
       toast('操作失败:' + e.message, 'error');
+      /* 动作没成功:把刚删掉的触发符与过滤词放回去,别让用户敲的字白丢(2026-12-08 审计) */
+      if (typed) {
+        try { ed.chain().insertContentAt(trigPos, typed).setTextSelection(trigPos + typed.length).run(); } catch (e2) { /* 放不回去就算了 */ }
+      }
     }
   };
   const pick = (idx) => pickEntry(items[idx]);
@@ -338,6 +346,9 @@ export function mountSlashMenu(inst) {
       return;
     }
     if (!transaction.docChanged) return;
+    /* 只响应真的敲键盘:粘贴 / 拖入的内容行首正好是个「/」时,光标同样前进一格,不该弹出面板(2026-12-08 审计) */
+    const ui = transaction.getMeta('uiEvent');
+    if (transaction.getMeta('paste') || transaction.getMeta('drop') || ui === 'paste' || ui === 'drop') return;
     const oldSel = oldState.selection;
     const sel = ed.state.selection;
     const $from = sel.$from;

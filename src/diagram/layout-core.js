@@ -33,6 +33,7 @@ export const LAYOUT_VERSION = 1;
 const MARK_LINE = '%% lry-layout v' + LAYOUT_VERSION;
 /* 行尾兼容 CRLF:表单提交上来的内容是 CRLF(浏览器对 textarea 的规定),从接口 / 导入拿到的源码也可能带 \r */
 const BLOCK_RE = /\r?\n?%% lry-layout v1\r?\n%% ([^\n\r]*)(?=\r?\n|$)/;
+const BLOCK_RE_ALL = /\r?\n?%% lry-layout v1\r?\n%% ([^\n\r]*)(?=\r?\n|$)/g;
 
 /* ---------- 布局块 ---------- */
 
@@ -51,16 +52,22 @@ function cleanPos(p) {
   return [Math.round(x * 100) / 100, Math.round(y * 100) / 100];
 }
 
-/** 源码里的布局块 → 布局对象。没有块、块损坏都返回空布局(= 自动排版),不抛异常 */
+/** 源码里的布局块 → 布局对象。没有块、块损坏都返回空布局(= 自动排版),不抛异常。
+ *  源码里有两块以上时(两段图源拼在一起、粘贴重复)以最后一块为准:新写的块总在末尾。
+ *  此前只读第一块——每次提交写的都是新块,生效的却永远是旧的那份(2026-12-08 审计) */
 export function parseLayout(src) {
   const layout = emptyLayout();
-  const m = BLOCK_RE.exec(String(src || ''));
-  if (!m) return layout;
+  const all = String(src || '').match(BLOCK_RE_ALL);
+  if (!all || !all.length) return layout;
   try {
-    const o = JSON.parse(m[1]);
+    const o = JSON.parse(BLOCK_RE.exec(all[all.length - 1])[1]);
     if (!o || typeof o !== 'object') return layout;
     if (o.n && typeof o.n === 'object') {
-      Object.keys(o.n).forEach((k) => { const p = cleanPos(o.n[k]); if (p) layout.n[k] = p; });
+      Object.keys(o.n).forEach((k) => {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+        const p = cleanPos(o.n[k]);
+        if (p) layout.n[k] = p;
+      });
     }
     if (Array.isArray(o.items)) {
       layout.items = o.items.filter((it) => validItem(it));
@@ -69,9 +76,9 @@ export function parseLayout(src) {
   return layout;
 }
 
-/** 去掉布局块的源码(源码模式里显示用;也是 attachLayout 的起点) */
+/** 去掉布局块的源码(源码模式里显示用;也是 attachLayout 的起点)。有几块都去掉 */
 export function stripLayout(src) {
-  return String(src || '').replace(BLOCK_RE, '');
+  return String(src || '').replace(BLOCK_RE_ALL, '');
 }
 
 /* 布局压成一行 JSON(只留有内容的部分) */
@@ -150,12 +157,22 @@ export const MIND_ROOT_BG = '#f2f3f5';
 const MIND_GAP_X = [0, 64, 48, 40];
 const MIND_GAP_Y = 18;
 
-/* 图型识别(给前台渲染器用;编辑器自己用 diagram/kind.js 那套更完整的)。先去掉注释行:布局块、%%{init}%% 指令都长得不像图 */
+/* 图型识别(给前台渲染器用;编辑器自己用 diagram/kind.js 那套更完整的)。
+   只看去掉前导空行 / YAML frontmatter / %%{…}%% 指令 / %% 注释后的第一条有效声明行(2026-12-08 审计):
+   此前全文正则扫描,流程图里某个节点文字带 "mindmap" 或 "classDiagram" 就会把整张图误判成别的图型 */
 export function layoutKind(src) {
-  const body = String(src || '').replace(/%%[^\n]*/g, '');
-  if (/^\s*mindmap\b/m.test(body)) return 'mind';
-  if (/^\s*classDiagram\b/m.test(body)) return 'class';
-  if (/^\s*(?:graph|flowchart)\b/m.test(body)) return 'flow';
+  let body = String(src || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  body = body.replace(/^(?:[ \t]*\n)*---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/, '');
+  body = body.replace(/%%\{[\s\S]*?\}%%/g, '');
+  const lines = body.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (!t || t.indexOf('%%') === 0) continue;
+    if (/^mindmap\b/i.test(t)) return 'mind';
+    if (/^classDiagram\b/i.test(t)) return 'class';
+    if (/^(?:graph|flowchart)\b/i.test(t)) return 'flow';
+    return null;
+  }
   return null;
 }
 
@@ -302,14 +319,47 @@ function refreshDash(path) {
   path.setAttribute('style', st.replace(/stroke-dasharray:[^;]*;/, 'stroke-dasharray: 0 0 ' + '2 2 '.repeat(Math.ceil(len / 4) + 1) + '0;'));
 }
 
-/* 在 "<甲>_<乙>_<序号>" 去掉序号的串里认出两个节点:节点名里可以有下划线,所以拿已知的节点名去对 */
-function resolvePair(core, has) {
+/* 在 "<甲>_<乙>_<序号>" 去掉序号的串里认出两个节点:节点名里可以有下划线,所以拿已知的节点名去对。
+   返回全部对得上的拆法:通常只有一个;图里同时有 A、A_B、B_C、C 时,"A_B_C" 既是 A_B→C 也是 A→B_C */
+function splitPair(core, has) {
   const parts = core.split('_');
+  const out = [];
   for (let i = 1; i < parts.length; i++) {
     const a = parts.slice(0, i).join('_'), b = parts.slice(i).join('_');
-    if (has(a) && has(b)) return [a, b];
+    if (has(a) && has(b)) out.push([a, b]);
   }
-  return null;
+  return out;
+}
+
+/*
+ * 连线两端有歧义时(见 splitPair)按模型里的连线消歧:编辑器手里有真实的"谁连谁"。
+ * 同一个串的连线在 Mermaid 里按定义顺序生成,与 pairs 里同串的连线一一对应。
+ * 只动标了 amb 的连线;模型那一对在图上找不全(连到子图)的保持原判
+ */
+export function disambiguateEdges(scene, pairs) {
+  if (!scene || !scene.edges || !scene.edges.length || !Array.isArray(pairs) || !pairs.length) return;
+  const groups = new Map();
+  pairs.forEach((p) => {
+    if (!p || p[0] === undefined || p[1] === undefined) return;
+    const core = String(p[0]) + '_' + String(p[1]);
+    if (!groups.has(core)) groups.set(core, []);
+    groups.get(core).push(p);
+  });
+  const used = new Map();
+  scene.edges.forEach((e) => {
+    if (!e.amb) return;
+    const key = String(e.key || '');
+    const m = /_(\d+)$/.exec(key);
+    if (!m) return;
+    const core = key.slice(key.indexOf('_') + 1, m.index);
+    const list = groups.get(core);
+    if (!list || !list.length) return;
+    const k = used.get(core) || 0;
+    used.set(core, k + 1);
+    const pair = list[Math.min(k, list.length - 1)];
+    const a = scene.byKey[pair[0]], b = scene.byKey[pair[1]];
+    if (a && b) { e.from = a; e.to = b; }
+  });
 }
 
 /* 去掉 id 末尾的 "-<全局序号>" */
@@ -321,7 +371,16 @@ export const ITEM_KINDS = ['text', 'shape', 'line', 'sticker', 'image'];
 export const SHAPE_FORMS = ['rect', 'rounded', 'ellipse', 'diamond', 'para', 'hex'];
 
 function validItem(it) {
-  return !!it && typeof it === 'object' && typeof it.k === 'string' && ITEM_KINDS.indexOf(it.k) >= 0;
+  if (!it || typeof it !== 'object' || typeof it.k !== 'string' || ITEM_KINDS.indexOf(it.k) < 0) return false;
+  const okNum = (v) => typeof v === 'number' && isFinite(v) && Math.abs(v) <= 1e6;
+  const optNum = (v) => v === undefined || okNum(v);
+  const optPosNum = (v) => v === undefined || (okNum(v) && v >= 0);
+  if (it.k === 'line') {
+    const okEnd = (p) => p === undefined || (Array.isArray(p) && p.length >= 2 && okNum(p[0]) && okNum(p[1])) ||
+      (!!p && typeof p === 'object' && !Array.isArray(p) && typeof p.n === 'string' && p.n.length > 0 && p.n.length <= 80);
+    return okEnd(it.a) && okEnd(it.b);
+  }
+  return optNum(it.x) && optNum(it.y) && optPosNum(it.w) && optPosNum(it.h) && optPosNum(it.s);
 }
 
 /* 布局块与剪贴板都是不可信输入:颜色只接受调色板输出的十六进制值,图片只接受安全协议 */
@@ -403,6 +462,9 @@ export function renderItems(svg, scene, items) {
   const g = svgEl('g', { class: 'lry-items' }, root);
   list.forEach((it, i) => {
     const x = +it.x || 0, y = +it.y || 0;
+    /* 连线有一端认不出来(绑着的节点已经不在)就整条不画:得在建分组之前判断,
+       否则留下一个空的 g.lry-item——看不见,却占着一个可点中的元素位(2026-12-08 审计) */
+    if (it.k === 'line' && (!itemPoint(it.a, scene) || !itemPoint(it.b, scene))) return;
     /* data-iid:元素的 id(选中、拖动、缩放都按它找);data-item:在表里的序号 */
     const grp = svgEl('g', { class: 'lry-item', 'data-item': i, 'data-kind': it.k, 'data-iid': it.id || '' }, g);
     if (it.k === 'text') {
@@ -493,8 +555,9 @@ function buildFlow(svg, scene, renderId) {
     if (id.indexOf('L_') !== 0) return;
     const m = /_(\d+)$/.exec(id.slice(2));
     if (!m) return;
-    const pair = resolvePair(id.slice(2, 2 + m.index), has);
-    scene.edges.push({ key: id, el: p, from: pair ? scene.byKey[pair[0]] : null, to: pair ? scene.byKey[pair[1]] : null, labels: [], terminals: [] });
+    const alts = splitPair(id.slice(2, 2 + m.index), has);
+    const pair = alts[0] || null;
+    scene.edges.push({ key: id, el: p, from: pair ? scene.byKey[pair[0]] : null, to: pair ? scene.byKey[pair[1]] : null, labels: [], terminals: [], amb: alts.length > 1 });
   });
   attachLabels(svg, scene);
   svg.querySelectorAll('g.cluster').forEach((g) => {
@@ -601,8 +664,9 @@ function buildClass(svg, scene, renderId) {
     if (id.indexOf('id_') !== 0) return;
     const m = /_(\d+)$/.exec(id.slice(3));
     if (!m) return;
-    const pair = resolvePair(id.slice(3, 3 + m.index), has);
-    scene.edges.push({ key: id, el: p, from: pair ? scene.byKey[pair[0]] : null, to: pair ? scene.byKey[pair[1]] : null, labels: [], terminals: [] });
+    const alts = splitPair(id.slice(3, 3 + m.index), has);
+    const pair = alts[0] || null;
+    scene.edges.push({ key: id, el: p, from: pair ? scene.byKey[pair[0]] : null, to: pair ? scene.byKey[pair[1]] : null, labels: [], terminals: [], amb: alts.length > 1 });
   });
   attachLabels(svg, scene);
   /* 基数标注没有 id:按离哪条线的哪个端点最近来归属 */

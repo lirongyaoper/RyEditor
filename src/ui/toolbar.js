@@ -16,6 +16,7 @@ import { typesetDoc, TYPESET_DEFAULTS } from './autotypeset.js';
 import { openExportMenu } from './exporters.js';
 import { openTableGrid } from './table-grid.js';
 import { openWritingMenu } from './writing-mode.js';
+import { openListStylePanel } from './list-style.js';
 
 /* ---------- 命令实现 ---------- */
 function indentBlock(ed, dir) {
@@ -43,11 +44,29 @@ function indentBlock(ed, dir) {
 
 function transformCase(ed, upper) {
   const { state } = ed;
-  const { from, to } = state.selection;
-  if (from === to) { toast('请先选中要转换的文本', 'error'); return; }
-  const text = state.doc.textBetween(from, to);
-  const converted = upper ? text.toUpperCase() : text.toLowerCase();
-  ed.chain().insertContentAt({ from, to }, converted).run();
+  const { from, to, empty } = state.selection;
+  if (empty) { toast('请先选中要转换的文本', 'error'); return; }
+  /* 逐个文本节点改写(2026-12-08 审计):此前是"取出纯文本再整体替换区间"——选区里的图片、公式、
+     脚注等行内原子连同块结构一起被替换掉(选中一张图片按一下,图片就没了;跨标题与正文的选择会把
+     段落并进标题)。现在只动文字,其余节点与块边界原样保留;大写后长度可能变化(ß→SS),
+     所以先收集再从后往前改 */
+  const pieces = [];
+  state.doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isText || !node.text) return;
+    const start = Math.max(pos, from);
+    const end = Math.min(pos + node.text.length, to);
+    if (end <= start) return;
+    const part = node.text.slice(start - pos, end - pos);
+    const changed = upper ? part.toUpperCase() : part.toLowerCase();
+    if (changed !== part) pieces.push({ start, end, changed, marks: node.marks });
+  });
+  if (!pieces.length) { toast('选区里没有可转换的文字', 'error'); return; }
+  const tr = state.tr;
+  for (let i = pieces.length - 1; i >= 0; i--) {
+    const p = pieces[i];
+    tr.replaceWith(p.start, p.end, state.schema.text(p.changed, p.marks));
+  }
+  ed.view.dispatch(tr.scrollIntoView());
 }
 
 function setImageAlign(inst, mode) {
@@ -89,18 +108,45 @@ export function mergeDirection(ed, dir) {
   const cellStart = $from.before(cellDepth);
   const map = TableMap.get(table);
   const rect = map.findCell(cellStart - tableStart);
-  if (dir === 'right') {
-    if (rect.right >= map.width) { toast('已是最右单元格', 'error'); return false; }
-    const targetOff = map.map[rect.top * map.width + rect.right];
+  /* CellSelection 合并的是两个端点格张成的整个矩形(2026-12-08 审计):
+     向右/向下合并时,贴边的那一列(或那一行)里所有格子都必须恰好落在锚格的起止范围内、
+     且外侧边界齐平——比如 1×2 格向下合并下方两个 1×1 格成为 2×2 是合法的,
+     但若对方已跨出锚格的上下/左右边界,或参差不齐(会把无辜格卷进来),就拒绝并提示 */
+  const run = (targetOff) => {
     const targetPos = tableStart + targetOff;
     ed.view.dispatch(state.tr.setSelection(CellSelection.create(state.doc, cellStart, targetPos)));
-    return ed.chain().mergeCells().run();
+    const ok = ed.chain().mergeCells().run();
+    if (!ok) toast('这两个单元格无法合并', 'error');
+    return ok;
+  };
+  if (dir === 'right') {
+    if (rect.right >= map.width) { toast('已是最右单元格', 'error'); return false; }
+    let targetRight = -1;
+    for (let r = rect.top; r < rect.bottom; r++) {
+      const c = map.findCell(map.map[r * map.width + rect.right]);
+      if (c.top < rect.top || c.bottom > rect.bottom || c.left !== rect.right) {
+        toast('右侧单元格跨行不对齐,请拖选要合并的单元格后用「合并单元格」', 'error'); return false;
+      }
+      if (targetRight < 0) targetRight = c.right;
+      else if (c.right !== targetRight) {
+        toast('右侧单元格跨列不一致,请拖选要合并的单元格后用「合并单元格」', 'error'); return false;
+      }
+    }
+    return run(map.map[(rect.bottom - 1) * map.width + rect.right]);
   }
   if (rect.bottom >= map.height) { toast('已是最后一行', 'error'); return false; }
-  const targetOff = map.map[rect.bottom * map.width + rect.left];
-  const targetPos = tableStart + targetOff;
-  ed.view.dispatch(state.tr.setSelection(CellSelection.create(state.doc, cellStart, targetPos)));
-  return ed.chain().mergeCells().run();
+  let targetBottom = -1;
+  for (let col = rect.left; col < rect.right; col++) {
+    const c = map.findCell(map.map[rect.bottom * map.width + col]);
+    if (c.left < rect.left || c.right > rect.right || c.top !== rect.bottom) {
+      toast('下方单元格跨列不对齐,请拖选要合并的单元格后用「合并单元格」', 'error'); return false;
+    }
+    if (targetBottom < 0) targetBottom = c.bottom;
+    else if (c.bottom !== targetBottom) {
+      toast('下方单元格跨行不一致,请拖选要合并的单元格后用「合并单元格」', 'error'); return false;
+    }
+  }
+  return run(map.map[rect.bottom * map.width + (rect.right - 1)]);
 }
 
 /* 按方向拆分单元格:
@@ -236,8 +282,9 @@ const REG = {
   subscript: { icon: 'subscript', title: '下标', cmd: 'toggleSubscript' },
   removeformat: { icon: 'removeformat', title: '清除格式', cmd: 'unsetAllMarks' },
   blockquote: { icon: 'blockquote', title: '引用', cmd: 'toggleBlockquote' },
-  insertorderedlist: { icon: 'orderedlist', title: '有序列表', cmd: 'toggleOrderedList' },
-  insertunorderedlist: { icon: 'unorderedlist', title: '无序列表', cmd: 'toggleBulletList' },
+  /* 列表是"主按钮 + 小箭头"的分体按钮:主按钮切换列表,小箭头打开样式面板(v1.6.1) */
+  insertorderedlist: { icon: 'orderedlist', title: '有序列表', cmd: 'toggleOrderedList', splitTitle: '序号样式与起始编号', split: (i, caret) => openListStylePanel(caret, i, 'ordered') },
+  insertunorderedlist: { icon: 'unorderedlist', title: '无序列表', cmd: 'toggleBulletList', splitTitle: '项目符号样式', split: (i, caret) => openListStylePanel(caret, i, 'bullet') },
   selectall: { icon: 'selectall', title: '全选', fn: (i) => ED(i).chain().focus().selectAll().run() },
   cleardoc: { icon: 'cleardoc', title: '清空文档', fn: (i) => { if (window.confirm('确定清空全部内容?')) ED(i).chain().clearContent(true).run(); } },
   unlink: { icon: 'unlink', title: '取消链接', cmd: 'unsetLink' },
@@ -496,9 +543,12 @@ export function mountToolbar(inst) {
             const items = dropdownItems(spec.dropdown, inst);
             trigger.setAttribute('aria-expanded', 'true');
             popover(trigger, h('div', { class: 'lry-menu lry-menu-scroll' },
-              items.map((it) => h('button', { type: 'button', class: 'lry-menu-item', onclick: () => { it.pick(); closePopover(); } },
-                it.html ? h('span', { class: 'lry-menu-html', html: it.html }) : null,
-                h('span', { class: 'lry-menu-text' }, it.label),
+              items.map((it) => h('button', {
+                type: 'button', class: 'lry-menu-item', title: it.label, 'aria-label': it.label,
+                onclick: () => { it.pick(); closePopover(); }
+              },
+                /* 带预览的项(标题 1~4、样式组)只画预览:此前预览和文字标签都画,菜单里显示成"标题1 标题1" */
+                it.html ? h('span', { class: 'lry-menu-html', html: it.html }) : h('span', { class: 'lry-menu-text' }, it.label),
                 it.hint ? h('span', { class: 'lry-menu-hint' }, it.hint) : null))),
               { onClose: () => trigger.setAttribute('aria-expanded', 'false') });
           }
@@ -529,6 +579,13 @@ export function mountToolbar(inst) {
         }), h('span', { class: 'lry-tool-icon', html: ICONS[spec.icon] || '' }));
       }
       bar.appendChild(btn);
+      if (spec.split) {
+        bar.appendChild(h('button', {
+          type: 'button', class: 'lry-tool-btn lry-tool-split', 'data-cmd': cmd + ':style',
+          title: spec.splitTitle, 'aria-label': spec.splitTitle, 'aria-haspopup': 'true',
+          onclick: (e) => spec.split(inst, e.currentTarget)
+        }, h('span', { class: 'lry-tool-caret', html: ICONS.caret })));
+      }
     });
   });
 

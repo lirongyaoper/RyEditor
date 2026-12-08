@@ -5,10 +5,10 @@
  * 基址见 ./base.js(按自身 script src 推断包根,页面可用 window.LRY_EDITOR_BASE 覆写)。
  */
 import { loadScriptOnce, markdownToHtml, htmlToMarkdown } from '../md-core/index.js';
-import { editorBase } from './base.js';
+import { thirdPartyBase } from './base.js';
 
 export function showdownUrl() {
-  return editorBase() + 'third-party/showdown.js';
+  return thirdPartyBase() + 'showdown.js';
 }
 
 let cached = null;
@@ -41,10 +41,10 @@ export function safeMdToHtml(md) {
   } catch (e) { return null; }
 }
 
-export function safeHtmlToMd(html) {
+export function safeHtmlToMd(html, opts) {
   if (typeof window === 'undefined' || !window.showdown) return null;
   try {
-    const out = htmlToMarkdown(html, { richFormat: true });
+    const out = htmlToMarkdown(html, Object.assign({ richFormat: true }, opts || {}));
     return typeof out === 'string' ? out : null;
   } catch (e) { return null; }
 }
@@ -53,22 +53,16 @@ export function safeHtmlToMd(html) {
  * 语雀块 HTML 归一化(2026-11-15 五轮):
  * 1) mermaid 围栏产物 → pre.lry-mermaid
  * 2) showdown 任务列表(li.task-list-item + ☑/☐字符) → 契约形态
- *    ul.lry-task > li.lry-task-item[.lry-task-done] > span.lry-task-check
+ *    ul.lry-task > li.lry-task-item[.lry-task-done] > span.lry-task-check + div.lry-task-body
  * 被 md 分栏(renderToPreview/flush)与 normalizeLegacyHtml(setContent)双点共用。
+ * (任务清单那一段的实现已移到 legacy/task-list-html.js:lite 版粘贴时也要用,不能为一处粘贴背上整个 md-core)
  */
+import { normalizeTaskLists } from '../legacy/task-list-html.js';
+
 export function normalizeYuqueHtml(html) {
   let out = String(html)
     /* 围栏代码块的末尾自带一个换行:它不是图源的一部分,去掉,粘贴进来的源码才逐字进入画板 */
     .replace(/<pre>\s*<code class="[^"]*mermaid[^"]*">([\s\S]*?)<\/code>\s*<\/pre>/gi, (m, c) => '<pre class="lry-mermaid">' + c.replace(/\s+$/, '') + '</pre>')
     .replace(/<pre class="[^"]*(?:brush:mermaid|language-mermaid|\bmermaid)[^"]*">([\s\S]*?)<\/pre>/gi, (m, c) => '<pre class="lry-mermaid">' + c.replace(/\s+$/, '') + '</pre>');
-  out = out.replace(/<li\b[^>]*class="[^"]*task-list-item[^"]*"[^>]*>([\s\S]*?)<\/li>/gi, (m, inner) => {
-    const dm = /^\s*([\u2611\u2610☑☐])\s*/.exec(inner);
-    const done = !!(dm && (dm[1] === '\u2611' || dm[1] === '☑'));
-    const rest = dm ? inner.slice(dm[0].length) : inner;
-    return '<li class="lry-task-item' + (done ? ' lry-task-done' : '') + '">'
-      + '<span class="lry-task-check">' + (done ? '☑' : '☐') + '</span>'
-      + '<div class="lry-task-body">' + rest + '</div></li>';
-  });
-  out = out.replace(/<ul>(?=(?:(?!<ul)[\s\S])*?<li class="lry-task-item)/g, '<ul class="lry-task">');
-  return out;
+  return normalizeTaskLists(out);
 }

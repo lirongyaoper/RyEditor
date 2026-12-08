@@ -16,6 +16,24 @@ const MODELED_INLINE_PROPS = [
   'background'
 ];
 
+/* style 串里"浏览器真认"的那部分未建模属性(2026-12-08 审计)。
+   ProseMirror 序列化 style 走 style.cssText,浏览器不认识的声明(Word 的 mso-*、各站私有属性)
+   在那里被整个丢掉——此前它们照样被收进 LegacyStyle,输出只剩 <span style=""> 空壳。
+   解析时就按 CSSOM 过滤:属性在当前浏览器取不到值的不收 */
+function styleResidue(el) {
+  const raw = el.getAttribute('style');
+  if (!raw) return null;
+  const style = styleToObj(raw);
+  const rest = {};
+  const css = el.style;
+  Object.keys(style).forEach(function (k) {
+    if (MODELED_INLINE_PROPS.indexOf(k) >= 0) return;
+    if (css && typeof css.getPropertyValue === 'function' && !css.getPropertyValue(k)) return;
+    rest[k] = style[k];
+  });
+  return Object.keys(rest).length ? rest : null;
+}
+
 export const FontBorder = Mark.create({
   name: 'fontBorder',
   renderHTML({ HTMLAttributes }) {
@@ -79,16 +97,10 @@ export const LegacyStyle = Mark.create({
     return {
       style: {
         default: null,
-        /* 只收官方/自定义 mark 未建模的属性残渣 */
+        /* 只收官方/自定义 mark 未建模、且浏览器真认的属性残渣 */
         parseHTML: (el) => {
-          const raw = el.getAttribute('style');
-          if (!raw) return null;
-          const style = styleToObj(raw);
-          const rest = {};
-          Object.keys(style).forEach(function (k) {
-            if (MODELED_INLINE_PROPS.indexOf(k) < 0) rest[k] = style[k];
-          });
-          return objToStyle(rest) || null;
+          const rest = styleResidue(el);
+          return rest ? objToStyle(rest) : null;
         }
       }
     };
@@ -100,13 +112,7 @@ export const LegacyStyle = Mark.create({
     return [{
       tag: 'span',
       getAttrs(el) {
-        const raw = el.getAttribute('style');
-        if (!raw) return false;
-        const style = styleToObj(raw);
-        const hasRest = Object.keys(style).some(function (k) {
-          return MODELED_INLINE_PROPS.indexOf(k) < 0;
-        });
-        return hasRest ? {} : false;
+        return styleResidue(el) ? {} : false;
       },
       /* 低优先级:官方 mark 先认领自己那部分,这里只收残渣 */
       priority: 10

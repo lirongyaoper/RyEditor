@@ -23,8 +23,21 @@ const FORMS = [
 ];
 const SHAPE_LABELS = { default: '无框', square: '方块', rounded: '圆角', circle: '圆形', bang: '爆炸形', cloud: '云形', hexagon: '六边形' };
 
-const decode = (s) => String(s || '').trim().replace(/<br\s*\/?>/gi, '\n').replace(/#quot;/gi, '"').replace(/#amp;/gi, '&').replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/<[^>]+>/g, '').trim();
+const NAMED = { quot: '"', amp: '&', lt: '<', gt: '>', apos: "'", nbsp: '\u00a0' };
+const ESC = { '#': '#35;', '&': '#amp;', '<': '#lt;', '>': '#gt;' };
+/* 先换行、只剥真实 HTML 标签(不伤 x < 10 && y > 5),最后单次扫描解全部数字/具名实体(防双重解码、用 fromCodePoint 保 4 字节表情) */
+const decode = (s) => String(s || '').trim()
+  .replace(/<br\s*\/?>/gi, '\n')
+  .replace(/<\/?[a-zA-Z][^>]*>/g, '')
+  .replace(/&?#(\d+);|&?#([a-zA-Z][a-zA-Z0-9]*);|&([a-zA-Z][a-zA-Z0-9]*);/g, (m, num, hn, an) => {
+    if (num !== undefined) { const cp = +num; return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : ''; }
+    const c = NAMED[(hn || an).toLowerCase()];
+    return c === undefined ? m : c;
+  })
+  .trim();
 const SHAPE_CHARS = /[()\[\]{}"]/;
+/* 只认 Mermaid mindmap 的合法尾部后缀(::icon(...) / ::fa(...) / :::className),不把 std::vector 当成后缀劈碎 */
+const SUFFIX_RE = /(?:\s*(?:::(?:icon|fa)\([^)]*\)|:::[A-Za-z_][\w-]*))+$/;
 
 /**
  * 一行节点 → { id, text, shape, suffix };读不出返回 null。
@@ -34,11 +47,15 @@ const SHAPE_CHARS = /[()\[\]{}"]/;
  */
 export function readMindNode(content) {
   if (!content || content[0] === '`' || content[0] === '"') return null; /* markdown 串/整行引号:不建模 */
-  /* ::后缀(图标/类)优先于形状:图标写法里自带括号(::fa(fa fa-book)),不能当成定界 */
-  const suf = content.indexOf('::');
-  if (suf >= 0) {
-    const head = readMindNode(content.slice(0, suf));
-    return head ? Object.assign(head, { suffix: content.slice(suf) }) : null;
+  /* 仅剥离尾部合法的图标 / 样式后缀(引号内的 :: 不碰) */
+  const sm = SUFFIX_RE.exec(content);
+  if (sm && sm.index > 0) {
+    const before = content.slice(0, sm.index);
+    const quoteCount = (before.match(/"/g) || []).length;
+    if (quoteCount % 2 === 0) {
+      const head = readMindNode(before.replace(/\s+$/, ''));
+      if (head) return Object.assign(head, { suffix: (head.suffix || '') + sm[0] });
+    }
   }
   for (let i = 0; i < content.length; i++) {
     const two = content.slice(i, i + 2);
@@ -59,7 +76,7 @@ export function readMindNode(content) {
       text = inner.slice(0, at);
       rest = inner.slice(at + f.close.length);
     }
-    if (rest && !rest.startsWith('::')) return null; /* 定界后只允许图标/类后缀 */
+    if (rest && !SUFFIX_RE.test(rest)) return null; /* 定界后只允许图标/类后缀 */
     return { id: content.slice(0, i).trim(), text: decode(text), shape: f.shape, suffix: rest || '' };
   }
   /* 无框节点:整行就是显示的文字。写不回无框形态的文字(含 ASCII 括号等)在读取时就算作方块,
@@ -73,7 +90,7 @@ function needsBox(t) {
   return !t || SHAPE_CHARS.test(t) || t[0] === '<' || /%%/.test(t);
 }
 
-const cleanText = (t) => String(t === undefined || t === null ? '' : t).replace(/\r\n?/g, '\n').replace(/^[ \t]+|[ \t]+$/g, '').replace(/\n{3,}/g, '\n\n').replace(/\n/g, '<br/>').replace(/`/g, "'");
+const cleanText = (t) => String(t === undefined || t === null ? '' : t).replace(/\r\n?/g, '\n').replace(/^[ \t]+|[ \t]+$/g, '').replace(/\n{3,}/g, '\n\n').replace(/[#&<>]/g, (c) => ESC[c]).replace(/\n/g, '<br/>').replace(/`/g, "'");
 const quotedText = (t) => '"' + t.replace(/"/g, '#quot;') + '"';
 
 /**
@@ -94,7 +111,17 @@ export function parseMind(src) {
   const lines = String(src || '').replace(/\r\n?/g, '\n').split('\n');
   let headIdx = -1;
   const lead = [];
-  for (let k = 0; k < lines.length; k++) {
+  let k0 = 0;
+  while (k0 < lines.length && !lines[k0].trim()) k0++;
+  if (k0 < lines.length && lines[k0].trim() === '---') {
+    let endFm = -1;
+    for (let j = k0 + 1; j < lines.length; j++) if (lines[j].trim() === '---') { endFm = j; break; }
+    if (endFm > k0) {
+      for (let j = k0; j <= endFm; j++) lead.push(lines[j]);
+      k0 = endFm + 1;
+    }
+  }
+  for (let k = k0; k < lines.length; k++) {
     const t = lines[k].trim();
     if (!t) continue;
     if (HEAD_RE.test(t)) { headIdx = k; break; }
@@ -109,16 +136,27 @@ export function parseMind(src) {
   let minDiff = Infinity;
   let tabs = true;
   let sawNode = false;
+  /* 树中间的注释行(%% …):跟着它下面的那个节点走,重写源码时原位输出。
+     此前一律收进 post 挪到末尾——随手写在某几个节点旁边的说明,一编辑就全跑到了图的最下面(2026-12-08 审计) */
+  let pending = [];
   for (let k = headIdx + 1; k < lines.length; k++) {
     const line = lines[k].replace(/\s+$/, '');
     if (!line.trim()) continue;
-    if (line.trim().indexOf('%%') === 0) { (sawNode ? model.post : model.pre).push(line.trim()); continue; }
+    if (line.trim().indexOf('%%') === 0) { (sawNode ? pending : model.pre).push(sawNode ? line : line.trim()); continue; }
+    const trimmed = line.trim();
+    /* 独立子行图标/样式(::icon(...) / ::fa(...) / :::cls):挂到当前栈顶节点的后缀上 */
+    if (/^(?:::(?:icon|fa)\([^)]*\)|:::[A-Za-z_][\w-]*)$/.test(trimmed) && stack.length) {
+      const host = stack[stack.length - 1][1];
+      host.suffix = (host.suffix || '') + ' ' + trimmed;
+      continue;
+    }
     const ws = /^[ \t]*/.exec(line)[0];
     if (ws && !/^\t+$/.test(ws)) tabs = false;
     const width = ws.length;
-    const parsed = readMindNode(line.trim());
+    const parsed = readMindNode(trimmed);
     if (!parsed) return { ok: false, reason: 'unsupported', line: k + 1 };
     const node = { id: parsed.id, text: parsed.text, shape: parsed.shape, suffix: parsed.suffix, children: [] };
+    if (pending.length) { node.pre = pending; pending = []; }
     sawNode = true;
     while (stack.length && stack[stack.length - 1][0] >= width) stack.pop();
     if (!stack.length) {
@@ -134,6 +172,7 @@ export function parseMind(src) {
   }
   if (!root) return { ok: false, reason: 'no-root' };
   model.root = root;
+  model.post.unshift(...pending.map((c) => c.trim()));
   model.unit = tabs ? '\t' : ' '.repeat(Math.max(2, minDiff === Infinity ? 2 : minDiff));
   return { ok: true, model };
 }
@@ -150,7 +189,12 @@ export function flattenMind(root) {
 
 export function serializeMind(model) {
   const out = [...model.lead, 'mindmap', ...model.pre];
-  flattenMind(model.root).forEach(({ node, depth }) => out.push(model.base + model.unit.repeat(depth) + writeMindNode(node)));
+  flattenMind(model.root).forEach(({ node, depth }) => {
+    const indent = model.base + model.unit.repeat(depth);
+    /* 注释行连同它原有的缩进原样输出 */
+    if (node.pre) node.pre.forEach((c) => out.push(c));
+    out.push(indent + writeMindNode(node));
+  });
   out.push(...model.post);
   return out.join('\n');
 }

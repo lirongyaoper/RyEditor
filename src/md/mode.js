@@ -13,15 +13,20 @@
 import { ensureShowdown, safeMdToHtml, safeHtmlToMd, normalizeYuqueHtml } from './ensure.js';
 import { STARTER } from '../diagram/kind.js';
 
-/* mermaid 围栏与任务列表产物归一(实现见 md/ensure.js normalizeYuqueHtml) */
+/* 预览回灌前的归一化(2026-12-08 审计):走完整的存量归一化。以前只做画板围栏、任务清单两项,
+   源码栏手写的存量写法——<a name="top">文字</a>、<font color="red">红字</font>——被原子节点整个吃掉文字。
+   normalizeLegacyHtml 内部已包含那两项 */
 function normalizeMermaidHtml(html) {
-  return normalizeYuqueHtml(html);
+  return normalizeLegacyHtml(html, document);
 }
-import { DOMSerializer } from '@tiptap/pm/model';
+import { DOMParser as PMParser, DOMSerializer } from '@tiptap/pm/model';
 import { h, popover, closePopover, toast, copyText } from '../ui/dom.js';
 import { insertMarkdownText, readMarkdownFile } from './paste.js';
+import { normalizeLegacyHtml } from '../legacy/normalize.js';
 
 const VIEW_KEY = 'lry-editor-md-view';
+/* 源码栏用的转换选项:段首 &nbsp; 缩进原样保留(分栏是同一份文稿的另一个视图,见 enter) */
+const MD_SOURCE_OPTS = { preserveLeadingNbsp: true };
 
 export function mountMarkdownMode(inst) {
   let active = false;
@@ -31,6 +36,8 @@ export function mountMarkdownMode(inst) {
   let timerSrc = null, timerPrev = null;
   let els = null;
   let previewHandler = null;
+  /* 源码栏上一次被程序写入 / 确认过的文本(字符差分的基准) */
+  let lastSrc = null;
 
   async function enter() {
     if (active) return true;
@@ -43,7 +50,9 @@ export function mountMarkdownMode(inst) {
     }
     const wrap = inst.wrapper;
     const contentEl = wrap.querySelector('.lry-editor-content');
-    const md = safeHtmlToMd(inst.editor.getHTML());
+    /* 分栏是同一份文稿的另一个视图,源码栏改一个字后是整篇重新转换:段首的 &nbsp; 缩进(老文章的
+       首行缩进写法)必须原样保留,否则改一个字、全文的段首缩进都没了。导出 .md 文件仍按默认清除 */
+    const md = safeHtmlToMd(inst.editor.getHTML(), MD_SOURCE_OPTS);
     if (md === null) {
       toast('内容转换失败,未进入分栏(编辑器内容未受影响)', 'error');
       return false;
@@ -68,6 +77,7 @@ export function mountMarkdownMode(inst) {
     ta.className = 'lry-md-src';
     ta.spellcheck = false;
     ta.value = md;
+    lastSrc = md;
     ta.placeholder = '# 标题\n\n**加粗**、`代码`、- 列表、> 引用、```代码块```、$公式$、==高亮==';
     srcwrap.appendChild(gutter);
     srcwrap.appendChild(ta);
@@ -110,10 +120,10 @@ export function mountMarkdownMode(inst) {
       if (innerW > 0) {
         const cols = Math.max(12, Math.floor(innerW / charW));
         for (let i = 0; i < lines; i++) {
-          /* 粗算视觉行数(中文按 2 格,ASCII 按 1 格)以对齐软换行 */
           const s = lineArr[i];
+          /* 粗算视觉行数(中文按 2 格,ASCII 按 1 格)以对齐软换行;不换行空格是单格窄字符 */
           let w = 0;
-          for (let j = 0; j < s.length; j++) w += s.charCodeAt(j) > 127 ? 2 : 1;
+          for (let j = 0; j < s.length; j++) w += s.charCodeAt(j) > 127 && s.charCodeAt(j) !== 160 ? 2 : 1;
           const wrapRows = Math.max(1, Math.ceil(w / cols));
           gutter.children[i].style.height = (wrapRows * lh).toFixed(1) + 'px';
         }
@@ -150,11 +160,38 @@ export function mountMarkdownMode(inst) {
     els = { bar, pane, ta, gutter, syncGutter, contentEl };
 
     /* 源码 → 预览 */
-    ta.addEventListener('input', () => {
+    const scheduleSrc = () => {
       srcDirty = true;
       convertFailNotified = false;
       if (timerSrc) clearTimeout(timerSrc);
       timerSrc = setTimeout(renderToPreview, 250);
+    };
+    ta.addEventListener('input', (e) => {
+      /* 输入法合成期间(拼音字母还在候选)不同步:合成结束再整体转换 */
+      if (e && e.isComposing) return;
+      mergePendingPreview();
+      lastSrc = ta.value;
+      scheduleSrc();
+    });
+    ta.addEventListener('compositionend', () => { mergePendingPreview(); lastSrc = ta.value; scheduleSrc(); });
+    /* 光标即将进入源码栏:预览侧若有还没写回的改动(400ms 防抖窗口内),先立刻写回,
+       用户一落笔看到的就是最新源码 */
+    const settlePreview = () => {
+      if (!timerPrev) return;
+      clearTimeout(timerPrev);
+      timerPrev = null;
+      if (!srcDirty) previewToSource();
+    };
+    /* 键盘 Tab 进源码栏不经过 pointerdown:输入前再兜一次 */
+    ta.addEventListener('pointerdown', settlePreview);
+    ta.addEventListener('focus', settlePreview);
+    ta.addEventListener('beforeinput', settlePreview);
+    /* 离开源码栏(点了提交按钮、点了预览栏)时不再等防抖,立刻把源码转进预览并写回正文域:
+       页面脚本用 serialize() 发 AJAX 不触发 submit 事件,等 250ms 的话取到的还是旧内容 */
+    ta.addEventListener('blur', () => {
+      if (!active || !srcDirty) return;
+      mergePendingPreview();
+      renderToPreview();
     });
 
     /* 预览 → 源码(源码侧脏时预览不回写) */
@@ -168,6 +205,42 @@ export function mountMarkdownMode(inst) {
     active = true;
     ta.focus();
     return true;
+  }
+
+  /* 源码栏输入时,预览侧还有没写回的改动(2026-12-08 审计):预览里刚改完 400ms 内又在源码栏敲字,
+       此前源码一同步就把预览那次改动覆盖掉。现在先把预览的最新内容写回源码栏,再把刚敲的这一下叠上去:
+       两处改的不是同一区域才合并(按字符差分定位);改在同一区域则以源码栏为准 */
+  function mergePendingPreview() {
+    if (!timerPrev || !els || srcDirty) return;
+    clearTimeout(timerPrev);
+    timerPrev = null;
+    const typed = els.ta.value;
+    const before = lastSrc;
+    const fresh = safeHtmlToMd(inst.editor.getHTML(), MD_SOURCE_OPTS);
+    if (fresh === null || typeof before !== 'string') return;
+    let a = 0;
+    const min1 = Math.min(before.length, typed.length);
+    while (a < min1 && before.charAt(a) === typed.charAt(a)) a++;
+    let b = 0;
+    while (b < min1 - a && before.charAt(before.length - 1 - b) === typed.charAt(typed.length - 1 - b)) b++;
+    let p = 0;
+    const min2 = Math.min(before.length, fresh.length);
+    while (p < min2 && before.charAt(p) === fresh.charAt(p)) p++;
+    let s = 0;
+    while (s < min2 - p && before.charAt(before.length - 1 - s) === fresh.charAt(fresh.length - 1 - s)) s++;
+    const typedEnd = before.length - b;
+    let pos, end;
+    if (typedEnd <= p) { pos = a; end = typedEnd; }   // 源码这一下改在预览改动之前:坐标相同
+    else if (a >= before.length - s) {                 // 改在之后:整体平移预览改动的长度差
+      pos = a + (fresh.length - before.length);
+      end = typedEnd + (fresh.length - before.length);
+    } else return; /* 改在同一处:无法合并,源码栏为准 */
+    const inserted = typed.slice(a, typed.length - b);
+    els.ta.value = fresh.slice(0, pos) + inserted + fresh.slice(end);
+    lastSrc = els.ta.value;
+    const caret = pos + inserted.length;
+    try { els.ta.setSelectionRange(caret, caret); } catch (e) { /* 无选区 API 的环境忽略 */ }
+    els.syncGutter();
   }
 
   function renderToPreview() {
@@ -187,69 +260,96 @@ export function mountMarkdownMode(inst) {
 
   function previewToSource() {
     if (!active || srcDirty || !els) return;
-    const md = safeHtmlToMd(inst.editor.getHTML());
+    const md = safeHtmlToMd(inst.editor.getHTML(), MD_SOURCE_OPTS);
     if (md === null) return;
     const pos = els.ta.selectionStart;
     const atEnd = pos >= els.ta.value.length;
     els.ta.value = md;
+    lastSrc = md;
+    timerPrev = null;
     if (atEnd) els.ta.selectionStart = els.ta.selectionEnd = els.ta.value.length;
     els.syncGutter();
   }
 
-  /* 顶层块差分:仅替换中间变动段 */
+  /* 顶层块差分:仅替换中间变动段(2026-12-08 改为按节点比较)。
+     新旧两侧都是 schema 里的节点,用 node.eq 比结构。此前比较的是 HTML 字符串:预览侧序列化出来是
+     style="color: rgb(1, 2, 3)"、表格带 <colgroup>,源码侧转出来是 rgb(1,2,3)、没有 colgroup——
+     内容没变的表格 / 彩色文字段落也算"变了",每敲一个键,从第一处起后面的块全被拆掉重建
+     (滚动位置、代码块的语言下拉状态跟着丢)。比中的块原样保留,只替换真正变了的区间 */
+  /* 两个节点是否"同一个":结构、文字、标记都相同;属性里的 style 只比去空白后的写法
+     (预览侧存的是 width: 100%;,源码栏转回来的是 width:100%——不是内容变化) */
+  const normCss = (s) => String(s == null ? '' : s).replace(/\s+/g, '').replace(/;+$/, '');
+  const attrsSame = (x, y) => {
+    if (x === y) return true;
+    const kx = Object.keys(x || {}), ky = Object.keys(y || {});
+    return kx.length === ky.length && kx.every((k) => Object.prototype.hasOwnProperty.call(y, k) &&
+      (k === 'style' ? normCss(x[k]) === normCss(y[k]) : x[k] === y[k]));
+  };
+  const sameNode = (a, b) => {
+    if (a === b) return true;
+    if (!a || !b || a.type !== b.type || !attrsSame(a.attrs, b.attrs)) return false;
+    if (a.isInline && (a.marks.length !== b.marks.length || a.marks.some((m, i) => m.type !== b.marks[i].type || !attrsSame(m.attrs, b.marks[i].attrs)))) return false;
+    if (a.isText) return a.text === b.text;
+    if (a.childCount !== b.childCount) return false;
+    for (let i = 0; i < a.childCount; i++) if (!sameNode(a.child(i), b.child(i))) return false;
+    return true;
+  };
+
   function applyBlockDiff(newHtml) {
     const ed = inst.editor;
     const dom = new DOMParser().parseFromString('<body>' + newHtml + '</body>', 'text/html');
-    /* showdown 给 h1-h6 生成锚点 id,而 Tiptap 存储时丢弃 id → 序列化永远不等,
-       首块会被误判为"变更"而反复重插。比较/插入前统一剥掉 id(2026-11-22)。 */
-    const stripHeadingId = (html) => html.replace(/(<h[1-6]\b[^>]*?)\s+id="[^"]*"/gi, '$1');
-    const newBlocks = [...dom.body.children].map((el) => stripHeadingId(el.outerHTML));
-    const serializer = DOMSerializer.fromSchema(ed.schema);
-    const oldBlocks = [];
-    ed.state.doc.forEach((node) => {
-      const div = document.createElement('div');
-      div.appendChild(serializer.serializeNode(node));
-      oldBlocks.push(stripHeadingId(div.innerHTML));
-    });
-    let p = 0;
-    while (p < oldBlocks.length && p < newBlocks.length && oldBlocks[p] === newBlocks[p]) p++;
-    let s = 0;
-    while (s < oldBlocks.length - p && s < newBlocks.length - p
-      && oldBlocks[oldBlocks.length - 1 - s] === newBlocks[newBlocks.length - 1 - s]) s++;
-    if (p + s === oldBlocks.length && p + s === newBlocks.length) return; /* 无变化 */
-    const mid = newBlocks.slice(p, newBlocks.length - s).join('');
-    const delCount = oldBlocks.length - p - s;
-    /* 纯文末追加(p === oldBlocks.length, delCount === 0):在文档尾插入,不再全量 setContent */
-    if (delCount === 0) {
-      if (!mid) return;
-      const insertPos = p === oldBlocks.length ? ed.state.doc.content.size : posOfTopBlock(ed, p);
-      if (insertPos === null) {
-        suppressPreviewSync = true;
-        ed.commands.setContent(newHtml);
-        suppressPreviewSync = false;
-        return;
-      }
+    const parser = PMParser.fromSchema(ed.schema);
+    let newDoc;
+    try {
+      newDoc = parser.parse(dom.body);
+    } catch (e) {
+      newDoc = null;
+    }
+    const oldDoc = ed.state.doc;
+    /* 用来比较的旧文档:序列化一遍再用同一个解析器读回来,与新内容走同一套规范化
+       (属性的默认值、标记的归并这些"写法差异"两侧就一致了) */
+    let base = oldDoc;
+    try {
+      const holder = document.createElement('div');
+      const serializer = DOMSerializer.fromSchema(ed.schema);
+      oldDoc.forEach((node) => { holder.appendChild(serializer.serializeNode(node)); });
+      const canon = parser.parse(holder);
+      if (canon.childCount === oldDoc.childCount) base = canon;
+    } catch (e) { /* 比较就按原节点 */ }
+    const fallback = () => {
       suppressPreviewSync = true;
-      ed.chain().insertContentAt(insertPos, mid).run();
+      ed.commands.setContent(newHtml);
+      suppressPreviewSync = false;
+    };
+    if (!newDoc || !newDoc.childCount) { fallback(); return; }
+    const oldLen = base.childCount, newLen = newDoc.childCount;
+    let p = 0;
+    while (p < oldLen && p < newLen && sameNode(base.child(p), newDoc.child(p))) p++;
+    let s = 0;
+    while (s < oldLen - p && s < newLen - p && sameNode(base.child(oldLen - 1 - s), newDoc.child(newLen - 1 - s))) s++;
+    if (p + s === oldLen && p + s === newLen) return; /* 无变化 */
+    const nodes = [];
+    for (let i = p; i < newLen - s; i++) nodes.push(newDoc.child(i));
+    const delCount = oldLen - p - s;
+    /* 纯插入(未删任何旧块):直接插入,不动其余块 */
+    if (delCount === 0) {
+      const insertPos = p === oldLen ? oldDoc.content.size : posOfTopBlock(ed, p);
+      if (insertPos === null) { fallback(); return; }
+      suppressPreviewSync = true;
+      ed.view.dispatch(ed.state.tr.insert(insertPos, nodes));
       suppressPreviewSync = false;
       return;
     }
     const from = posOfTopBlock(ed, p);
-    /* 变更区为块 [p, old.length-s-1],终点取该区最后一块的块尾。 */
-    const to = posOfTopBlockEnd(ed, oldBlocks.length - s - 1);
-    if (from === null || to === null) {
-      suppressPreviewSync = true;
-      ed.commands.setContent(newHtml);
-      suppressPreviewSync = false;
-      return;
-    }
+    const to = posOfTopBlockEnd(ed, oldLen - s - 1);
+    if (from === null || to === null) { fallback(); return; }
     suppressPreviewSync = true;
-    if (!mid) {
+    if (!nodes.length) {
       /* 删除顶层块:若文档仍有其余保留块,直接删除范围不补多余空段;全删时保留空段落 */
       if (p + s > 0) ed.view.dispatch(ed.state.tr.delete(from, to));
-      else ed.commands.setContent('<p></p>');
+      else fallback();
     } else {
-      ed.chain().insertContentAt({ from, to }, mid).run();
+      ed.view.dispatch(ed.state.tr.replaceWith(from, to, nodes));
     }
     suppressPreviewSync = false;
   }
@@ -307,7 +407,27 @@ export function mountMarkdownMode(inst) {
     return true;
   }
 
+  /* 外部 setContent(2026-12-08 审计):源码栏里还有没来得及转换的改动时,250ms 后的定时任务会把外部
+     刚设进来的内容又换成旧源码。setContent 时取消挂起的转换,源码栏按新内容刷新 */
+  const resetFromEditor = () => {
+    if (!active || !els) return;
+    if (timerSrc) { clearTimeout(timerSrc); timerSrc = null; }
+    srcDirty = false;
+    convertFailNotified = false;
+    previewToSource();
+  };
+  /* 强制收尾(销毁实例用):转换失败时 exit() 会拒绝退出,但实例都要没了,没有"丢稿"可谈——
+     以前销毁走到失败的 exit 就停了,分栏还挂着、定时器和 update 监听都没清 */
+  const destroyNow = () => {
+    if (!active) return;
+    active = false;
+    if (timerSrc) clearTimeout(timerSrc);
+    if (timerPrev) clearTimeout(timerPrev);
+    if (previewHandler) inst.editor.off('update', previewHandler);
+  };
+
   inst.mdApi = {
+    resetFromEditor,
     toggle: async () => {
       try {
         return active ? exit() : await enter();
@@ -323,6 +443,7 @@ export function mountMarkdownMode(inst) {
     exportDialog: () => exportMdDialog(inst)
   };
   inst._mdFlush = flushMd;
+  inst._mdDestroy = destroyNow;
 }
 
 /* ---------- 导入(选择/拖入 .md → 转换插入) ---------- */

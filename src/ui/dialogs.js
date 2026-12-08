@@ -4,11 +4,13 @@
  */
 import { h, dialog, toast, field, textField, selectEl, copyText } from './dom.js';
 import { NodeSelection } from '@tiptap/pm/state';
-import { uploadFile, listAttachments, catchImages } from '../upload.js';
+import { uploadFile, listAttachments, isRemoteImage, replaceImageSrc, catchRemoteMap } from '../upload.js';
 import { CODE_LANGS, TEMPLATES, SPECIAL_CHARS, COLORS } from '../config.js';
 import { ICONS } from './icons.js';
 import { mergeCellStyle, cellBackgroundAt } from './table-ops.js';
 import { normalizeHref, safeSrcUrl } from './url.js';
+import { editorBase } from '../md/base.js';
+import { leaveCodeBlock } from './insert-slot.js';
 
 const D = {}; /* 注册表:name → (inst) => open */
 
@@ -25,6 +27,7 @@ function pickFile(inst, attrs, onChange) {
     if (done) return;
     done = true;
     input.remove();
+    window.removeEventListener('focus', onFocus); /* 选完了就解绑,不等窗口下次聚焦 */
     try { await onChange(files); } catch (e) { toast(e && e.message ? e.message : '操作失败', 'error'); }
   };
   input.addEventListener('change', () => finish([...(input.files || [])]));
@@ -45,10 +48,18 @@ D.link = (inst) => {
   const ed = inst.editor;
   const existing = ed.getAttributes('link');
   const sel = ed.state.selection;
+  /* 整块选中的是原子节点(图片、公式、画板…)时没有"文字"可挂链接:以前落到下面的 insertContent 分支,
+     用填的文字把选中的节点整个换掉——选中图片按 Ctrl+K 填完地址点确定,图片没了(2026-12-08 审计) */
+  if (sel instanceof NodeSelection && sel.node.isInline) {
+    toast('请先选中要变成链接的文字(或把光标放在要插入链接的位置)', 'error');
+    return;
+  }
   const selectedText = sel.empty ? '' : ed.state.doc.textBetween(sel.from, sel.to, '\n');
   const hrefIn = textField('https://', existing.href || '');
   const textIn = textField('链接文字(留空使用选中文本)', selectedText);
-  const targetSel = selectEl([{ value: '', label: '当前窗口' }, { value: '_blank', label: '新窗口' }], existing.target || '_blank');
+  /* 打开方式跟着原链接走(2026-12-08 审计):编辑一个本来在当前窗口打开的链接、只改地址,
+     此前默认选中「新窗口」,确定后链接被顺手加上了 target="_blank" */
+  const targetSel = selectEl([{ value: '', label: '当前窗口' }, { value: '_blank', label: '新窗口' }], existing.href ? (existing.target || '') : '_blank');
   dialog({
     title: existing.href ? '编辑链接' : '插入链接', width: '420px', body: h('div', null,
       field('地址', hrefIn), field('文字', textIn), field('打开方式', targetSel)),
@@ -60,6 +71,10 @@ D.link = (inst) => {
       const text = textIn.value.trim();
       if (!sel.empty && (!text || text === selectedText)) {
         /* 选区原样加链接:保留选区内既有格式(旧实现重建文本节点会丢加粗/颜色等) */
+        ed.chain().focus().extendMarkRange('link').setLink(attrs).run();
+      } else if (sel.empty && existing.href && !text) {
+        /* 光标在既有链接里、只改了地址(2026-12-08 审计):此前落到下面的分支,extendMarkRange 把范围
+           扩成整个链接后被 insertContent 整段替换——"点我"两个字被网址顶掉。只更新属性,文字不动 */
         ed.chain().focus().extendMarkRange('link').setLink(attrs).run();
       } else {
         ed.chain().focus().extendMarkRange('link').insertContent({
@@ -80,7 +95,7 @@ D.simpleupload = (inst) => {
     if (!f) return;
     toast('上传中…');
     const r = await uploadFile(f, { filetype: 1, module: inst.options.module }, inst);
-    inst.editor.chain().focus().setImage({ src: r.url, title: r.title || '' }).run();
+    inst.editor.chain().focus().command(leaveCodeBlock).setImage({ src: r.url, title: r.title || '' }).run();
     toast('图片已上传', 'success');
   });
 };
@@ -92,9 +107,14 @@ function openImageDialog(inst, opts) {
   const sel = inst.editor.state.selection;
   const editing = opts && opts.edit && sel instanceof NodeSelection && sel.node.type.name === 'image' ? sel.node : null;
   const urlIn = textField('/uploads/… 或 https://…', editing ? editing.attrs.src || '' : '');
-  const altIn = textField('替代文本', editing ? (editing.attrs.alt || editing.attrs.title || '') : '');
+  /* alt 与 title 各自独立(2026-12-08 审计):此前替代文本框为空时拿 title 回填,确定时又把 title 改写成
+     输入框的值——"什么都没改点确定"也会让悬停提示被替代文本顶掉。与上下文条「说明」对话框的两个字段对齐 */
+  const altIn = textField('替代文本(读屏/图裂时显示)', editing ? (editing.attrs.alt || '') : '');
+  const titleIn = textField('描述(鼠标悬停提示,可留空)', editing ? (editing.attrs.title || '') : '');
   const wIn = textField('宽', editing && editing.attrs.width ? String(editing.attrs.width) : '', { type: 'number', min: 1 });
   const hIn = textField('高', editing && editing.attrs.height ? String(editing.attrs.height) : '', { type: 'number', min: 1 });
+  const initSrc = editing ? (editing.attrs.src || '') : '';
+  const initW = wIn.value, initH = hIn.value;
   let pickedUrl = null;
   const gallery = h('div', { class: 'lry-gallery' });
   const loadList = async () => {
@@ -116,8 +136,16 @@ function openImageDialog(inst, opts) {
       if (!files.length) return;
       uploadBtn.disabled = true; uploadBtn.textContent = '上传中…';
       try {
+        /* 逐张结算(2026-12-08 审计):以前一个 try 包整批,中间一张失败,已传成功的也一并丢弃、
+           后面的不再上传;用户重试整批,传成功过的又重复上传成孤儿附件 */
         const results = [];
-        for (const f of files) results.push(await uploadFile(f, { filetype: 1, module: inst.options.module }, inst));
+        const failed = [];
+        for (const f of files) {
+          try { results.push(await uploadFile(f, { filetype: 1, module: inst.options.module }, inst)); }
+          catch (err) { failed.push((f.name || '图片').slice(0, 16) + ':' + (err && err.message ? err.message : '上传失败')); }
+        }
+        if (failed.length) toast('有 ' + failed.length + ' 张没传成功(' + failed[0] + (failed.length > 1 ? ' 等' : '') + ')', 'error');
+        if (!results.length) { uploadBtn.disabled = false; uploadBtn.textContent = '本地上传'; return; }
         if (results.length === 1) { urlIn.value = results[0].url; pickedUrl = results[0].url; }
         else if (pick) {
           results.forEach((r) => pick(r.url));
@@ -125,12 +153,12 @@ function openImageDialog(inst, opts) {
         }
         else if (editing) {
           inst.editor.chain().updateAttributes('image', { src: results[0].url })
-            .focus().insertContent(results.slice(1).map((r) => ({ type: 'image', attrs: { src: r.url } }))).run();
+            .focus().command(leaveCodeBlock).insertContent(results.slice(1).map((r) => ({ type: 'image', attrs: { src: r.url } }))).run();
           toast(results.length + ' 张图片已应用', 'success');
           dlgApi.close(); return;
         }
         else {
-          inst.editor.chain().focus().insertContent(results.map((r) => ({ type: 'image', attrs: { src: r.url } }))).run();
+          inst.editor.chain().focus().command(leaveCodeBlock).insertContent(results.map((r) => ({ type: 'image', attrs: { src: r.url } }))).run();
           toast(results.length + ' 张图片已插入', 'success');
           dlgApi.close(); return;
         }
@@ -152,7 +180,7 @@ function openImageDialog(inst, opts) {
         h('div', { class: 'lry-upzone-icon', html: ICONS.upload }),
         h('div', null, '点击选择图片(可多选,支持拖入大文件自动分片)'))),
     remote: h('div', { class: 'lry-page', style: { display: 'none' } },
-      field('图片地址', urlIn), field('替代文本', altIn),
+      field('图片地址', urlIn), field('替代文本', altIn), field('描述(悬停提示)', titleIn),
       h('div', { class: 'lry-field-row' }, field('宽度(px)', wIn), field('高度(px)', hIn)),
       h('div', { class: 'lry-tip' }, '站内路径以 /uploads/ 开头;外链图片发布时可由服务端自动转存'))
   };
@@ -167,7 +195,7 @@ function openImageDialog(inst, opts) {
         const r = await uploadFile(f, { filetype: 1, module: inst.options.module }, inst);
         if (pick) pick(r.url);
         else if (editing) inst.editor.chain().updateAttributes('image', { src: r.url }).run();
-        else inst.editor.chain().focus().setImage({ src: r.url }).run();
+        else inst.editor.chain().focus().command(leaveCodeBlock).setImage({ src: r.url }).run();
       } catch (err) { toast(err.message, 'error'); }
     }
   });
@@ -181,13 +209,25 @@ function openImageDialog(inst, opts) {
       if (!raw) { toast('请上传或填写图片地址', 'error'); return false; }
       const src = safeSrcUrl(raw);
       if (!src.href) { toast(src.error, 'error'); return false; }
-      const attrs = {
-        src: src.href, alt: altIn.value || null, title: altIn.value || null,
-        width: wIn.value || null, height: hIn.value || null
-      };
+      const alt = altIn.value.trim() || null;
+      let attrs = editing
+        ? { src: src.href, alt, title: titleIn.value.trim() || null, width: wIn.value || null, height: hIn.value || null }
+        : { src: src.href, alt, title: titleIn.value.trim() || alt, width: wIn.value || null, height: hIn.value || null };
       if (pick) pick(attrs.src);
-      else if (editing) inst.editor.chain().updateAttributes('image', attrs).run();
-      else inst.editor.chain().focus().setImage(attrs).run();
+      else if (editing) {
+        /* 地址框没改过就沿用节点现在的地址:对话框开着的那几秒里,粘贴进来的外链图可能刚被转存成本地地址,
+           拿输入框里的旧地址写回去就把转存成果冲掉了(2026-12-08 审计) */
+        const srcChanged = urlIn.value.trim() !== initSrc;
+        if (!srcChanged) {
+          const cur = inst.editor.state.doc.nodeAt(inst.editor.state.selection.from);
+          if (cur && cur.type.name === 'image' && cur.attrs.src) attrs.src = cur.attrs.src;
+        } else if (wIn.value === initW && hIn.value === initH) {
+          /* 换成了另一张图,宽高框没动过:旧尺寸是按原图比例填的,留给新图会变形 */
+          attrs.width = null; attrs.height = null;
+        }
+        inst.editor.chain().updateAttributes('image', attrs).run();
+      }
+      else inst.editor.chain().focus().command(leaveCodeBlock).setImage(attrs).run();
       /* 点了「确定」对话框自动关闭(2026-11-25 修:此前不关,再点一次又插一张) */
     }
   });
@@ -219,7 +259,7 @@ D.insertvideo = (inst) => {
     onOk() {
       const r = safeSrcUrl(urlIn.value);
       if (!r.href) { toast(r.error || '请填写视频地址', 'error'); return false; }
-      inst.editor.chain().focus().insertVideo({ src: r.href, width: wIn.value || null, height: hIn.value || null }).run();
+      inst.editor.chain().focus().command(leaveCodeBlock).insertVideo({ src: r.href, width: wIn.value || null, height: hIn.value || null }).run();
     }
   });
 };
@@ -238,7 +278,7 @@ D.insertaudio = (inst) => {
     onOk() {
       const r = safeSrcUrl(urlIn.value);
       if (!r.href) { toast(r.error || '请填写音频地址', 'error'); return false; }
-      inst.editor.chain().focus().insertAudio({ src: r.href }).run();
+      inst.editor.chain().focus().command(leaveCodeBlock).insertAudio({ src: r.href }).run();
     } });
 };
 
@@ -257,7 +297,7 @@ D.attachment = (inst) => {
     onOk() {
       const r = safeSrcUrl(urlIn.value);
       if (!r.href) { toast(r.error || '请填写附件地址', 'error'); return false; }
-      inst.editor.chain().focus().insertAttachment({ href: r.href, title: titleIn.value.trim() || '附件' }).run();
+      inst.editor.chain().focus().command(leaveCodeBlock).insertAttachment({ href: r.href, title: titleIn.value.trim() || '附件' }).run();
     } });
 };
 
@@ -270,7 +310,7 @@ D.insertframe = (inst) => {
     onOk() {
       const r = safeSrcUrl(urlIn.value);
       if (!r.href || !/^https?:\/\//i.test(r.href)) { toast('请填写 http(s) 地址', 'error'); return false; }
-      inst.editor.chain().focus().insertIframe({ src: r.href, width: wIn.value || 600, height: hIn.value || 400 }).run();
+      inst.editor.chain().focus().command(leaveCodeBlock).insertIframe({ src: r.href, width: wIn.value || 600, height: hIn.value || 400 }).run();
     } });
 };
 
@@ -313,20 +353,44 @@ D.help = () => {
     '<p><b>代码块</b>:顶栏可搜索切换语言、填写可选文件名标题、切换自动换行与一键复制;编辑时实时语法高亮;Tab / Shift+Tab 缩进与反缩进;空行回车、Esc 或末行按 ↓ 跳出代码块</p>' +
     '<p><b>公式与画板</b>:行首「+」或输入 <code>/</code> 插入公式或流程图/思维导图/UML 类图;画板支持自由拖拽、自由元素与 PNG 导出</p>' +
     '<p><b>写作与历史</b>:状态栏「历史版本」自动保留最近 5 份本地快照,恢复前自动备份当前内容;大纲支持按标题折叠/跳转</p>' +
+    '<p><b>标题板块折叠</b>:悬停标题,左侧出现箭头,点它把该标题到下一个同级/更高级标题之间的内容整段收起(留一行"已折叠 N 段 · M 字",点开即展开);<code>Ctrl+Alt+Shift+F</code> 折叠/展开光标所在节;大纲面板可「全部折叠 / 全部展开」;折叠只是编辑时的视图,不影响保存的内容</p>' +
     '<p><b>大文件</b>:视频等超过 5MB 自动走分片上传,支持断点重试;拖入文件即可上传插入</p>' }) });
 };
 
 /* ---------- 预览 / 打印 ---------- */
+/* 预览所见即所得(v1.7.0):此前预览框里只有裸 HTML——没有样式,表格没有框线、代码块没有底色,
+   公式 / 画板 / 高亮块 / 折叠块全是源码。开源包不带前台渲染器,所以让编辑器自己来排:
+   预览框(同源 iframe)里用同一份编辑器脚本再建一个只读实例——公式、画板、代码高亮、表格这些
+   在编辑区里本来就是编辑器渲染的,只读实例排出来的就是它们渲染后的样子;工具栏 / 状态栏 / 大纲 / 行柄隐藏。
+   脚本与样式取页面上已经加载的那一份(带 ?v=,走浏览器缓存);宿主页通过 window.LRY_EDITOR_BASE
+   覆写包根时同样生效(iframe 里的实例读不到宿主页的全局,所以按包根给绝对地址) */
 D.preview = (inst) => {
   const html = inst.getContent();
-  const frame = h('iframe', { class: 'lry-preview-frame', style: { width: '100%', height: '60vh', border: '0' } });
-  const api = dialog({ title: '预览', width: '760px', noFooter: true, body: frame });
-  frame.addEventListener('load', () => {
-    frame.contentDocument.body.innerHTML = html;
-    /* 懒加载前台渲染器(存在则用) */
-    if (window.LryContentRender) window.LryContentRender.render(frame.contentDocument.body);
-  });
-  frame.srcdoc = '<!doctype html><meta charset="utf-8"><body></body>';
+  const frame = h('iframe', { class: 'lry-preview-frame', style: { width: '100%', height: '68vh', border: '0' } });
+  const api = dialog({ title: '预览', width: '820px', noFooter: true, body: frame });
+  const assetUrl = (sel, prop, fallback) => {
+    const el = typeof document !== 'undefined' ? document.querySelector(sel) : null;
+    const v = el ? el[prop] : '';
+    return typeof v === 'string' && v ? v : fallback;
+  };
+  const base = editorBase();
+  const js = assetUrl('script[src*="lry-editor.js"]', 'src', base + 'dist/lry-editor.js');
+  const css = assetUrl('link[href*="lry-editor.css"]', 'href', base + 'dist/lry-editor.css');
+  /* 正文放进 <script>:尖括号、行分隔符一律转义,内容里出现 </script> 也截不断脚本 */
+  const value = JSON.stringify(html).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  frame.srcdoc = '<!doctype html><html><head><meta charset="utf-8">'
+    + '<link rel="stylesheet" href="' + css + '">'
+    + '<style>html,body{margin:0;background:#fff;color:#333;font:15px/1.8 "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;}'
+    + 'body{padding:18px 24px;}'
+    + '.lry-editor{border:0!important;box-shadow:none!important;background:#fff!important;}'
+    + '.lry-editor > :not(.lry-editor-content){display:none!important;}'
+    + '.lry-editor .lry-editor-content{min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important;background:#fff!important;}'
+    + '.lry-editor .lry-row-handle,.lry-editor .lry-row-drag{display:none!important;}'
+    + '</style></head>'
+    + '<body><div id="lry-preview-mount"></div>'
+    + '<script src="' + js + '"><\/script>'
+    + '<script>LRYEditor.create({ mount: "#lry-preview-mount", value: ' + value + ', readonly: true, wordCount: false, elementPath: false });<\/script>'
+    + '</body></html>';
   /* 打印 */
   const printBtn = h('button', { type: 'button', class: 'lry-btn', style: { position: 'absolute', right: '44px', top: '10px' }, onclick: () => {
     frame.contentWindow.focus(); frame.contentWindow.print();
@@ -422,7 +486,7 @@ D.wordimage = async (inst) => {
   /* 远程外链图批量转存走服务端 catch */
   const remotes = [];
   ed.state.doc.descendants((node) => {
-    if (node.type.name === 'image' && /^https?:\/\//.test(node.attrs.src || '') && !node.attrs.src.includes(window.location.host)) remotes.push(node.attrs.src);
+    if (node.type.name === 'image' && isRemoteImage(node.attrs.src)) remotes.push(node.attrs.src);
   });
   if (!imgs.length && !remotes.length) { toast('未发现待转存图片', 'error'); return; }
   toast('开始转存…');
@@ -439,21 +503,11 @@ D.wordimage = async (inst) => {
   }
   if (remotes.length) {
     try {
-      const res = await catchImages(remotes, inst);
-      (res.list || []).forEach((it) => { if (it.state === 'SUCCESS' && it.url) done.set(it.source, it.url); });
+      (await catchRemoteMap(remotes, inst)).forEach((url, src) => done.set(src, url));
     } catch (e) { toast('远程图转存失败:' + e.message, 'error'); }
   }
-  if (done.size) {
-    ed.chain().command(({ tr }) => {
-      let touched = false;
-      tr.doc.descendants((n, p) => {
-        const url = n.type.name === 'image' && done.get(n.attrs.src);
-        if (url) { tr.setNodeMarkup(p, undefined, { ...n.attrs, src: url }); touched = true; }
-      });
-      return touched;
-    }).run();
-  }
-  toast('转存完成 ' + done.size + ' 张', 'success');
+  const moved = done.size ? replaceImageSrc(ed, done) : 0;
+  toast(moved ? '转存完成 ' + moved + ' 张' : '没有转存成功的图片(适配器未提供抓取,或图片抓取失败)', moved ? 'success' : 'error');
 };
 
 /* ---------- 特殊字符(popover 形态由 toolbar 触发;此处提供对话框版) ---------- */

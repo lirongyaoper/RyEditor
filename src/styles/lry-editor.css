@@ -249,6 +249,8 @@
   cursor: pointer; font-size: 13px; color: #333a46; text-align: left;
 }
 .lry-menu-item:hover { background: #eef1f6; }
+/* 键盘停住的候选(代码块语言下拉里 ↑↓ 走过的那一项):比悬停再深一档并加描边,与"当前语言"的浅蓝区分 */
+.lry-menu-item.lry-menu-focus { background: #e2e8f2; box-shadow: inset 0 0 0 1px #a9bce0; }
 .lry-menu-active { background: #dceafe; color: #1a66d6; }
 .lry-menu-hint { margin-left: auto; color: #9aa2b1; font-size: 11px; }
 .lry-menu-sep { height: 1px; background: #eceff4; margin: 4px 6px; }
@@ -758,8 +760,12 @@ body.lry-diagram-fs-on .lry-popover { z-index: 10080; }
 /* 大纲面板 */
 .lry-outline-panel { display: none; position: absolute; right: 8px; top: 76px; width: 230px; max-height: 60%; overflow-y: auto; background: #fff; border: 1px solid #e3e9f2; border-radius: 8px; box-shadow: 0 4px 16px rgba(20,30,60,.10); z-index: 20; }
 .lry-outline-panel.lry-outline-on { display: block; }
-.lry-outline-head { padding: 8px 12px; font-size: 13px; font-weight: 700; border-bottom: 1px solid #eef1f6; }
-.lry-outline-tip { font-size: 11px; color: #98a0ad; font-weight: 400; margin-left: 6px; }
+/* 头部:标题 + 「全部折叠 / 全部展开」+ 关闭;下一行是操作提示 */
+.lry-outline-head { display: flex; align-items: center; padding: 8px 6px 4px 12px; font-size: 13px; font-weight: 700; }
+.lry-outline-title { margin-right: auto; }
+.lry-outline-act { border: 0; background: transparent; color: #5a626e; font-size: 12px; font-weight: 400; line-height: 20px; padding: 0 6px; border-radius: 4px; cursor: pointer; }
+.lry-outline-act:hover { background: #eef1f6; color: #1a66d6; }
+.lry-outline-tip { padding: 2px 12px 8px; font-size: 11px; line-height: 1.5; color: #98a0ad; font-weight: 400; border-bottom: 1px solid #eef1f6; }
 .lry-outline-item { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: transparent; text-align: left; padding: 5px 12px; font-size: 13px; cursor: pointer; color: #333a46; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lry-outline-item:hover { background: #eef1f6; }
 .lry-outline-l1 { font-weight: 700; } .lry-outline-l2 { padding-left: 26px; } .lry-outline-l3 { padding-left: 40px; font-size: 12px; }
@@ -906,10 +912,72 @@ body.lry-diagram-fs-on .lry-popover { z-index: 10080; }
   border-radius: 0 8px 8px 0; border-left: 0; flex: 1; min-width: 0;
 }
 
-/* 大纲标题折叠视觉(2026-11-16 审计补):折叠区间隐藏 + 标题态提示 */
+/* ================= 标题板块折叠(v1.8.0,语雀 / 飞书式;逻辑见 ui/outline.js) =================
+   折叠后:标题到下一个"级别不低于它"的标题之间的块整块隐藏,原位留一条摘要条。纯编辑态,不动文档数据 */
 .lry-editor .ProseMirror .lry-node-hidden { display: none; }
-.lry-editor .ProseMirror .lry-heading-folded { opacity: .55; }
-.lry-editor .ProseMirror .lry-heading-folded > *::after { content: ' ⋯(已折叠)'; font-size: 12px; color: #98a0ad; font-weight: 400; }
+
+/* 折叠箭头:标题首行行首的一个零宽内联块——不占正文宽度,标题文字与正文左边线始终对齐;
+   箭头图形画在伪元素里,伸进 ProseMirror 的 30px 左内边距,正好夹在左外侧的行柄「+」与标题文字之间。
+   纵向以基线为基准定位(不依赖标题行高的具体数值)。展开态悬停标题才出现,折叠态常显 */
+.lry-editor .ProseMirror .lry-hfold {
+  position: relative; display: inline-block; vertical-align: baseline;
+  width: 0; height: 0; margin: 0; padding: 0; border: 0;
+  background: transparent; font: inherit; line-height: inherit;
+  opacity: 0; transition: opacity .12s;
+  cursor: pointer; user-select: none; -webkit-user-select: none;
+}
+.lry-editor .ProseMirror .lry-hfold::before {
+  content: ''; position: absolute; right: 5px; bottom: calc(.32em - 9px);
+  width: 18px; height: 18px; border-radius: 4px;
+  background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238a919c' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center;
+}
+.lry-editor .ProseMirror .lry-hfold-closed::before { transform: rotate(-90deg); }
+.lry-editor .ProseMirror .lry-hfold:hover::before,
+.lry-editor .ProseMirror .lry-hfold:focus-visible::before { background-color: #eef1f6; }
+.lry-editor .ProseMirror .lry-hfold:focus-visible { outline: none; }
+.lry-editor .ProseMirror .lry-hfold:focus-visible::before { box-shadow: 0 0 0 2px rgba(26,102,214,.35); }
+.lry-editor .ProseMirror .lry-hfold:hover,
+.lry-editor .ProseMirror .lry-hfold:focus-visible,
+.lry-editor .ProseMirror .lry-hfold.lry-hfold-closed,
+.lry-editor .ProseMirror :is(h1,h2,h3,h4,h5,h6):hover > .lry-hfold { opacity: 1; }
+
+/* 行内摆法:左侧 30px 内边距已被行柄「+」占用时(窄屏 / 宿主页面裁剪,见 .lry-row-handle-in),
+   或标题嵌在容器里(左侧是容器自己的项目符号、内边距)——箭头在行内占 18px,随后面的文字一起排。
+   按钮本体就是 18×18 的可点盒子;它没有行内内容,基线 = 盒子下沿,所以用 vertical-align 定位:
+   下沿落在基线下方 (9px - .32em) 处,图形中心正好在文字中线上,与留白摆法同一个算式。
+   不碰 height: auto / 行高——后台皮肤有 button{line-height:normal!important},靠行高撑高度会被它打掉 */
+.lry-editor .ProseMirror .lry-hfold-inline,
+.lry-editor.lry-row-handle-in .ProseMirror .lry-hfold { width: 18px; height: 18px; vertical-align: calc(.32em - 9px); }
+.lry-editor .ProseMirror .lry-hfold-inline::before,
+.lry-editor.lry-row-handle-in .ProseMirror .lry-hfold::before { position: static; display: block; }
+@media (max-width: 1023px) {
+  .lry-editor .ProseMirror .lry-hfold { width: 18px; height: 18px; vertical-align: calc(.32em - 9px); }
+  .lry-editor .ProseMirror .lry-hfold::before { position: static; display: block; }
+}
+/* 触屏没有悬停:降透明度常显,保证看得见、点得到 */
+@media (hover: none) {
+  .lry-editor .ProseMirror .lry-hfold { opacity: .55; }
+}
+
+/* 摘要条:紧跟在折叠标题下面的一行灰字,整条可点,悬停右侧出现「展开」 */
+.lry-editor .ProseMirror .lry-hfold-bar {
+  display: flex; align-items: center; gap: 6px;
+  width: fit-content; max-width: 100%; box-sizing: border-box;
+  margin: 0 0 10px; padding: 2px 10px 2px 6px; border-radius: 6px;
+  font-size: 13px; line-height: 20px; color: #98a0ad;
+  cursor: pointer; user-select: none; -webkit-user-select: none;
+}
+.lry-editor .ProseMirror .lry-hfold-bar-icon {
+  flex: none; width: 12px; height: 12px;
+  background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M4.5 3l3 3-3 3' fill='none' stroke='%2398a0ad' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center;
+}
+.lry-editor .ProseMirror .lry-hfold-bar-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lry-editor .ProseMirror .lry-hfold-bar-act { flex: none; color: #1a66d6; opacity: 0; transition: opacity .12s; }
+.lry-editor .ProseMirror .lry-hfold-bar:hover { background: #f2f5fa; color: #5a626e; }
+.lry-editor .ProseMirror .lry-hfold-bar:hover .lry-hfold-bar-act { opacity: 1; }
+@media (hover: none) {
+  .lry-editor .ProseMirror .lry-hfold-bar-act { opacity: 1; }
+}
 
 /* ====================================================================
  * 2026-11-21 现代编辑器增强:划词浮动工具条 / 图片等比缩放手柄
@@ -1256,6 +1324,9 @@ body.lry-diagram-fs-on .lry-popover { z-index: 10080; }
 .lry-editor.lry-focus-mode .ProseMirror > .lry-block-focused { position: relative; }
 .lry-editor.lry-focus-mode .ProseMirror > * { transition: opacity .18s; }
 .lry-editor.lry-focus-mode .ProseMirror > *:not(.lry-block-focused):not(.lry-row-drag):not(.lry-row-handle) { opacity: .28; }
+/* 标题板块折叠的摘要条(v1.8.0)跟着它所属的标题一起亮:必须写在压暗规则之后——压暗规则带 3 个 :not(类),
+   权重 0,6,0,同权重的覆盖只有靠书写顺序取胜 */
+.lry-editor.lry-focus-mode .ProseMirror > .lry-block-focused + .lry-hfold-bar.lry-hfold-bar { opacity: 1; }
 .lry-editor.lry-focus-mode .ProseMirror > *:not(.lry-block-focused):hover { opacity: 1; }
 .lry-editor.lry-typewriter-mode .ProseMirror { padding-bottom: 45vh; }
 
@@ -1272,7 +1343,7 @@ body.lry-diagram-fs-on .lry-popover { z-index: 10080; }
 .lry-snap-preview[hidden] { display: none; }
 
 /* ---- 大纲(窄屏抽屉 + 关闭按钮) ---- */
-.lry-outline-close { margin-left: auto; border: 0; background: transparent; font-size: 18px; line-height: 1; color: #8a919c; cursor: pointer; padding: 0 4px; border-radius: 4px; }
+.lry-outline-close { border: 0; background: transparent; font-size: 18px; line-height: 1; color: #8a919c; cursor: pointer; padding: 0 4px; border-radius: 4px; }
 .lry-outline-close:hover { background: #eef1f6; color: #333a46; }
 .lry-outline-head { display: flex; align-items: center; }
 .lry-outline-row { display: flex; align-items: center; }
@@ -1471,3 +1542,210 @@ body.lry-diagram-fs-on .lry-popover { z-index: 10080; }
   color: #1a66d6;
   font-weight: 600;
 }
+
+/* ====================================================================
+ * 内容区样式自洽(v1.6.1,2026-12-07):不再依赖浏览器默认样式
+ *
+ * 宿主页面的全局 reset 会穿透进编辑区:后台皮肤 lry-ui.css、论坛 forum-common.css、
+ * 会员中心 member.css、主站 ry_aurora style.css 四套皮肤都有 ul,ol{list-style:none},
+ * 前三套连 padding 也归零;后台另有 em,i{font-style:normal} 与 sub,sup{vertical-align:baseline}。
+ * 实测症状:有序 / 无序列表都没有标记也不缩进(嵌套层级全叠在一列,两种列表分不出来)、
+ * 斜体点不出效果、上下标只是字号变小。凡是工具栏能加的格式,这里都必须显式声明。
+ * ==================================================================== */
+
+/* ---- 列表:标记、缩进、层级 ---- */
+.lry-editor .ProseMirror ul,
+.lry-editor .ProseMirror ol {
+  list-style-position: outside;
+  padding-left: 1.6em;
+  margin: 0 0 10px;
+}
+.lry-editor .ProseMirror ul { list-style-type: disc; }
+.lry-editor .ProseMirror ol { list-style-type: decimal; }
+/* 嵌套逐级换标记(与前台渲染一致):无序 ● ○ ■,有序 1. a. i. */
+.lry-editor .ProseMirror ul ul { list-style-type: circle; }
+.lry-editor .ProseMirror ul ul ul { list-style-type: square; }
+.lry-editor .ProseMirror ol ol { list-style-type: lower-alpha; }
+.lry-editor .ProseMirror ol ol ol { list-style-type: lower-roman; }
+/* 项内段落不再各带 10px 段后距(否则列表松散得像一串段落);项与项之间只留 4px */
+.lry-editor .ProseMirror li > p { margin: 0 0 6px; }
+.lry-editor .ProseMirror li > p:last-child { margin-bottom: 0; }
+.lry-editor .ProseMirror li > :is(ul, ol) { margin: 6px 0 8px; }
+.lry-editor .ProseMirror :is(ul, ol):not(.lry-task) > li + li { margin-top: 4px; }
+/* 列表项不带页面"表单行"装饰:后台皮肤的 .formdoby_normal ul li 会给每个 li 加 5px 间距和一条底部分隔线 */
+.lry-editor .ProseMirror li { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
+
+/* ---- 标题:不继承页面"分区标题"的定高 / 下划线 ----
+   论坛发帖页的 .lry_add h3 给编辑区里的三级标题套了 56px 定高和一条主题色下划线,标题换行时被裁切;
+   五、六级标题显式给字号(后台皮肤 h1-h6{font-size:100%} 会把它们归成和正文一样大,只剩加粗) */
+.lry-editor .ProseMirror :is(h1, h2, h3, h4, h5, h6) { height: auto; position: static; }
+.lry-editor .ProseMirror :is(h3, h4, h5, h6) { border-bottom: 0; }
+.lry-editor .ProseMirror h5 { font-size: 1em; }
+.lry-editor .ProseMirror h6 { font-size: .9em; }
+
+/* ---- 待办清单复选框:不依赖各皮肤对 input 的默认外边距(浏览器默认 3px,后台皮肤是 -4px,勾选框上下漂)。
+   外层 label 做成一行高的弹性盒,复选框始终对准首行文字的中线 ---- */
+.lry-editor .ProseMirror ul.lry-task li > label {
+  top: 0;
+  display: flex;
+  align-items: center;
+  height: 1.75em; /* 与编辑区 line-height 同步 */
+}
+.lry-editor .ProseMirror ul.lry-task li > label input[type="checkbox"] { margin: 0; flex: none; }
+
+/* ---- 脚注区:自带样式(对齐前台 lry-content-render.css)。此前编辑器没定义,
+   论坛页借用前台渲染样式(13px / 半透明),后台页则完全没有分隔线,两边不一样 ---- */
+.lry-editor .ProseMirror sup.lry-fn { color: #0969da; font-size: .78em; }
+.lry-editor .ProseMirror div.lry-footnotes {
+  margin: 1.6em 0 10px;
+  padding-top: .8em;
+  border-top: 1px solid rgba(127, 127, 127, .25);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.lry-editor .ProseMirror div.lry-footnotes p.lry-fn-def { margin: .25em 0; }
+.lry-editor .ProseMirror sup.lry-fn-label { color: #0969da; margin-right: 4px; }
+/* 高亮块 / 提示块内的段落间距同理(前台渲染样式是 .6em,后台是 10px) */
+.lry-editor .ProseMirror blockquote.lry-card > p,
+.lry-editor .ProseMirror blockquote.lry-alert > p { margin: 0 0 6px; }
+.lry-editor .ProseMirror blockquote.lry-card > p:last-child,
+.lry-editor .ProseMirror blockquote.lry-alert > p:last-child { margin-bottom: 0; }
+
+/* ---- 键盘焦点框不依赖宿主:后台皮肤 button{outline:0} 把工具栏九十多个按钮的焦点框全抹了,
+   用 Tab 键走工具栏 / 菜单时看不到焦点在哪。只补 :focus-visible,鼠标点击不出现 ---- */
+:is(.lry-editor, .lry-dialog, .lry-popover, .lry-bubble, .lry-ctxbar, .lry-findbar, .lry-outline-panel)
+  :is(button, a):focus-visible {
+  outline: 2px solid #4a9eff;
+  outline-offset: 1px;
+}
+
+/* ---- 行内语义:斜体 / 加粗 / 下划线 / 删除线 / 上下标 ---- */
+.lry-editor .ProseMirror :is(em, i) { font-style: italic; }
+.lry-editor .ProseMirror :is(strong, b) { font-weight: bolder; }
+.lry-editor .ProseMirror u { text-decoration: underline; }
+.lry-editor .ProseMirror :is(s, strike, del) { text-decoration: line-through; }
+.lry-editor .ProseMirror sup { vertical-align: super; font-size: smaller; }
+.lry-editor .ProseMirror sub { vertical-align: sub; font-size: smaller; }
+
+/* ---- 表格单元格:后台皮肤给全局 th,td 指定了 12px / 另一套文字色,
+   单元格里的字比正文小一号(前台是正文字号)。跟随所在正文 ---- */
+.lry-editor .ProseMirror :is(td, th) { font-size: inherit; line-height: inherit; color: inherit; }
+
+/* ====================================================================
+ * 弹层 / 对话框样式自洽(v1.6.1,2026-12-08)
+ *
+ * 弹层挂在 body 上,同样被页面全局规则改写。用"纯净页逐元素对比真实页面"的方法量出来的差异:
+ *   - 后台 p{margin:0}:帮助对话框十条说明挤成一坨(此前没有任何 .lry-help 样式,全靠浏览器默认段距);
+ *   - 后台 button{line-height:normal!important}:特殊字符面板每个按钮高度随字符的回退字体变化,行高参差不齐;
+ *     关闭按钮 / 行柄里靠 line-height 居中的文字被顶歪;
+ *   - 后台 input[type=checkbox]{margin-top:-4px}:面板里的复选框比文字高 4px;
+ *   - 弹层字号跟着页面 body 走(后台 13px / 论坛 15px / 无样式页 16px),同一个对话框三种大小。
+ * 做法是给编辑器自己的界面定死基准字号,按钮一律用弹性盒居中(不受 line-height 影响)。
+ * ==================================================================== */
+.lry-dialog-overlay,
+.lry-popover {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #333a46;
+}
+
+/* 帮助对话框 */
+.lry-help { font-size: 13px; line-height: 1.75; color: #333a46; }
+.lry-help p { margin: 0 0 10px; }
+.lry-help p:last-child { margin-bottom: 0; }
+.lry-help b { color: #1a1f29; }
+.lry-help code {
+  padding: 1px 5px;
+  border: 1px solid #e6e9f0;
+  border-radius: 4px;
+  background: #f3f5f8;
+  color: #be123c;
+  font: 12px/1.5 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+}
+
+/* 特殊字符:定高 + 弹性盒居中,回退字体再高也不撑开格子 */
+.lry-spechar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0;
+}
+/* 模板卡片:文字字号不跟随页面的 button 规则 */
+.lry-tpl-item { font-size: 13px; }
+
+/* 关闭按钮:定尺寸 + 弹性盒居中 */
+.lry-dialog-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.lry-outline-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-weight: 400;
+}
+
+/* 行柄:弹性盒居中(后台 button{line-height:normal!important} 顶掉了原来的 line-height:1) */
+.lry-row-handle,
+.lry-row-drag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 面板里的复选框:外边距归零,交给弹性盒对齐 */
+.lry-check input[type="checkbox"],
+.lry-tgrid-hdr input[type="checkbox"] { margin: 0; flex: none; }
+/* 下拉菜单里带预览的项(标题 1~4 等):预览不折行 */
+.lry-menu-html { white-space: nowrap; }
+
+/* ====================================================================
+ * 列表样式(v1.6.1,2026-12-08):工具栏「有序 / 无序列表」旁的小箭头
+ * 显式设置的样式优先于上面的层级默认;存储形态见 extensions/list-style.js
+ * ==================================================================== */
+.lry-editor .ProseMirror ul.lry-list-circle { list-style-type: circle; }
+.lry-editor .ProseMirror ul.lry-list-square { list-style-type: square; }
+.lry-editor .ProseMirror ul.lry-list-dash { list-style-type: disc; }
+.lry-editor .ProseMirror ul.lry-list-dash > li::marker { content: "–  "; }
+/* 序号类型(兜底):只带 type、没有行内样式的列表(老内容 / 别的工具存的)按 type 显示。
+   注意 ol 的 type 取值不分大小写——[type="A"] 同样命中 type="a"] 而 Chrome 内核又不认
+   "大小写敏感"标志 s 的选择器,所以这组规则分不清小写 a./i.(会显示成大写)。
+   本编辑器存盘时同时写行内 list-style-type(见 extensions/list-style.js),行内样式优先,大小写是对的 */
+.lry-editor .ProseMirror ol[type="1"] { list-style-type: decimal; }
+.lry-editor .ProseMirror ol[type="a"] { list-style-type: lower-alpha; }
+.lry-editor .ProseMirror ol[type="A"] { list-style-type: upper-alpha; }
+.lry-editor .ProseMirror ol[type="i"] { list-style-type: lower-roman; }
+.lry-editor .ProseMirror ol[type="I"] { list-style-type: upper-roman; }
+
+/* 分体按钮:小箭头紧贴主按钮右侧 */
+.lry-tool-split { min-width: 16px; width: 16px; padding: 0; margin-left: -3px; margin-right: 1px; }
+
+/* 样式面板 */
+.lry-ls-panel { min-width: 208px; }
+.lry-ls-title { font-size: 11px; color: #98a0ad; padding: 2px 4px 6px; }
+.lry-ls-opts { display: flex; gap: 4px; }
+.lry-ls-opt {
+  flex: 1 0 auto; /* 基准宽取内容:写 flex:1(基准 0)时格子只有 40px 宽,四个字的标签会溢出格子 */
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 6px 5px;
+  border: 1px solid #e3e7ee; border-radius: 6px; background: #fff;
+  color: #333a46; font-size: 11px; cursor: pointer;
+  white-space: nowrap; /* 四个字的标签不许折成"小写字 / 母";弹层不够宽时由 popover 收进视口 */
+}
+.lry-ls-opt:hover { border-color: #9ec0f5; background: #f3f8ff; }
+.lry-ls-opt.lry-ls-on { border-color: #1a66d6; background: #eaf2ff; color: #1a66d6; }
+.lry-ls-sample { font-size: 15px; line-height: 20px; font-weight: 600; }
+.lry-ls-row { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.lry-ls-row-label { font-size: 12px; color: #5a626e; flex: none; }
+.lry-ls-row .lry-input { width: 84px; }
+.lry-ls-apply { padding: 6px 10px; }

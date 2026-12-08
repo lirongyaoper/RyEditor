@@ -199,14 +199,18 @@ export const BlockStyleCommands = Extension.create({
     return {
       /* key ∈ align/lineHeight/letterSpacing/marginTop/marginBottom/indentLeft/textIndent/dir/bgColor */
       setBlockStyle: (key, value) => ({ state, tr }) => {
-        const { from, to } = state.selection;
+        const { from, to, ranges } = state.selection;
         let touched = false;
-        tr.doc.nodesBetween(from, to, (node, pos) => {
+        const walk = (f, t) => tr.doc.nodesBetween(f, t, (node, pos) => {
           if (node.type.name === 'paragraph' || node.type.name === 'heading') {
             tr.setNodeMarkup(pos, null, { ...node.attrs, [key]: value || null });
             touched = true;
           }
         });
+        /* 多格选区(CellSelection)的 from / to 只是头一格的内容区间(2026-12-08 审计):
+           拖选几格再点对齐,只有头一格生效。ranges 才是一格一段 */
+        if (ranges && ranges.length > 1) ranges.forEach((r) => walk(r.$from.pos, r.$to.pos));
+        else walk(from, to);
         return touched;
       }
     };

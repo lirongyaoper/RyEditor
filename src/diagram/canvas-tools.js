@@ -271,6 +271,7 @@ export function installCanvasTools(DiagramCanvas) {
   /* 空白处按下:拖出框选矩形;没拖动就松手 = 取消选中。图是空的时候 = 加第一个节点(原有行为) */
   P.blankDown = function (e) {
     if (this.isEmpty()) { this.addLoose(); return; }
+    if (!this.svg) return;
     const p0 = toCanvasPoint(this.svg, e.clientX, e.clientY);
     const add = e.shiftKey || e.ctrlKey || e.metaKey;
     this.trackPointer(e, {
@@ -564,10 +565,12 @@ export function installCanvasTools(DiagramCanvas) {
 
   /* 改元素上的文字。fresh:刚放上去的空文字框——取消或留空就把这个框去掉 */
   P.editItem = function (it, fresh) {
+    if (!it || !itemHasText(it) || !this.svg) return;
     const box = this.itemBoxOf(it.id);
     if (!box) return;
     const isLine = it.k === 'line';
     const r = isLine ? this.lineLabelRect(it) : this.toStageRect(box);
+    if (!r) return;
     this.editText(r, it.t || '', {
       multiline: !isLine,
       placeholder: it.k === 'shape' ? '图形里的文字(可留空)' : isLine ? '连线文字' : '输入文字'
@@ -799,12 +802,20 @@ export function installCanvasTools(DiagramCanvas) {
   /* at:贴到哪里(画布坐标);不给 = 原位向右下偏 24 */
   P.pasteSelection = function (at) {
     const mem = getMemory();
+    /* 粘贴过程里的异常要接住:抛出去的话画布留在"按下了粘贴却没任何反应"的状态,
+       用户不知道是剪贴板内容坏了(2026-12-08 审计) */
     const go = (payload) => {
       if (!payload) { this.ctx.toast('剪贴板里没有可粘贴到画板的内容'); return false; }
-      return this.applyPaste(payload, at || null);
+      try {
+        return this.applyPaste(payload, at || null);
+      } catch (e) {
+        console.error('[lry-editor] 画板粘贴失败', e);
+        this.ctx.toast('粘贴失败:剪贴板里的画板内容不完整');
+        return false;
+      }
     };
     if (mem) return go(mem.payload); /* 返回"是否真的贴进去了"(图型不对等情况返回 false) */
-    readSystem().then((text) => go(decodeClipboard(text)));
+    readSystem().then((text) => go(decodeClipboard(text))).catch(() => {});
     return true;
   };
 

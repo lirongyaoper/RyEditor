@@ -11,27 +11,37 @@
  *
  * 简约边界:纯文字排版(bold/italic/underline/strike/行内code/链接/引用/列表/
  * 表情);可选 images:true 开启贴图(2026-11-21,工具栏出现图片按钮,上传走
- * 经 adapter 上传(src/upload.js;默认 memoryAdapter);未开启时粘贴的图片按 schema 丢弃,
+ * 附件模块的 api,统一接线 src/upload.js——服务端地址由宿主页面注入 window.LRY_EDITOR_SERVER;
+ * 未开启时粘贴的图片按 schema 丢弃,
  * 与旧版行为一致)。无表格/代码块/标题/MD/AI;StarterKit 内置扩展按需关闭。
  * 同步策略与 full 版一致:transaction 防抖 200ms 写回 + form submit 捕获 flush。
  */
 import { Editor } from '@tiptap/core';
+import { Slice } from '@tiptap/pm/model';
+import { normalizeTaskLists } from './legacy/task-list-html.js';
 import StarterKit from '@tiptap/starter-kit';
 import { CharacterCount, Placeholder } from '@tiptap/extensions';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
 
 import { h, toast, popover, closePopover } from './ui/dom.js';
-import { normalizeHref } from './ui/url.js';
+import { normalizeHref, shouldAutoLinkUrl } from './ui/url.js';
 import { ICONS } from './ui/icons.js';
 import { openEmojiPicker } from './ui/emoji.js';
 import { postprocessOutput } from './legacy/serialize.js';
-import { uploadFile } from './upload.js';
+import { uploadFile, isImageFile, replaceImageSrc } from './upload.js';
 import { LryTaskList, LryTaskItem } from './extensions/task-list.js';
 import { mountBubbleMenu } from './ui/bubble.js';
 import './styles/lry-editor-lite.css';
 
-export const VERSION = '1.6.0';
+export const VERSION = '1.8.1';
+
+/* 剪贴板里除了文件没有别的(没有文字、没有富文本) */
+function onlyFiles(cd) {
+  const text = cd.getData('text/plain');
+  const html = cd.getData('text/html');
+  return !((text || '').trim() || (html || '').replace(/<[^>]+>/g, '').trim());
+}
 
 /* ---------- 输入清洗:留言场景最小集(防御纵深,服务端仍需过滤输出) ---------- */
 function sanitizeInput(html) {
@@ -61,13 +71,15 @@ function openLinkPopover(anchor, inst) {
     const r = normalizeHref(input.value);
     if (r.error) { toast(r.error, 'error'); return; }
     const href = r.href;
-    if (ed.state.selection.empty) {
+    if (ed.state.selection.empty && !existing.href) {
       /* 空选区:以地址为文字插入链接(full 版对话框同款行为) */
       ed.chain().focus().insertContent({
         type: 'text', text: href,
         marks: [{ type: 'link', attrs: { href, target: '_blank', rel: 'noopener' } }]
       }).run();
     } else {
+      /* 选区加链接,或光标在既有链接里改地址(2026-12-08 审计):只改属性,链接文字不动——
+         此前光标在链接里时也走上面那支,原有的文字被网址顶掉 */
       ed.chain().focus().extendMarkRange('link').setLink({ href, target: '_blank', rel: 'noopener' }).run();
     }
     closePopover();
@@ -86,7 +98,7 @@ function openLinkPopover(anchor, inst) {
   setTimeout(() => input.focus(), 60);
 }
 
-/* ---------- 贴图(可选):本地点选 → adapter 上传 → 插入 <img> ---------- */
+/* ---------- 贴图(可选):本地点选 → 附件模块 api 上传 → 插入 <img> ---------- */
 function openImagePicker(anchor, inst) {
   if (anchor && anchor.dataset && anchor.dataset.lryUploading === '1') return;
   const input = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
@@ -248,14 +260,17 @@ function create(options) {
       }),
       Link.configure({
         openOnClick: false, autolink: true, defaultProtocol: 'https',
+        shouldAutoLink: shouldAutoLinkUrl,
         HTMLAttributes: { rel: null, target: null }
       }),
       /* 待办清单(2026-11-21):契约序列化同 full 版(ul.lry-task + ☑/☐ 字符),
          评论/留言侧服务端剥 class 后字符仍在,语义不损 */
       LryTaskList,
       LryTaskItem,
-      /* 贴图(2026-11-21):仅 images:true 时注册;未注册时粘贴图片按 schema 丢弃(与旧版一致) */
-      options.images ? Image.configure({ inline: false, allowBase64: false }) : null,
+      /* 贴图(2026-11-21):仅 images:true 时注册;未注册时粘贴图片按 schema 丢弃(与旧版一致)。
+         开了贴图就放行 data: 地址的栅格图(2026-12-08 审计):聊天工具 / 截图应用复制出来的图文混排里,
+         图片是 data: 地址——以前直接被丢掉,图整张消失、也没有任何提示;现在先让它进文档,粘贴后延迟转存 */
+      options.images ? Image.configure({ inline: false, allowBase64: true }) : null,
       CharacterCount.configure({ limit: options.maximumWords || null }),
       Placeholder.configure({ placeholder: options.placeholder || '请输入内容…' })
     ].filter(Boolean),
@@ -263,9 +278,86 @@ function create(options) {
     editable: !readonly,
     editorProps: {
       /* 基础样式内联防 iOS 聚焦缩放(同 full 版) */
-      attributes: { class: 'lry-lite-prose', style: 'font-size:16px' }
+      attributes: { class: 'lry-lite-prose', style: 'font-size:16px' },
+      /* 任务清单粘贴两条(与 full 版同,2026-12-08 审计):
+         ① 别处复制的 li.task-list-item + 勾选框先归一成契约形态(否则勾选态全丢);
+         ② 片段第一个块是列表时不让开头敞开(否则第一项的文字被并进光标所在段落、这一项消失) */
+      transformPastedHTML(html) {
+        if (html.indexOf('task-list-item') < 0 && !/data-type="taskList"/i.test(html)) return html;
+        try { return normalizeTaskLists(html); } catch (e) { return html; }
+      },
+      transformPasted(slice, view) {
+        const first = slice.content.firstChild;
+        if (!first || !slice.openStart || !/^(taskList|bulletList|orderedList)$/.test(first.type.name)) return slice;
+        const { $from } = view.state.selection;
+        if ($from.depth > 1 && $from.node($from.depth - 1).type.name === 'listItem') return slice;
+        return new Slice(slice.content, 0, slice.openEnd);
+      },
+      /* 粘贴 / 拖入图片文件即上传(2026-12-08 审计,images:true 时;此前只有工具栏按钮,
+         评论框里贴截图没有任何反应)。只接"纯文件"剪贴板——截图、从文件管理器复制;
+         同时带着文字的剪贴板(图文混排)走正常粘贴 */
+      handlePaste(view, event) {
+        if (!options.images || readonly) return false;
+        const cd = event.clipboardData;
+        const files = cd && cd.files ? [...cd.files].filter((f) => isImageFile(f)) : [];
+        if (!files.length || !onlyFiles(cd)) {
+          /* 图文混排里的 data: 图片:交给正常粘贴,稍后转存 */
+          setTimeout(transferDataImages, 60);
+          return false;
+        }
+        event.preventDefault();
+        uploadImages(files);
+        return true;
+      },
+      handleDrop(view, event, _slice, moved) {
+        if (!options.images || readonly || moved) return false;
+        const dt = event.dataTransfer;
+        const files = dt && dt.files ? [...dt.files].filter((f) => isImageFile(f)) : [];
+        if (!files.length) return false;
+        event.preventDefault();
+        /* 落点即插入点;取不到坐标时用当前选区 */
+        try {
+          const hit = view.posAtCoords({ left: event.clientX, top: event.clientY });
+          if (hit && typeof hit.pos === 'number') editor.chain().setTextSelection(hit.pos).run();
+        } catch (err) { /* ignore */ }
+        uploadImages(files);
+        return true;
+      }
     }
   });
+
+  /* 富文本粘贴里的 data: 图片 → 上传后按原地址定位替换(full 版同款;失败只是不替换,图还在) */
+  function transferDataImages() {
+    if (editor.isDestroyed) return;
+    const pending = new Set();
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'image' && node.attrs.src && node.attrs.src.indexOf('data:') === 0) pending.add(node.attrs.src);
+    });
+    pending.forEach((dataSrc) => {
+      (async () => {
+        try {
+          const blob = await (await fetch(dataSrc)).blob();
+          const f = new File([blob], 'paste-' + Date.now() + '.png', { type: blob.type || 'image/png' });
+          const r = await uploadFile(f, { filetype: 1, module: options.module || '' }, instance);
+          if (editor.isDestroyed) return;
+          replaceImageSrc(editor, new Map([[dataSrc, r.url]]));
+        } catch (err) { console.warn('[lry-editor] 粘贴图转存失败', err); }
+      })();
+    });
+  }
+
+  /* 逐个上传并插入(评论框里一次贴多张图的场景不多,串行足够) */
+  async function uploadImages(files) {
+    for (const f of files) {
+      try {
+        toast('图片上传中…');
+        const r = await uploadFile(f, { filetype: 1, module: options.module || '' }, instance);
+        editor.chain().focus().setImage({ src: r.url, alt: '图片' }).run();
+      } catch (e) {
+        toast((e && e.message) || '图片上传失败', 'error');
+      }
+    }
+  }
 
   /* ---------- 表单同步:防抖写回 + blur/submit 强制 flush ----------
      blur flush:页面既有校验器(check_comm/lry_submit 等)直接读 textarea 值,
@@ -334,6 +426,10 @@ function create(options) {
     mountToolbar(instance);
     /* Ctrl+K 打开链接 popover(同 full 版快捷键约定;忽略 Shift/Alt 组合) */
     wrapper.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      /* 只在焦点位于可编辑区时生效(同 full 版):工具栏按钮上按 Ctrl+K 不弹链接框 */
+      const t = e.target;
+      if (!t || t.nodeType !== 1 || !editor.view.dom.contains(t)) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         openLinkPopover(wrapper.querySelector('[title^="链接"]') || wrapper, instance);

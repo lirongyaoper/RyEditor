@@ -78,10 +78,25 @@
   background: #f9fafb;
   border-radius: 0 4px 4px 0;
 }
+/* 列表标记必须自己声明:留言 / 评论所在的主站、会员中心皮肤都有 ul,ol{list-style:none} 全局重置,
+   只设 padding 的话列表有缩进却没有圆点和编号(2026-12-07);嵌套逐级换标记,与 full 版一致 */
 .lry-lite .ProseMirror ul,
-.lry-lite .ProseMirror ol { padding-left: 22px; }
+.lry-lite .ProseMirror ol { padding-left: 22px; list-style-position: outside; }
+.lry-lite .ProseMirror ul { list-style-type: disc; }
+.lry-lite .ProseMirror ol { list-style-type: decimal; }
+.lry-lite .ProseMirror ul ul { list-style-type: circle; }
+.lry-lite .ProseMirror ul ul ul { list-style-type: square; }
+.lry-lite .ProseMirror ol ol { list-style-type: lower-alpha; }
+.lry-lite .ProseMirror ol ol ol { list-style-type: lower-roman; }
+/* 行内语义同样自带(后台皮肤把 em,i 重置成了正体、sub,sup 重置成了基线对齐) */
+.lry-lite .ProseMirror :is(em, i) { font-style: italic; }
+.lry-lite .ProseMirror :is(strong, b) { font-weight: bolder; }
+.lry-lite .ProseMirror u { text-decoration: underline; }
+.lry-lite .ProseMirror :is(s, strike, del) { text-decoration: line-through; }
 .lry-lite .ProseMirror li > p { margin: 0 0 4px; }
 .lry-lite .ProseMirror li > p:last-child { margin-bottom: 0; }
+/* 列表项不带宿主页面的"表单行"装饰(间距 / 底部分隔线) */
+.lry-lite .ProseMirror li { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
 .lry-lite .ProseMirror a { color: #1a66d6; }
 .lry-lite .ProseMirror code {
   background: #f0f2f5;
@@ -112,9 +127,11 @@
 
 /* ================= 弹层 / 小部件(与 full 版共用类名,取值一致) ================= */
 .lry-popover {
-  position: fixed; z-index: 1350; background: #fff; border: 1px solid #dfe3ea;
+  position: fixed; z-index: 10080; background: #fff; border: 1px solid #dfe3ea;
   border-radius: 8px; box-shadow: 0 6px 24px rgba(20, 30, 60, .14);
   padding: 6px; max-height: 60vh; overflow: auto; animation: lryLitePop .12s ease-out;
+  /* 基准字号自带,不跟随页面 body(同一面板在后台 / 论坛 / 主站曾是三种大小) */
+  font-size: 13px; line-height: 1.6; color: #333a46;
 }
 @keyframes lryLitePop { from { opacity: 0; transform: translateY(-4px); } }
 .lry-popover-sheet {
@@ -201,8 +218,11 @@
 /* 待办清单(编辑态:官方 NodeView 的 label+checkbox;序列化态:☑/☐ 字符) */
 .lry-lite .ProseMirror ul.lry-task { list-style: none; padding-left: 6px; }
 .lry-lite .ProseMirror ul.lry-task li { position: relative; padding-left: 26px; }
-.lry-lite .ProseMirror ul.lry-task li > label { position: absolute; left: 0; top: 1px; }
-.lry-lite .ProseMirror ul.lry-task li > label input[type=checkbox] { accent-color: #1ab394; width: 16px; height: 16px; }
+.lry-lite .ProseMirror ul.lry-task li > label {
+  position: absolute; left: 0; top: 0;
+  display: flex; align-items: center; height: 1.7em; /* 一行高,复选框对准首行文字中线 */
+}
+.lry-lite .ProseMirror ul.lry-task li > label input[type=checkbox] { accent-color: #1ab394; width: 16px; height: 16px; margin: 0; flex: none; }
 .lry-lite .ProseMirror ul.lry-task li.lry-task-done > div { color: #9aa1ab; text-decoration: line-through; }
 .lry-lite .ProseMirror ul.lry-task li > div { margin: 0; }
 .lry-lite-readonly ul.lry-task li.lry-task-done { color: #9aa1ab; text-decoration: line-through; }

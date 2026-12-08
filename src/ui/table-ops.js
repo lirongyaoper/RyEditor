@@ -26,14 +26,19 @@ const isCell = (n) => n.type.name === 'tableCell' || n.type.name === 'tableHeade
 export function setCellStyle(ed, patch) {
   return ed.chain().focus().command(({ state, tr }) => {
     let touched = false;
-    state.doc.nodesBetween(state.selection.from, state.selection.to, (n, pos) => {
+    const apply = (n, pos) => {
       if (!isCell(n)) return;
       const style = mergeCellStyle(n.attrs, patch);
       if (style !== (n.attrs.style || null)) {
         tr.setNodeMarkup(pos, undefined, { ...n.attrs, style });
         touched = true;
       }
-    });
+    };
+    const sel = state.selection;
+    /* 多格选区(CellSelection)的 from / to 只是头一格的内容区间(2026-12-08 审计):拖选四格设背景色,
+       只有头一格变色。选区的 ranges 才是一格一段 */
+    if (sel.ranges && sel.ranges.length > 1) sel.ranges.forEach((r) => state.doc.nodesBetween(r.$from.pos, r.$to.pos, apply));
+    else state.doc.nodesBetween(sel.from, sel.to, apply);
     return touched;
   }).run();
 }

@@ -15,7 +15,7 @@
 import { svgEl, canvasScale, toCanvasPoint } from './svg-map.js';
 import { h } from '../ui/dom.js';
 import { isEngineError } from '../ui/mermaid-loader.js';
-import { emptyLayout, parseLayout, attachLayout, buildScene, applyLayout, setNodePos, rerouteEdges, fitCluster, fitViewBox, placeNear, avoidOverlap, renderItems, rectOf, nodeRectOf } from './layout-core.js';
+import { emptyLayout, parseLayout, attachLayout, buildScene, disambiguateEdges, applyLayout, setNodePos, rerouteEdges, fitCluster, fitViewBox, placeNear, avoidOverlap, renderItems, rectOf, nodeRectOf } from './layout-core.js';
 import { installCanvasTools } from './canvas-tools.js';
 import { ITEM_LABELS, offsetItem } from './items.js';
 
@@ -121,7 +121,12 @@ export class DiagramCanvas {
     stage.addEventListener('keyup', this.onKeyUp);
     /* 就地编辑框:按键/失焦由基类接管 */
     ui.ta.addEventListener('keydown', (e) => this.onEditKey(e));
-    ui.ta.addEventListener('blur', () => { if (this.editing) this.endEdit(false); });
+    ui.ta.addEventListener('blur', (e) => {
+      if (!this.editing) return;
+      const to = e.relatedTarget;
+      const inside = !to || this.stage.contains(to) || (this.ui.tools && this.ui.tools.contains(to));
+      this.endEdit(false, inside);
+    });
     ui.ta.addEventListener('pointerdown', (e) => e.stopPropagation());
     ui.ta.addEventListener('input', () => this.layoutEdit());
     this.initTools();
@@ -313,7 +318,9 @@ export class DiagramCanvas {
       canUndo: this.undoStack.length > 0,
       canRedo: this.redoStack.length > 0,
       zoom: this.zoom,
-      busy: false
+      /* 渲染还没回来时如实报"忙":apply / setSource 都是先 render() 再 state(),这里写死 false 会把
+         render() 刚报上去的 busy 顶掉,顶栏的"渲染中"提示从来显示不出来(2026-12-08 审计) */
+      busy: !!this.pending
     });
   }
 
@@ -356,6 +363,10 @@ export class DiagramCanvas {
   /** 渲染之后调用:认图、把布局落上去。子类的 afterRender 在建映射之后、建叠加层之前调 */
   setupScene(svg, kind) {
     this.scene = buildScene(svg, kind);
+    /* 连线两端有歧义时(A、A_B、B_C、C 同在一张图里,"A_B_C" 有两种拆法)按模型里的连线定 */
+    const m = this.model;
+    if (m && Array.isArray(m.edges)) disambiguateEdges(this.scene, m.edges.map((e) => [e.from, e.to]));
+    else if (m && Array.isArray(m.rels)) disambiguateEdges(this.scene, m.rels.map((r) => [r.a, r.b]));
     applyLayout(svg, this.scene, this.layout);
     this.pruneLayout(); /* 被删掉的节点不再占坐标;下一次提交时写回源码 */
   }
@@ -636,7 +647,7 @@ export class DiagramCanvas {
     ta.style.top = (top + this.stage.scrollTop) / z + 'px';
   }
 
-  endEdit(cancel) {
+  endEdit(cancel, keepFocus = true) {
     const ed = this.editing;
     if (!ed) return;
     this.editing = null;
@@ -647,7 +658,7 @@ export class DiagramCanvas {
     if (ed.resolve) ed.resolve({ value, cancelled: !!cancel });
     this.refresh();
     if (this.sel) this.showTools();
-    if (!cancel) this.focus();
+    if (!cancel && keepFocus) this.focus();
   }
 
   onEditKey(e) {
@@ -939,8 +950,12 @@ export class DiagramCanvas {
     if (this.touching && (this.dyn.childNodes.length || (this.hud && this.hud.childNodes.length))) {
       if (!this.grave) this.grave = svgEl('g', { class: 'lry-ov-old', visibility: 'hidden' }, this.ov);
       while (this.dyn.firstChild) this.grave.appendChild(this.dyn.firstChild);
+      /* 浮层换过(上一次的浮层已脱离文档):旧的寄存分组不在当前浮层里,重建一个 */
+      if (this.hudGrave && this.hudGrave.parentNode !== this.hud) this.hudGrave = null;
       if (!this.hudGrave) { this.hudGrave = document.createElement('div'); this.hudGrave.className = 'lry-ov-old'; this.hud.appendChild(this.hudGrave); }
-      while (this.hud.firstChild && this.hud.firstChild !== this.hudGrave) this.hudGrave.appendChild(this.hud.firstChild);
+      /* 寄存分组建在浮层的最前面,之后新画的手柄都排在它后面——所以要收的是"寄存分组之后"的那些。
+         此前从前往后收到寄存分组为止:寄存分组排第一,循环一次都不走,按着的那批手柄一直留在屏上(2026-12-08 审计) */
+      while (this.hud.lastChild && this.hud.lastChild !== this.hudGrave) this.hudGrave.appendChild(this.hud.lastChild);
       return;
     }
     if (this.grave) this.grave.textContent = '';
@@ -950,6 +965,7 @@ export class DiagramCanvas {
 
   /* 画布(viewBox)矩形 → 相对画布容器的屏幕矩形。先重量比例:上一次重画之后可能缩放或改过窗口 */
   toStageRect(r) {
+    if (!this.svg || !r) return null;
     this.syncScale();
     const vb = (this.svg.getAttribute('viewBox') || '0 0 1 1').split(/\s+/).map(parseFloat);
     const o = this.svg.getBoundingClientRect();

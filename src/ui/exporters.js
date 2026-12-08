@@ -111,7 +111,16 @@ export function openExportMenu(anchor, inst) {
  *            paragraphs:number, headings:number, minutes:number}}
  */
 export function computeStats(doc) {
-  const text = doc ? doc.textContent : '';
+  /* 块与块之间、段内行内原子(换行 / 图片 / 公式)前后都用换行隔开再取文本(2026-12-08 审计):
+     Fragment.textContent 会把相邻块的文字无缝拼起来,<p>foo</p><p>bar</p> 数成 1 个西文单词 */
+  let text = '';
+  if (doc) {
+    doc.descendants((n) => {
+      if (!n.isTextblock) return;
+      if (text) text += '\n';
+      n.forEach((inline) => { text += inline.isText ? inline.text : '\n'; });
+    });
+  }
   const cjk = (text.match(CJK) || []).length;
   /* 西文按词计:须在去空白之前数,否则相邻单词会被并成一个;中文字符替换为空格作分界 */
   const latin = (text.replace(CJK, ' ').match(WORD_RUN) || []).length;

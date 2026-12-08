@@ -267,7 +267,10 @@ export function openFormulaDialog(target, opts) {
   const confirm = () => {
     const tex = ta.value.trim();
     if (!tex) { toast('请输入公式', 'error'); return false; }
-    applyMath(ed, tex, block, editing, opts.blockPos === undefined ? null : { blockPos: opts.blockPos });
+    /* 命令被拒时保持打开、LaTeX 不丢(2026-12-08 审计):此前无论如何都关——光标在代码块里选"行内公式",
+       提示"代码块内不能插入行内公式"的同时对话框没了,刚敲的公式跟着没了 */
+    const applied = applyMath(ed, tex, block, editing, opts.blockPos === undefined ? null : { blockPos: opts.blockPos });
+    if (applied === null) return false;
     /* 对话框框架不自动关闭:不关的话再点一次「插入」会重复插入(旧实现即如此) */
     api.close();
     return true;

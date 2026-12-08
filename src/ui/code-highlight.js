@@ -167,6 +167,9 @@ function isJson(t) {
 function isCss(t) {
   const body = t.replace(/\/\*[\s\S]*?\*\//g, '');
   if (/<\w/.test(body)) return false;
+  /* 没有花括号就不判 css(v1.7.0 审计):"key: value" 形态的 nginx / yaml / properties 片段
+     每行都像一条声明,此前整段被标成 css——错误的语言标签比纯文本更糟 */
+  if (!/[{}]/.test(body)) return false;
   const lines = body.split('\n').map((l) => l.trim()).filter(Boolean);
   let decl = 0, other = 0;
   lines.forEach((l) => {
@@ -233,7 +236,9 @@ export function codeHighlightPlugin() {
     view() {
       return {
         update(view) {
-          if (highlightReady() || loading || !view.editable) return;
+          /* 只读实例也着色(2026-12-08 审计):预览对话框 = 只读实例,只读回显同理——
+             此前只读态直接跳过,预览框里的代码块是一段没有颜色的纯文本 */
+          if (highlightReady() || loading) return;
           let need = false;
           view.state.doc.descendants((node) => {
             if (need) return false;

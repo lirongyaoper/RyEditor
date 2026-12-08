@@ -15,7 +15,7 @@ button.lang { float: right; font-size: 12px; }
 </head>
 <body>
 <h1>lry-editor <button class="lang" onclick="location.href='index.en.html'">English demo</button></h1>
-<div class="sub">Tiptap 内核 · Markdown 双向分栏 · 可视化自由画板(mermaid) · 选项卡 / 书签卡 / 脚注 · 块拖拽 · 专注与打字机模式 · 历史版本 · 公式编辑 · 编辑态代码高亮 · 行柄菜单 · 斜杠面板 · AI 面板(适配器)</div>
+<div class="sub">Tiptap 内核 · Markdown 双向分栏 · 可视化自由画板(mermaid) · 选项卡 / 书签卡 / 脚注 · 列表样式 · 块拖拽 · 专注与打字机模式 · 历史版本 · 公式编辑 · 编辑态代码高亮 · 预览所见即所得 · 行柄菜单 · 斜杠面板 · AI 面板(适配器)</div>
 <div class="banner">本页 <b>零后端</b>:默认 <code>memory</code> 适配器(图片存 dataURI,AI 走演示 mock);书签卡片的「获取信息」在本页返回<b>演示数据</b>(不联网)。接真实后端见 README「适配器」一节 <code>LRYEditor.createUrlAdapter({...})</code>。</div>
 <div id="editor1"></div>
 <div style="margin-top:14px;font-size:12px;color:#8a919c">当前内容(实时):</div>
@@ -51,8 +51,11 @@ button.lang { float: right; font-size: 12px; }
         + '<div class="lry-tabs"><div class="lry-tabs-nav"><span class="lry-tab lry-tab-on">选项卡一</span><span class="lry-tab">选项卡二</span></div><div class="lry-tabpane"><p>选项卡:点击页签切换,双击页签改名,选中后在上下文条里增删、左右移动。</p></div><div class="lry-tabpane"><p>这是第二个面板的内容。</p></div></div>'
         + '<div class="lry-bookmark"><a class="lry-bookmark-link" href="https://github.com/" target="_blank" rel="noopener"><span class="lry-bookmark-text"><span class="lry-bookmark-title">书签卡片:链接即卡片</span><span class="lry-bookmark-desc">斜杠菜单 /书签卡片 插入;对话框里点「获取信息」自动回填标题与简介(由适配器提供)。</span><span class="lry-bookmark-url">github.com</span></span></a></div>'
         + '<ul class="lry-task"><li class="lry-task-item lry-task-done"><span class="lry-task-check">☑</span><div class="lry-task-body"><p>已完成任务</p></div></li><li class="lry-task-item"><span class="lry-task-check">☐</span><div class="lry-task-body"><p>待办任务</p></div></li></ul>'
+        + '<ol start="3" type="a" style="list-style-type: lower-alpha;"><li>列表样式:有序列表可选序号样式与起始编号</li><li>光标放进列表,点工具栏列表按钮旁的小箭头</li></ol>'
+        + '<ul class="lry-list-dash"><li>无序列表可选项目符号(实心圆 / 空心圆 / 方块 / 短横线)</li></ul>'
         + '<blockquote class="lry-card lry-card-info"><p>高亮块:点击内部即可在上下文条中一键切换 信息 / 成功 / 警示 / 危险 四色。</p></blockquote>'
         + '<p>行内状态胶囊:<span class="lry-status lry-status-info">进行中</span>（点击可五态切换），选中文字按 <kbd>`</kbd> 转行内代码、按 <kbd>（</kbd> 智能包裹，或在工具栏「自动排版」一键优化中英文空格。</p>'
+        + '<p>链接按 <b>Ctrl/⌘ + 点击</b>在新窗口打开;工具栏「预览」看到的就是排版后的样子。</p>'
         + '<p>公式:<span class="lry-math">\\(E=mc^2\\)</span>(点击或双击可编辑);脚注:一句话的出处可以放在这里<sup class="lry-fn">1</sup>(Ctrl+Alt+F 插入,上下文条可跳转、删除并自动重排编号)。</p>'
         + '<pre class="lry-mermaid">graph TD\nA[开始] --> B{条件?}\nB -->|是| C[处理]\nB -->|否| D[结束]</pre>'
         + '<pre class="brush:js;toolbar:false;theme:monokai;lry-code-wrap" title="greet.js">// 代码块:编辑时即有语法高亮,顶栏可切换语言、填文件名、开关自动换行\nfunction greet(name) {\n  return "你好, " + name + "!";\n}</pre>'

@@ -3,6 +3,7 @@
  * 对齐旧 UEditor scrawl 功能;输出走统一上传通道(base64→blob)。
  */
 import { h, dialog, toast } from './dom.js';
+import { leaveCodeBlock } from './insert-slot.js';
 import { uploadFile } from '../upload.js';
 
 export function openScrawlDialog(inst) {
@@ -65,7 +66,7 @@ export function openScrawlDialog(inst) {
         const blob = await (await fetch(dataUrl)).blob();
         const f = new File([blob], 'scrawl-' + Date.now() + '.png', { type: 'image/png' });
         const r = await uploadFile(f, { filetype: 1, module: inst.options.module }, inst);
-        inst.editor.chain().focus().setImage({ src: r.url, title: '涂鸦' }).run();
+        inst.editor.chain().focus().command(leaveCodeBlock).setImage({ src: r.url, title: '涂鸦' }).run();
         toast('涂鸦已插入', 'success');
       } catch (e) { toast(e.message, 'error'); return false; }
     } });

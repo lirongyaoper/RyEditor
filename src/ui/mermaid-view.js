@@ -145,7 +145,12 @@ export function mermaidNodeView() {
     const leaveCanvas = () => {
       const p = pos();
       if (p === undefined) return;
-      if (wrap.classList.contains('lry-diagram-fs')) toggleFs(false);
+      /* 全屏态下按 Esc 先退出全屏、把焦点留在画布,不直接离开画布并插入多余空段(2026-12-08 审计) */
+      if (wrap.classList.contains('lry-diagram-fs')) {
+        toggleFs(false);
+        if (canvas && st.mode === 'visual') canvas.focus();
+        return;
+      }
       /* 离开画布回到正文:光标落到画板后的文本块开头,其后没有可落光标的文本块就补一个空段落 */
       const tr = view.state.tr;
       const after = p + node.nodeSize;
@@ -180,10 +185,14 @@ export function mermaidNodeView() {
           renderPreview(src());
           srcHint.hidden = !layoutHasContent(hiddenLayout);
         }
-        /* 出图失败且这块画布还没出过图(切回可视化时源码有错):留在源码模式让人先改对,不给一个空画布 */
+        /* 出图失败且这块画布还没出过图(切回可视化时源码有错):留在源码模式让人先改对,不给一个空画布;
+           布局块照旧藏在幕后,并销毁画布避免残留键盘监听与叠加层(2026-12-08 审计) */
         if (st.error && st.mode === 'visual' && info.hasImage === false) {
           st.mode = 'source';
-          srcTa.value = src();
+          hiddenLayout = parseLayout(src());
+          srcTa.value = stripLayout(src());
+          srcHint.hidden = !layoutHasContent(hiddenLayout);
+          destroyCanvas();
           renderPreview(src());
         }
         syncBar();

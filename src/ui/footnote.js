@@ -4,6 +4,7 @@
  * 补齐富文本侧插入、引用↔定义互跳、删除并自动重排编号。
  */
 import { TextSelection } from '@tiptap/pm/state';
+import { toast } from './dom.js';
 
 /** 计算下一个可用脚注编号(扫描全文引用与定义取最大 + 1) */
 export function nextFootnoteNumber(doc) {
@@ -62,6 +63,11 @@ export function insertFootnote(ed, initialText) {
   const { state } = ed;
   const schema = state.schema;
   if (!schema.nodes.lryFnSup || !schema.nodes.lryFnLabel || !schema.nodes.lryFootnotes) return false;
+  /* 代码块里放不进行内原子节点:硬插会把代码块从光标处撕开,后半段代码变成正文(2026-12-08 审计) */
+  if (state.selection.$from.parent.type.spec.code === true) {
+    if (typeof toast === 'function') toast('代码块内不能插入脚注', 'error');
+    return false;
+  }
   const n = nextFootnoteNumber(state.doc);
   const tr = state.tr;
   const sup = schema.nodes.lryFnSup.create({ n });

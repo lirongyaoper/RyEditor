@@ -2,7 +2,7 @@
 
 lry-editor 的所有服务端交互(上传/在线管理/远程抓图/AI/书签卡网页信息)都通过 adapter 对象注入。内置两个:`memory`(默认,demo 用)与 `createUrlAdapter` 工厂。本文定义自定义适配器的完整契约。
 
-两种注入方式:全局 `LRYEditor.setAdapter(obj)`,或按实例 `LRYEditor.create({ adapter: obj })`(优先于全局)。拖入/粘贴上传、对话框上传、在线管理、图转存、lite 贴图、书签卡「获取信息」——**实例的每一个入口都走该实例自己的 adapter**;没传 `adapter` 的实例才用全局。
+两种注入方式:全局 `LRYEditor.setAdapter(obj)`,或按实例 `LRYEditor.create({ adapter: obj })`(优先于全局)。拖入/粘贴上传、对话框上传、在线管理、图转存、粘贴外链图自动转存、lite 贴图、书签卡「获取信息」——**实例的每一个入口都走该实例自己的 adapter**;没传 `adapter` 的实例才用全局。
 
 ## 方法总表
 
@@ -14,6 +14,7 @@ lry-editor 的所有服务端交互(上传/在线管理/远程抓图/AI/书签�
 | ai | ✓ | `(messages, {signal?, onDelta?}) => Promise<string>` | 模型完整文本;`onDelta(delta)` 可接收流式增量 |
 | uploadChunk | 可选 | `(file, {filetype, module, onProgress, signal?}) => Promise<UploadResult>` | 同 upload;`createUrlAdapter` 显式配置 `chunkUrl` 或 `chunked:true` 后,>5MB 文件自动走 init/part/finish |
 | bookmarkMeta | 可选 | `(url: string, signal?) => Promise<{url, title, desc, icon}>` | 书签卡对话框点「获取信息」时调用;不提供时对话框明确提示手动填写 |
+| autoCatchRemote | 可选属性 | `true` / `false`(非方法) | 为 `true` 时启用「粘贴外链图自动转存」;不声明 = 不启用 |
 
 ## 各方法细则
 
@@ -35,8 +36,18 @@ lry-editor 的所有服务端交互(上传/在线管理/远程抓图/AI/书签�
 
 ### catch(sources)
 
-- 批量转存远程图片(Word 粘贴/图转存按钮调用)
+- 批量转存远程图片:「图转存」按钮调用;适配器声明 `autoCatchRemote: true` 时,粘贴进来的外链图也会自动调用(见下)
 - 每项 `state` 独立;失败项保留原 URL
+- 返回条目请带上 `source`(原样地址):编辑器按它把新地址对回文档里的图片。地址带查询串时后端若做了 HTML 转义(`&` → `&amp;`)也能对上;条目没带 `source` 时,只有返回条数与入参条数相同才按顺序对应,对不上宁可不换也不换错
+
+#### autoCatchRemote(粘贴外链图自动转存,v1.7.0)
+
+贴进来的内容里有别的站点上的 `http(s)` 图片时,编辑器在粘贴后调用 `catch(sources)` 把它们转存过来,再用返回的地址替换。
+
+- **只在适配器声明 `autoCatchRemote: true` 时生效**,不声明就不发任何请求、原地址保留。抓取必须由后端完成(内网地址、重定向、体积都得在服务端拦),所以默认的 `memory` 适配器是 `false`——它的 `catch` 是在浏览器里直接 `fetch` 外站图片,受跨域限制多半失败,每次粘贴都去请求外站也不合适。`createUrlAdapter` 默认 `true`,可用 `autoCatchRemote: false` 关掉
+- **只转这次粘贴新带进来的**:粘贴前文档里已有的外链图不动;与它们同域名的(自己的 CDN、文档里已在用的图床)、本站的、`data:` 与协议相对地址也都不转。一次最多提交文档里新出现的全部外链图
+- 同一个地址在同一个实例上只尝试一次(转不成的不反复请求;网络类失败下次再试)
+- 「图转存」按钮不受此开关限制,始终调用 `catch`
 
 ### ai(messages, options)
 
@@ -74,6 +85,7 @@ LRYEditor.createUrlAdapter({
   catchUrl: '',           // 显式覆盖(可省)
   aiUrl: '',               // AI SSE 端点(OpenAI 兼容)
   bookmarkMetaUrl: '',     // 书签卡「获取信息」端点(POST 表单 url);也可用页面全局 LRY_BOOKMARK_META_API 指定
+  autoCatchRemote: true,   // 粘贴外链图时自动走 catch 转存(默认开;后端没做抓取就关掉)
   chunkUrl: '',            // 分片端点(显式配置后启用 uploadChunk)
   chunked: false,          // 或 true:使用 base + /upload_chunk
   timeout: 300000,         // 请求超时(ms)

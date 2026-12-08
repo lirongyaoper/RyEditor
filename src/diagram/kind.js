@@ -24,20 +24,18 @@ const KINDS = [
   ['packet', /^packet(-beta)?\b/i, '网络包图'],
   ['radar', /^radar-beta\b/i, '雷达图'],
   ['sankey', /^sankey-beta\b/i, '桑基图'],
-  ['treemap', /^treemap-beta\b/i, '树图'],
-  ['mindmap', /^mindmap\b/i, '思维导图']
+  ['treemap', /^treemap-beta\b/i, '树图']
 ];
 
-/** 去掉 frontmatter、指令/注释行与首尾空白后的第一句,用于判型 */
+/** 去掉前导空行、YAML frontmatter、多行 %%{…}%% 指令与 %% 注释行后的第一句,用于判型 */
 function firstStatement(src) {
-  const lines = String(src || '').split(/\r\n?|\n/);
-  let i = 0;
-  /* YAML frontmatter:--- … --- */
-  if (lines[0] && lines[0].trim() === '---') {
-    for (i = 1; i < lines.length; i++) if (lines[i].trim() === '---') break;
-    i++;
-  }
-  for (; i < lines.length; i++) {
+  let text = String(src || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  /* 前导空行后的 YAML frontmatter:--- … --- */
+  text = text.replace(/^(?:[ \t]*\n)*---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/, '');
+  /* 多行 Mermaid 指令块 %%{ … }%% */
+  text = text.replace(/%%\{[\s\S]*?\}%%/g, '');
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
     const t = lines[i].trim();
     if (!t || t.indexOf('%%') === 0) continue;
     return t;

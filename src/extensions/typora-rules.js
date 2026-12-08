@@ -11,6 +11,14 @@ import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/stat
 import { STARTER } from '../diagram/kind.js';
 import { focusDiagramAt } from '../ui/mermaid-view.js';
 import { normalizeHref } from '../ui/dialogs.js';
+import { mdPipeline } from '../md-core/index.js';
+
+/* 行内转换类的规则不该在链接文字 / 行内代码里触发(2026-12-08 审计):光标在链接里敲 $y$、==hi==、[t](url)、->,
+   链接被劈成两段、公式 / 高亮 / 箭头落在链接外面,还可能套出嵌套链接 */
+const inLinkOrCode = (state, pos) => state.doc.resolve(pos).marks().some((m) => m.type.name === 'link' || m.type.name === 'code');
+/* 触发词(含刚输入的空格)之后、本段剩下的文字。行首转换类规则必须把它带进新块——
+   以前整段被空块替换掉,":::info 原有文字"一敲空格,后面的字就没了(2026-12-08 审计) */
+const restInline = ($from, range) => $from.parent.content.cut(Math.max(0, range.to - $from.start()));
 
 /* 选中文字成对符号智能包裹(v1.6.0,Typora / VS Code / Notion 手感):
    选中内容后敲左括弧/引号直接包裹选中文本并保持选区;敲反引号直接切行内代码。
@@ -110,11 +118,18 @@ export const TyporaRules = Extension.create({
           const tex = match[1].trim();
           if (!tex) return false;
           const { tr } = state;
-          const from = range.from;
-          const to = range.to;
-          const node = state.schema.nodes.lryMathBlock.create({ tex });
-          tr.replaceWith(from, to, node);
-          tr.setSelection(NodeSelection.create(tr.doc, from));
+          const $from = state.doc.resolve(range.from);
+          const para = $from.parent;
+          /* 段落里只有这段公式:整段换成块公式。以前把块节点 replaceWith 进段落内部,再拿段内位置去建 NodeSelection,
+             一敲最后一个 $ 就抛 TypeError,这条规则从来没能用上(2026-12-08 审计) */
+          if ($from.depth >= 1 && $from.parentOffset === 0 && range.to - range.from === para.content.size) {
+            const at = $from.before($from.depth);
+            const node = state.schema.nodes.lryMathBlock.create({ tex });
+            tr.replaceWith(at, at + para.nodeSize, node);
+            tr.setSelection(NodeSelection.create(tr.doc, at));
+            return true;
+          }
+          tr.replaceWith(range.from, range.to, state.schema.nodes.lryMathInline.create({ tex }));
           return true;
         }
       },
@@ -124,8 +139,16 @@ export const TyporaRules = Extension.create({
         handler({ state, range, match }) {
           const tex = match[1].trim();
           if (!tex || tex.length < 1) return false;
+          if (inLinkOrCode(state, range.to)) return false;
+          /* 与 Markdown 管线同一个判据:两个 $ 之间得像公式(有字母 / 反斜杠命令 / 上下标花括号),且后面不紧跟数字。
+             "价格 $5 和 $6"敲到第二个 $ 时,两个 $ 之间是"5 和"——以前照样转成公式(2026-12-08 审计) */
+          const $to = state.doc.resolve(range.to);
+          /* 公式后面那个字符(textBetween 的区间不能越出内容范围:光标在段末时取不到) */
+          const next = $to.parentOffset < $to.parent.content.size ? $to.parent.textBetween($to.parentOffset, $to.parentOffset + 1) : '';
+          if (!mdPipeline.looksLikeInlineMath(tex, next)) return false;
           const { tr } = state;
-          const spaces = match[0].startsWith(' ') ? 1 : 0;
+          /* 前导空白按"一个空白字符"算:以前只认半角空格,前导是不换行空格 / 制表符时把它也替换掉了(段首缩进被吞) */
+          const spaces = /^\s/.test(match[0]) ? 1 : 0;
           const from = range.from + spaces;
           const to = range.to;
           const node = state.schema.nodes.lryMathInline.create({ tex });
@@ -139,7 +162,8 @@ export const TyporaRules = Extension.create({
         handler({ state, range, match }) {
           const text = match[1];
           if (!text) return false;
-          const spaces = match[0].startsWith(' ') ? 1 : 0;
+          if (inLinkOrCode(state, range.to)) return false;
+          const spaces = /^\s/.test(match[0]) ? 1 : 0;
           const from = range.from + spaces;
           const to = range.to;
           const { tr } = state;
@@ -154,8 +178,10 @@ export const TyporaRules = Extension.create({
         handler({ state, range, match }) {
           const lead = match[1] || '';
           const text = match[2];
+          if (!text) return false;
+          if (inLinkOrCode(state, range.from)) return false; /* 链接里再写链接 */
           const r = normalizeHref(match[3]);
-          if (!text || r.error || !r.href) return false;
+          if (r.error || !r.href) return false;
           const from = range.from + lead.length;
           const { tr } = state;
           tr.insertText(text, from, range.to);
@@ -221,8 +247,14 @@ export const TyporaRules = Extension.create({
           /* 行首:与光标同段落且在段首 */
           if ($start.parent !== $from.parent || $start.parentOffset !== 0) return false;
           const level = match[1].length;
+          const heading = state.schema.nodes.heading;
+          /* 换的是光标所在的那一段(按它的深度取位置)。以前写死 depth 1,光标在引用 / 列表项里时
+             改的是最外层容器——引用块整个被换成标题,列表项则抛 Invalid content for node type heading(2026-12-08 审计) */
+          const at = $from.before($from.depth);
+          const $at = state.doc.resolve(at);
+          if (!$at.parent.contentMatchAt($at.index()).matchType(heading)) return false; /* 这个位置放不下标题(如列表项首段) */
           const { tr } = state;
-          tr.setNodeMarkup($from.before(1), state.schema.nodes.heading, { level });
+          tr.setNodeMarkup(at, heading, { level });
           tr.delete(range.from, range.to);
           return true;
         }
@@ -274,7 +306,8 @@ export const TyporaRules = Extension.create({
           const bqType = state.schema.nodes.blockquote;
           const pType = state.schema.nodes.paragraph;
           if (!bqType || !pType) return false;
-          const card = bqType.create({ cls: 'lry-card lry-card-' + match[1] }, pType.create());
+          const rest = restInline($from, range);
+          const card = bqType.create({ cls: 'lry-card lry-card-' + match[1] }, pType.create(null, rest.childCount ? rest : null));
           const at = $from.before(1);
           const { tr } = state;
           tr.replaceWith(at, at + $from.parent.nodeSize, card);
@@ -290,8 +323,10 @@ export const TyporaRules = Extension.create({
           if ($from.depth !== 1 || $from.parent.type.name !== 'paragraph' || $from.parentOffset !== 0) return false;
           const { lryFold, lryFoldHead, lryFoldBody, paragraph } = state.schema.nodes;
           if (!lryFold || !lryFoldHead || !lryFoldBody) return false;
+          const rest = restInline($from, range);
+          /* 触发词后面的文字当折叠标题(":::fold 说明"→ 标题就是"说明");没有才用默认标题 */
           const node = lryFold.create({ open: true }, [
-            lryFoldHead.create(null, state.schema.text('折叠标题')),
+            lryFoldHead.create(null, rest.childCount ? rest : state.schema.text('折叠标题')),
             lryFoldBody.create(null, paragraph.create())
           ]);
           const at = $from.before(1);
@@ -309,12 +344,13 @@ export const TyporaRules = Extension.create({
           if ($from.depth !== 1 || $from.parent.type.name !== 'paragraph' || $from.parentOffset !== 0) return false;
           const { lryTabs, lryTabsNav, lryTab, lryTabpane, paragraph } = state.schema.nodes;
           if (!lryTabs || !lryTabsNav || !lryTab || !lryTabpane) return false;
+          const rest = restInline($from, range);
           const node = lryTabs.create(null, [
             lryTabsNav.create(null, [
               lryTab.create({ active: true }, state.schema.text('标签 1')),
               lryTab.create({ active: false }, state.schema.text('标签 2'))
             ]),
-            lryTabpane.create({ active: true }, paragraph.create()),
+            lryTabpane.create({ active: true }, paragraph.create(null, rest.childCount ? rest : null)),
             lryTabpane.create({ active: false }, paragraph.create())
           ]);
           const at = $from.before(1);
@@ -333,9 +369,10 @@ export const TyporaRules = Extension.create({
           const bqType = state.schema.nodes.blockquote;
           const pType = state.schema.nodes.paragraph;
           if (!bqType || !pType) return false;
-          const at = $from.before(1);
-          const { tr } = state;
-          tr.replaceWith(at, at + $from.parent.nodeSize, bqType.create(null, pType.create()));
+            const rest = restInline($from, range);
+            const at = $from.before(1);
+            const { tr } = state;
+            tr.replaceWith(at, at + $from.parent.nodeSize, bqType.create(null, pType.create(null, rest.childCount ? rest : null)));
           tr.setSelection(TextSelection.near(tr.doc.resolve(at + 2)));
           return true;
         }

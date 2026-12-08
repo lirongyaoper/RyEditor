@@ -52,6 +52,25 @@ export function fixCnPunctuation(text) {
     .replace(RE_CN_PUNCT, (_, ch, p) => ch + (CN_PUNCT_MAP[p] || p));
 }
 
+/* 文本节点里的网址片段(没成链的纯文本网址——粘贴进来的常是这种):盘古加空格 / 标点全角化都不许碰它,
+   否则 https://a.example/中文abc 被改成 https://a.example/中文 abc、路径里的逗号被改成全角(2026-12-08 审计)。
+   网址到空白或中文点号类标点为止(半角 , : / ? = & 是网址的合法字符,算在内) */
+const RE_TEXT_URL = /(?:https?:\/\/|www\.)[^\s\u00a0<>"'，。；！？、）】》」”]+/g;
+function rewriteOutsideUrls(text, fn) {
+  if (!/(?:https?:\/\/|www\.)/i.test(text)) return fn(text);
+  let out = '';
+  let last = 0;
+  RE_TEXT_URL.lastIndex = 0;
+  let mm;
+  while ((mm = RE_TEXT_URL.exec(text)) !== null) {
+    out += fn(text.slice(last, mm.index)) + mm[0];
+    last = mm.index + mm[0].length;
+    if (mm[0].length === 0) RE_TEXT_URL.lastIndex++;
+  }
+  if (!last) return fn(text);
+  return out + fn(text.slice(last));
+}
+
 function isProtectedTextNode(node) {
   if (!node.isText || !node.text) return true;
   const marks = node.marks || [];
@@ -101,20 +120,24 @@ export function typesetDoc(tr, opts, range) {
   const drop = (p) => {
     const isItemFirst = ITEM_TYPES.indexOf(p.parent.type.name) >= 0 && p.index === 0;
     const already = planned.get(p.parent) || 0;
+    p.gone = true;
     /* 必需子节点与"父节点仅剩这一块"的情况不能删,退化为清空 */
     if (!isItemFirst && p.parent.childCount - already > 1) {
       ops.push({ from: p.pos, to: p.pos + p.node.nodeSize });
       planned.set(p.parent, already + 1);
-    } else if (p.node.content.size) clear(p);
-    p.gone = true;
+      return true;
+    }
+    if (p.node.content.size) clear(p);
+    return false;
   };
 
   if (o.emptyParas) {
-    paras.filter((p) => p.blank).forEach((p) => { drop(p); stats.removed++; });
+    /* 只有真删掉的才计数(2026-12-08 审计):退化为"清空"的那种以前也算,提示里的数字比实际多 */
+    paras.filter((p) => p.blank).forEach((p) => { if (drop(p)) stats.removed++; });
   } else if (o.mergeBlank) {
     paras.forEach((p) => {
       if (!p.blank) return;
-      if (p.prevBlank) { drop(p); stats.merged++; }
+      if (p.prevBlank) { if (drop(p)) stats.merged++; }
       else if (p.node.content.size) clear(p); /* 保留的那个空行清掉空白字符 */
     });
   }
@@ -170,11 +193,11 @@ export function typesetDoc(tr, opts, range) {
         if (isProtectedTextNode(child)) return;
         let next = child.text;
         if (o.panguSpace) {
-          const s = panguText(next);
+          const s = rewriteOutsideUrls(next, panguText);
           if (s !== next) { stats.spaced++; next = s; }
         }
         if (o.cnPunctuation) {
-          const s = fixCnPunctuation(next);
+          const s = rewriteOutsideUrls(next, fixCnPunctuation);
           if (s !== next) { stats.punct++; next = s; }
         }
         if (next !== child.text) {

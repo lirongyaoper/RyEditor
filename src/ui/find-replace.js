@@ -300,9 +300,20 @@ export function mountFindReplace(inst) {
     if (!st.matches.length) { toast('无匹配', 'error'); return; }
     const tr = ed.state.tr;
     let n = 0;
-    /* 从后往前:前面的位置不受替换长度影响 */
-    for (let i = st.matches.length - 1; i >= 0; i--) {
+    /* 先去重叠(2026-12-08 审计):查找按"步进 1"收集重叠匹配("aa" 在 "aaa" 里是两处),两处的区间交叠,
+       全部替换时后一次替换把前一次刚写进去的替换文本连同旁边的字一起换掉——"aaa" 查找 aa 替换为 X,
+       结果只剩一个 X。只取互不交叠的那些(与逐个"替换"的结果一致) */
+    const picked = [];
+    let lastTo = -1;
+    for (let i = 0; i < st.matches.length; i++) {
       const m = st.matches[i];
+      if (m.from < lastTo) continue;
+      picked.push(m);
+      lastTo = m.to;
+    }
+    /* 从后往前:前面的位置不受替换长度影响 */
+    for (let i = picked.length - 1; i >= 0; i--) {
+      const m = picked[i];
       tr.insertText(repAt(m.from), m.from, m.to);
       n++;
     }
@@ -348,6 +359,8 @@ export function mountFindReplace(inst) {
     revealTimer = setTimeout(() => { if (st.open && st.active >= 0) selectMatch(st.active, false); }, 250);
   });
   const onKey = (e) => {
+    /* 输入法合成期间的回车是"上屏候选词",不是"下一个匹配"(2026-12-08 审计;对话框框架早有此守卫) */
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
     if (e.key === 'Enter' && e.target === qIn) { e.preventDefault(); go(e.shiftKey ? -1 : 1); }
     else if (e.key === 'Enter' && e.target === rIn) { e.preventDefault(); replaceOne(); }

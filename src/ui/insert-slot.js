@@ -30,3 +30,22 @@ export function settleAfterBlock(tr, at, size) {
     tr.setSelection(TextSelection.near(tr.doc.resolve(end + 1), 1));
   }
 }
+
+/**
+ * 光标在代码块里时的落点(2026-12-08 审计):图片 / 音视频 / 附件 / 画板这些放不进代码块(内容是 text*),
+ * 原地插入会把代码块从光标处劈开——后半段代码变成正文段落,还带着插进来的东西(工具栏「插入图片」、
+ * 拖图 / 贴图上传完成后光标已被挪进代码块,都会这样)。统一改成:先在代码块之后补一个空段落并把光标放进去,
+ * 再执行插入。当 chain 的第一个 command 用:不在代码块里时原样放行。
+ */
+export function leaveCodeBlock({ tr }) {
+  const $from = tr.selection.$from;
+  if ($from.depth < 1 || $from.parent.type.spec.code !== true) return true;
+  const end = $from.end($from.depth) + 1;
+  const para = tr.doc.type.schema.nodes.paragraph;
+  if (!para) return true;
+  try {
+    tr.insert(end, para.create());
+    tr.setSelection(TextSelection.near(tr.doc.resolve(end + 1)));
+  } catch (e) { /* 这个位置放不下段落:交回默认行为 */ }
+  return true;
+}

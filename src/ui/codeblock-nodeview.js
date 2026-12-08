@@ -98,14 +98,30 @@ export function codeBlockNodeView() {
           }, h('span', { class: 'lry-menu-text' }, CODE_LANGS[id]), h('span', { class: 'lry-menu-hint' }, id)));
         });
         if (!list.children.length) list.appendChild(h('div', { class: 'lry-menu-item lry-menu-disabled' }, '无匹配语言'));
+        /* 输了过滤词时首项预选,回车即中;鼠标悬停样式同一个类 */
+        else if (f) list.firstElementChild.classList.add('lry-menu-focus');
       };
+      const pickable = () => [...list.querySelectorAll('.lry-menu-item:not(.lry-menu-disabled)')];
       input.addEventListener('input', () => draw(input.value));
       input.addEventListener('keydown', (e) => {
+        if (e.isComposing || e.keyCode === 229) return;
         if (e.key === 'Escape') { e.preventDefault(); closePopover(); return; }
-        if (e.key !== 'Enter') return;
-        e.preventDefault(); /* 回车选中过滤后的首项(无过滤时即当前语言) */
-        const first = list.querySelector('.lry-menu-item:not(.lry-menu-disabled)');
-        if (first) first.click();
+        if (e.key !== 'Enter' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        e.preventDefault();
+        const all = pickable();
+        if (!all.length) return;
+        /* 回车(2026-12-08 审计):有停住的高亮项取它,没输过滤词时取当前语言。此前一律取列表第一项——
+           不输入直接回车,语言被改成 ActionScript */
+        const stopped = list.querySelector('.lry-menu-item.lry-menu-focus');
+        const cur2 = !String(input.value || '').trim() ? list.querySelector('.lry-menu-item.lry-menu-active') : null;
+        const target = stopped || cur2 || all[0];
+        if (e.key === 'Enter') { target.click(); return; }
+        /* ↑ ↓ 在候选里循环(与斜杠面板一致),列表随之滚动 */
+        const idx = all.indexOf(target);
+        const next = e.key === 'ArrowDown' ? (idx + 1) % all.length : (idx - 1 + all.length) % all.length;
+        all.forEach((b) => b.classList.remove('lry-menu-focus'));
+        all[next].classList.add('lry-menu-focus');
+        if (typeof all[next].scrollIntoView === 'function') all[next].scrollIntoView({ block: 'nearest' });
       });
       draw('');
       langOpen = true;

@@ -12,6 +12,7 @@
  * 右键菜单的"粘贴"只能用页面内存里的那份;键盘 Ctrl+V 走浏览器的 paste 事件,不受这个限制)。
  */
 import { jsonText } from './layout-core.js';
+import { sanitizeItem, itemIsSound } from './items.js';
 
 export const COPY_MARK = '%% lry-copy v1';
 const KIND_LABEL = { flow: '流程图', mind: '思维导图', class: '类图' };
@@ -34,8 +35,86 @@ export function decodeClipboard(text) {
   try {
     const o = JSON.parse(m[1]);
     if (!o || typeof o !== 'object' || !KIND_LABEL[o.kind]) return null;
-    return o;
+    return sanitizePayload(o);
   } catch (e) { return null; }
+}
+
+/*
+ * 系统剪贴板里的内容不可信:任何页面 / 任何人都能往里放这样一段文本(2026-12-08 审计)。
+ * 此前只认 kind,其余字段(节点文字、配色、style 里的其余声明、关系基数、便签、自由元素)原样进模型:
+ * 字段类型不对的在粘贴时抛异常,构造过的内容可以把任意文字写进图源码。
+ * 这里逐项校验——数量上限、字符串长度、颜色只认 #hex、坐标只认有限数、style 声明只认安全字符集。
+ * 合规的字段原对象原样保留(不补默认值、不改键的顺序):自己复制的内容解码回来与写进去的逐字相同。
+ */
+const MAX_NODES = 200, MAX_LINKS = 400, MAX_ITEMS = 200;
+const HEX_RE = /^#[0-9a-f]{3,8}$/i;
+const TOP = 1e6;
+const num = (v, d) => (typeof v === 'number' && isFinite(v) && Math.abs(v) <= TOP ? v : d);
+const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const color = (v) => (typeof v === 'string' && HEX_RE.test(v) ? v : '');
+const list = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
+const objs = (v, max) => list(v, max).filter((x) => x && typeof x === 'object' && !Array.isArray(x));
+const point = (p) => (Array.isArray(p) ? [num(+p[0], 0), num(+p[1], 0)] : [0, 0]);
+/* 可选字段:没写也行;写了必须是对的类型且不超长 */
+const optStr = (v, max) => v === undefined || (typeof v === 'string' && v.length <= max);
+const optColor = (v) => v === undefined || (typeof v === 'string' && HEX_RE.test(v));
+const isPoint = (p) => Array.isArray(p) && p.length === 2 && num(p[0], null) !== null && num(p[1], null) !== null;
+const strList = (v, max) => v === undefined || (Array.isArray(v) && v.length <= max && v.every((x) => typeof x === 'string'));
+/* style 行里 fill 之外的声明(stroke:#333、stroke-dasharray: 5 5):字母数字与 # % ( ) , . : 空格,
+   且不能是 url( / expression / javascript 这类能带出外部资源或脚本的写法 */
+const STYLE_RE = /^[a-zA-Z0-9#%\s,.:()-]+$/;
+const STYLE_BAD = /url\s*\(|javascript|expression|import|behaviou?r|@/i;
+const styleRest = (v) => (typeof v === 'string' && v.length <= 200 && STYLE_RE.test(v) && !STYLE_BAD.test(v) ? v : '');
+const optStyle = (v) => v === undefined || (typeof v === 'string' && v.length <= 200 && STYLE_RE.test(v) && !STYLE_BAD.test(v));
+
+export function sanitizePayload(payload) {
+  if (!payload || typeof payload !== 'object' || !KIND_LABEL[payload.kind] || Array.isArray(payload)) return null;
+  const out = Object.assign({}, payload);
+  const srcPos = payload.pos && typeof payload.pos === 'object' && !Array.isArray(payload.pos) ? payload.pos : null;
+  const posKeys = srcPos ? Object.keys(srcPos) : [];
+  const posOk = !!srcPos && posKeys.length <= MAX_NODES && posKeys.every((k) => isPoint(srcPos[k]));
+  if (srcPos && !posOk) {
+    out.pos = {};
+    posKeys.slice(0, MAX_NODES).forEach((k) => { if (isPoint(srcPos[k])) out.pos[k] = srcPos[k].slice(); });
+  } else if (!srcPos && payload.pos !== undefined) {
+    delete out.pos;
+  }
+  const idOk = (n) => !!n && typeof n === 'object' && !Array.isArray(n) && typeof n.id === 'string' && n.id.length > 0 && n.id.length <= 64;
+  if (payload.kind === 'flow') {
+    out.nodes = objs(payload.nodes, MAX_NODES).filter(idOk).map((n) => {
+      if (optStr(n.label, 1000) && optStr(n.shape, 20) && optColor(n.fill) && optStyle(n.styleRest)) return n;
+      const c = { id: n.id, label: str(n.label, 1000), shape: str(n.shape, 20), fill: color(n.fill), styleRest: styleRest(n.styleRest) };
+      return c;
+    });
+    const ids = new Set(out.nodes.map((n) => n.id));
+    out.edges = objs(payload.edges, MAX_LINKS).filter((e) => ids.has(e.from) && ids.has(e.to))
+      .map((e) => (optStr(e.type, 20) && optStr(e.label, 500) ? e : { from: e.from, to: e.to, type: str(e.type, 20), label: str(e.label, 500) }));
+  } else if (payload.kind === 'class') {
+    out.nodes = objs(payload.nodes, MAX_NODES).filter(idOk).map((n) => {
+      if (optStr(n.label, 500) && optStr(n.generic, 60) && strList(n.anns, 10) && strList(n.members, 200) && optColor(n.fill)) return n;
+      const c = { id: n.id, label: str(n.label, 500), generic: str(n.generic, 60), fill: color(n.fill) };
+      if (Array.isArray(n.anns)) c.anns = list(n.anns, 10).map((a) => str(a, 60));
+      if (Array.isArray(n.members)) c.members = list(n.members, 200).map((x) => str(x, 500));
+      return c;
+    });
+    const ids = new Set(out.nodes.map((n) => n.id));
+    out.rels = objs(payload.rels, MAX_LINKS).filter((r) => ids.has(r.a) && ids.has(r.b))
+      .map((r) => (optStr(r.ga, 60) && optStr(r.gb, 60) && optStr(r.cardA, 20) && optStr(r.cardB, 20) && optStr(r.start, 6) && optStr(r.end, 24) && optStr(r.label, 500) ? r
+        : { a: r.a, b: r.b, ga: str(r.ga, 60), gb: str(r.gb, 60), cardA: str(r.cardA, 20), cardB: str(r.cardB, 20), start: str(r.start, 6), end: str(r.end, 24), dashed: !!r.dashed, label: str(r.label, 500) }));
+    out.notes = objs(payload.notes, MAX_NODES).filter((n) => ids.has(n.cls))
+      .map((n) => (optStr(n.text, 4000) && (n.__pos === undefined || isPoint(n.__pos)) ? n : Object.assign({ cls: n.cls, text: str(n.text, 4000) }, isPoint(n.__pos) ? { __pos: n.__pos.slice() } : {})));
+  } else {
+    const nodeOk = (n, depth) => depth <= 30 && optStr(n.text, 2000) && optStr(n.shape, 20) && optStr(n.suffix, 8) && (n.__pos === undefined || isPoint(n.__pos)) && (n.children === undefined || Array.isArray(n.children));
+    const walk = (n, depth) => {
+      if (!nodeOk(n, depth)) return null;
+      if (n.children === undefined) return n;
+      const kids = objs(n.children, MAX_NODES).map((c) => walk(c, depth + 1)).filter(Boolean);
+      return (kids.length === n.children.length && n.children.every((c, i) => c === kids[i])) ? n : Object.assign({}, n, { children: kids });
+    };
+    out.nodes = objs(payload.nodes, MAX_NODES).map((n) => walk(n, 0)).filter(Boolean);
+  }
+  if (Array.isArray(payload.items)) out.items = payload.items.slice(0, MAX_ITEMS).map((it) => (itemIsSound(it) ? it : sanitizeItem(it))).filter(Boolean);
+  return out;
 }
 
 /* 页面内存里的最近一份(跨画板粘贴用) */

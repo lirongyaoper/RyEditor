@@ -6,6 +6,9 @@ An open-source multi-document rich text editor — Tiptap core, Yuque-style expe
 - **Diagrams**: mermaid flowcharts / mindmaps / sequence / gantt / UML, rendered live in the editor
 - **Visual free canvas**: edit flowcharts, mindmaps and UML class diagrams directly; multi-select, marquee selection, text/shapes/connectors/stickers/images, context menus, clipboard, zoom and PNG/SVG export. Layout travels with the Mermaid source and shares one layout layer with the renderer
 - **Yuque-style blocks**: folding blocks, column layouts, tabs, task lists, status chips, file cards, link bookmark cards, footnotes, 4-color callout cards, code blocks (**syntax highlighting while typing** + line numbers + language dropdown + filename + word-wrap toggle + copy), LaTeX math (**live KaTeX preview and editing**)
+- **List styles**: ordered lists take a numbering style (digits / lower & upper letters / lower & upper roman) and a start number, bullet lists take a bullet style (disc / circle / square / dash) — the small arrow next to the list buttons
+- **WYSIWYG preview**: the preview dialog shows math, syntax-highlighted code and table borders exactly as in the editor (a read-only instance does the typesetting, no front-end renderer needed); `Ctrl/⌘ + click` on a link opens it in a new tab
+- **Auto-transfer pasted remote images**: images pasted from other sites are transferred to your own storage through the adapter (enabled when the adapter declares `autoCatchRemote: true`; only images newly added by that paste)
 - **Block drag & drop**: drag the `⋮⋮` handle at the start of any block (blue drop line); `Alt+↑ / ↓` moves the block, the row menu offers move up / move down / duplicate — each a single transaction, one undo step
 - **Table grid picker**: hover a 10 × 10 grid (arrow keys + Enter work), toggle "first row as header" or type a custom size (up to 30 × 15)
 - **Images**: resize handle works with touch (Pointer Events), shows live pixel size while dragging and keeps the aspect ratio; "preview" lightbox in the context toolbar
@@ -18,10 +21,11 @@ An open-source multi-document rich text editor — Tiptap core, Yuque-style expe
 - **Selection toolbar**: floats above selected text with a "Turn into" block switcher dropdown and direct AI panel entry
 - **Silky typing & auto-typesetting**: smart empty-line placeholder, smart pair wrapping on selection (`` ` ``, `(`, `[`, `"`, CJK brackets), Yuque shortcuts (`:::info`, `:::fold`, `:::tabs`, arrows), Pangu CJK-Latin spacing / Chinese punctuation normalization, and live active-heading outline highlight
 - **AI panel**: translate / continue / summarize / polish / outline / flowchart / mindmap (via adapter to any model)
-- **Toolbar**: 91 buttons; full display on desktop, 3-row adaptive with "more" on mobile
-- **Auto outline & heading fold, autosave, format painter, floating find & replace, fullscreen, export (Markdown / HTML / Word / plain text), multi-theme code highlighting**; dialogs and toolbar carry `role` / `aria-*` and are keyboard operable
+- **Toolbar**: 91 buttons (plus two small "list style" arrows); full display on desktop, 3-row adaptive with "more" on mobile
+- **Heading Section Folding (H1–H6)**: hover any heading with body content to reveal a left collapse arrow (zero-width gutter layout on desktop, 18px inline on mobile/clipped hosts), folding everything up to the next same-or-higher heading behind a summary bar; supports `Ctrl+Alt+Shift+F`, outline "Collapse/Expand All", row-handle menu, and per-path/field `localStorage` persistence. Pure view-only state (stored HTML untouched) with guards against deleting or stepping into hidden blocks
+- **Auto outline, autosave, format painter, floating find & replace, fullscreen, export (Markdown / HTML / Word / plain text), multi-theme code highlighting**; dialogs and toolbar carry `role` / `aria-*` and are keyboard operable
 
-> For guestbook / comment / reply scenarios see the **[lite edition](#lite-edition-comments--guestbook)**: text-only formatting, a single 434KB file, same-shape API as the full editor. Release notes: [CHANGELOG.md](CHANGELOG.md) (Chinese).
+> For guestbook / comment / reply scenarios see the **[lite edition](#lite-edition-comments--guestbook)**: text-only formatting, a single 440KB file, same-shape API as the full editor. Release notes: [CHANGELOG.md](CHANGELOG.md) (Chinese).
 
 ## Quick Start (no backend)
 
@@ -58,6 +62,7 @@ LRYEditor.setAdapter(LRYEditor.createUrlAdapter({
   base: '/api/editor',                  // appends /upload /list /catch; add suffix: '.html' for path-style endpoints
   aiUrl: '/api/ai',                     // OpenAI-compatible SSE
   bookmarkMetaUrl: '/api/editor/meta',  // bookmark card "fetch info" (optional)
+  autoCatchRemote: true,                // auto-transfer pasted remote images through catch (default on; turn off if your backend has no fetcher)
   csrfHeader: 'X-CSRF-TOKEN',
   csrfToken: () => window.myToken,
   jsonPath: (r) => r.data
@@ -68,6 +73,7 @@ LRYEditor.setAdapter({
   async upload(file, onProgress, extra) { /* → { url, title?, size?, filetype? } */ },
   async list(filetype, start)  { /* → { list:[{url,title,mtime}], total } */ },
   async catch(sources)         { /* → { state, list:[{state,url,source}] } */ },
+  autoCatchRemote: true,    // optional: auto-call catch for pasted remote images (only if fetching happens server-side)
   async ai(messages)          { /* → string (full model output) */ },
   // optional: bookmark card "fetch info" → { url, title, desc, icon }; without it the dialog asks for manual input
   async bookmarkMeta(url)     { /* do the fetching server-side (private ranges / redirects / size limits) */ },
@@ -122,11 +128,11 @@ Output HTML is library-agnostic and database-ready; every custom block uses sema
 
 ## lite edition (comments / guestbook)
 
-A standalone build for lightweight input scenarios — guestbooks, article comments, forum replies: `dist/lry-editor-lite.js` (**434KB / 139KB gzip** vs 938KB full), global `window.LRYEditorLite`, **API identical in shape** to the full editor.
+A standalone build for lightweight input scenarios — guestbooks, article comments, forum replies: `dist/lry-editor-lite.js` (**428KB / 137KB gzip** vs 964KB full), global `window.LRYEditorLite`, **API identical in shape** to the full editor.
 
 - **Text-only formatting**: bold / italic / underline / strike / inline code · link (Ctrl+K, opens in a new tab by default) / unlink · quote / ordered & bullet lists · to-do list · Unicode emoji · clear formatting
 - **Selection toolbar** (6 buttons): a format bar pops up above selected text
-- **No** image upload, tables, headings, code blocks, diagrams, Markdown or AI by default — a minimal surface that only needs a narrow server-side whitelist filter; for guestbooks/comments that need images pass `images: true` (adds one image button, uploads go through the adapter)
+- **No** image upload, tables, headings, code blocks, diagrams, Markdown or AI by default — a minimal surface that only needs a narrow server-side whitelist filter; for guestbooks/comments that need images pass `images: true` (adds one image button; **pasting a screenshot or dropping an image file into the comment box uploads it too**, while a clipboard that also carries text pastes as plain text; uploads go through the adapter)
 - Word limit (`maximumWords` hard-blocks typing), placeholder, read-only mode, live character counter
 - Form sync identical to the full editor: 200ms debounced write-back + forced flush on blur/submit; when mounted on an existing `<textarea>` the hidden field keeps its name/id, so existing page validators keep working
 - Built-in input sanitizing (strips `script` / `on*` / `javascript:`); the server should still whitelist-filter (defense in depth)

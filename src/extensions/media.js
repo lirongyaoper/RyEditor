@@ -9,6 +9,28 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import Image from '@tiptap/extension-image';
 
+/* 解析入口的协议白名单(2026-12-08 审计):对话框入口一直有校验,粘贴 / setContent / 恢复草稿这条解析路径没有——
+   从网页复制来的 <iframe src="javascript:…"> 会原样渲染进编辑区(javascript: 的 iframe 在本页同源执行)。
+   与对话框 safeSrcUrl、服务端 lry_safe_url 同口径:http(s)/ftp(s)/站内相对路径放行,图片另放行栅格 data: 地址。
+   返回 null = 放行,false = 不解析成这个节点 */
+function safeMediaSrc(el, httpOnly) {
+  const v = (el.getAttribute('src') || '').trim();
+  if (!v) return false;
+  if (/^data:/i.test(v)) return !httpOnly && /^data:image\/(?:png|jpe?g|gif|webp|bmp)[;,]/i.test(v) ? null : false;
+  if (/[\s<>"']/.test(v)) return false;
+  const m = /^([a-z][a-z0-9+.\-]*):/i.exec(v);
+  if (m) return httpOnly ? (/^https?$/i.test(m[1]) ? null : false) : (/^(?:https?|ftps?)$/i.test(m[1]) ? null : false);
+  return null;
+}
+
+/* 行内样式里的像素宽高(2026-12-08 审计):网页 / 其它编辑器产物写尺寸常用 style="width:300px;height:200px",
+   此前只认 width / height 属性——这类图片一载入尺寸就丢,回到原始大小。这里把整数像素换算成属性;
+   百分比 / auto / max-width 不建模(属性放不下,交给前台样式表的 max-width 约束) */
+function pxLength(el, prop) {
+  const m = new RegExp('(?:^|;)\\s*' + prop + '\\s*:\\s*(\\d{1,5})(?:\\.\\d+)?px\\s*(?:!important\\s*)?(?:;|$)', 'i').exec(el.getAttribute('style') || '');
+  return m ? m[1] : null;
+}
+
 export const LryImage = Image.extend({
   name: 'image',
   /* 旧 UEditor 的图片总是段落内 inline 形态(<p><img></p>),
@@ -20,8 +42,8 @@ export const LryImage = Image.extend({
       src: { default: null },
       alt: { default: null },
       title: { default: null },
-      width: { default: null, parseHTML: (el) => el.getAttribute('width') },
-      height: { default: null, parseHTML: (el) => el.getAttribute('height') },
+      width: { default: null, parseHTML: (el) => { const w = el.getAttribute('width'); return (w && w !== 'auto' ? w : null) || pxLength(el, 'width'); } },
+      height: { default: null, parseHTML: (el) => { const h = el.getAttribute('height'); return (h && h !== 'auto' ? h : null) || pxLength(el, 'height'); } },
       /* UEditor 图片对齐:float:left/right;center → display:block;margin:0 auto */
       float: {
         default: null,
@@ -47,8 +69,8 @@ export const LryImage = Image.extend({
      这里放行栅格图的 data: 地址(白名单与 typora-rules / md-core 一致),SVG 等其它类型仍不解析 */
   parseHTML() {
     return [
-      { tag: 'img[src]:not([src^="data:"])' },
-      { tag: 'img[src^="data:"]', getAttrs: (el) => (/^data:image\/(?:png|jpe?g|gif|webp|bmp)[;,]/i.test(el.getAttribute('src') || '') ? null : false) }
+      { tag: 'img[src]:not([src^="data:"])', getAttrs: (el) => safeMediaSrc(el, false) },
+      { tag: 'img[src^="data:"]', getAttrs: (el) => safeMediaSrc(el, false) }
     ];
   },
   renderHTML({ node, HTMLAttributes }) {
@@ -210,9 +232,9 @@ export const LryVideo = Node.create({
   },
   parseHTML() {
     return [
-      { tag: 'video' },
-      { tag: 'embed[type*=video]' },
-      { tag: 'object[type*=video]' }
+      { tag: 'video', getAttrs: (el) => safeMediaSrc(el, false) },
+      { tag: 'embed[type*=video]', getAttrs: (el) => safeMediaSrc(el, false) },
+      { tag: 'object[type*=video]', getAttrs: (el) => safeMediaSrc(el, false) }
     ];
   },
   renderHTML({ node }) {
@@ -246,7 +268,7 @@ export const LryAudio = Node.create({
     return { src: { default: null } };
   },
   parseHTML() {
-    return [{ tag: 'audio' }, { tag: 'embed[type*=audio]' }];
+    return [{ tag: 'audio', getAttrs: (el) => safeMediaSrc(el, false) }, { tag: 'embed[type*=audio]', getAttrs: (el) => safeMediaSrc(el, false) }];
   },
   renderHTML({ node }) {
     return ['audio', { src: node.attrs.src, controls: 'controls', preload: 'none' }];
@@ -275,7 +297,8 @@ export const LryIframe = Node.create({
     };
   },
   parseHTML() {
-    return [{ tag: 'iframe' }];
+    /* 与「插入 iframe」对话框同口径:只认 http(s)(对话框里的提示也是这么写的) */
+    return [{ tag: 'iframe', getAttrs: (el) => safeMediaSrc(el, true) }];
   },
   renderHTML({ node }) {
     const attrs = {
@@ -311,10 +334,13 @@ export const LryAttachment = Node.create({
   parseHTML() {
     /* priority 压过 Link mark 的 a[href] 规则,否则附件卡被吃成普通链接;
        getAttrs 从元素文本提取文件名(旧形态无 title 属性) */
-    const take = (el) => ({
-      href: el.getAttribute('href'),
-      title: (el.textContent || '').trim() || el.getAttribute('title') || null
-    });
+    const take = (el) => {
+      const href = (el.getAttribute('href') || '').trim();
+      if (!href || /[\s<>"']/.test(href)) return false;
+      const m = /^([a-z][a-z0-9+.\-]*):/i.exec(href);
+      if (m && !/^(?:https?|ftps?)$/i.test(m[1])) return false; /* javascript: / data: 的附件卡不解析,回落成普通链接(由 Link 自己拦) */
+      return { href, title: (el.textContent || '').trim() || el.getAttribute('title') || null };
+    };
     return [
       { tag: 'a.lry-filecard-link', priority: 300, getAttrs: take },
       { tag: 'a.insertfile', priority: 290, getAttrs: take }

@@ -6,6 +6,9 @@ import { h, dialog, toast } from '../ui/dom.js';
 import { getAdapter } from '../adapters.js';
 import { ensureShowdown, safeMdToHtml, normalizeYuqueHtml } from '../md/ensure.js';
 
+/* 流式响应多久没有新数据算挂起(毫秒) */
+const AI_IDLE_MS = 60000;
+
 
 const FUNCTIONS = [
   { key: 'translate', label: '翻译', prompt: '请将下面的内容翻译成英文,保持原有格式:\n\n{selectText}' },
@@ -103,28 +106,41 @@ function openPanel(inst) {
     actions.style.display = 'none';
     const status = h('div', { class: 'lry-ai-status' }, '生成中…');
     output.appendChild(status);
+    /* 空转看门狗(v1.7.0 审计):流式响应 60 秒没有任何新数据就按超时处理。此前只能靠关面板来打断挂起的连接 */
+    let idleTimer = null;
+    let idleTimedOut = false;
+    const bumpIdle = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => { idleTimedOut = true; if (streamAbort) streamAbort.abort(); }, AI_IDLE_MS);
+    };
     try {
       streamAbort = new AbortController();
       status.remove();
+      bumpIdle();
       /* 经 adapter:memory=mock,url=SSE 流式,自定义=返回完整字符串或调用 onDelta */
       const adapter = getAdapter(inst);
       resultText = await adapter.ai([{ role: 'user', content: prompt }], {
         signal: streamAbort.signal,
         onDelta: (delta) => {
+          bumpIdle();
           resultText += delta;
           output.textContent = resultText;
           output.scrollTop = output.scrollHeight;
         }
       });
+      clearTimeout(idleTimer);
       output.textContent = resultText;
       output.scrollTop = output.scrollHeight;
       if (resultText) actions.style.display = 'flex';
       else output.textContent = '(空响应)';
     } catch (e) {
-      if (e.name !== 'AbortError') {
+      if (idleTimedOut) {
+        output.textContent = resultText ? resultText + '\n(已中断:60 秒没有收到新内容)' : '请求超时:60 秒没有收到任何内容,请稍后重试';
+      } else if (e.name !== 'AbortError') {
         output.textContent = '请求失败:' + e.message;
       }
     } finally {
+      clearTimeout(idleTimer);
       streamAbort = null;
     }
   }
@@ -140,7 +156,9 @@ function openPanel(inst) {
           toast('该功能需要先选中内容', 'error');
           return;
         }
-        prompt = prompt.replace('{selectText}', selectText).replace('{html}', ed.getHTML());
+        /* 替换值走函数形式(v1.7.0 审计):正文里只要有 $& / $' / $` 这类特殊序列,String.replace 的
+           字符串替换值就会把它们当指令展开——占位符被原样写回、正文丢失 */
+        prompt = prompt.replace('{selectText}', () => selectText).replace('{html}', () => ed.getHTML());
         run(prompt);
       }
     }, f.label));

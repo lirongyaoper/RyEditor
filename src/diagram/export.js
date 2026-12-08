@@ -114,6 +114,27 @@ async function inlineImages(clone) {
   }));
 }
 
+/* 导出独立 SVG 前的消毒(2026-12-08 审计):脱壳成独立文件直接用浏览器打开时,不再受主站 CSP / securityLevel 约束。
+   移除脚本/嵌入元素、所有 on* 事件属性,以及 javascript: / vbscript: / data:image/svg+xml 链接 */
+function sanitizeExportSvg(root) {
+  root.querySelectorAll('script, iframe, object, embed, foreignObject').forEach((el) => el.remove());
+  const all = [root, ...root.querySelectorAll('*')];
+  all.forEach((el) => {
+    const names = [];
+    for (let i = 0; i < el.attributes.length; i++) names.push(el.attributes[i].name);
+    names.forEach((name) => {
+      const low = name.toLowerCase();
+      if (low.indexOf('on') === 0) { el.removeAttribute(name); return; }
+      if (low === 'href' || low === 'xlink:href') {
+        const v = String(el.getAttribute(name) || '').replace(/[\u0000-\u0020]+/g, '');
+        if (/^(?:javascript|vbscript):/i.test(v) || /^data:image\/svg\+xml/i.test(v) || (/^data:/i.test(v) && !/^data:image\/(?:png|jpe?g|gif|webp|bmp|avif)[;,]/i.test(v))) {
+          el.removeAttribute(name);
+        }
+      }
+    });
+  });
+}
+
 /**
  * 画布上的 svg → 可以当图片用的独立 svg(不含 foreignObject)。
  * @returns {Promise<{ node:Element, text:string, w:number, h:number }>}
@@ -131,6 +152,7 @@ export async function svgForExport(svg) {
   clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
   await inlineImages(clone); /* 先于量文字:取图要等,期间的滚动不影响文字相对 foreignObject 的位置 */
   flattenLabels(clone, svg);
+  sanitizeExportSvg(clone);
   /* 白底:svg 自己没有底色,不补的话 PNG 是透明的 */
   const bg = document.createElementNS(SVG_NS, 'rect');
   bg.setAttribute('x', String(vb[0] || 0)); bg.setAttribute('y', String(vb[1] || 0));
@@ -145,7 +167,7 @@ export async function svgForExport(svg) {
  */
 export async function renderDiagramImage(svg, scale) {
   const { text, w, h } = await svgForExport(svg);
-  const s = Math.max(0.5, Math.min(scale || 2, MAX_SIDE / Math.max(w, h, 1)));
+  const s = Math.min(scale || 2, MAX_SIDE / Math.max(w, h, 1));
   const blob = new Blob([text], { type: 'image/svg+xml;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   return new Promise((resolve, reject) => {
@@ -154,7 +176,8 @@ export async function renderDiagramImage(svg, scale) {
     img.onload = () => {
       try {
         const c = document.createElement('canvas');
-        c.width = Math.round(w * s); c.height = Math.round(h * s);
+        c.width = Math.max(1, Math.min(MAX_SIDE, Math.round(w * s)));
+        c.height = Math.max(1, Math.min(MAX_SIDE, Math.round(h * s)));
         const ctx = c.getContext('2d');
         ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
         ctx.drawImage(img, 0, 0, c.width, c.height);
@@ -201,7 +224,7 @@ export async function exportDiagramImage(svg, baseName) {
     downloadBlob(r.blob, name + '.png');
     return { kind: 'png', width: r.width, height: r.height };
   } catch (e) {
-    try { exportDiagramSvg(svg, baseName); } catch (e2) { /* 连 svg 都导不出:把原因报给调用方 */ return { kind: 'svg', error: e }; }
+    try { await exportDiagramSvg(svg, baseName); } catch (e2) { /* 连 svg 都导不出:把原因报给调用方 */ return { kind: 'svg', error: e }; }
     return { kind: 'svg', error: e };
   }
 }

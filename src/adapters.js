@@ -8,6 +8,10 @@
  *   createUrlAdapter(opts) —— 对接真实后端:可配置端点前缀、CSRF header 名、
  *                    字段名,兼容 OpenAI 风格 JSON 响应。
  * 站点接入:传入自定义 adapter 对象即可(见 README「适配器」)。
+ *
+ * adapter.autoCatchRemote(可选,v1.7.0):为 true 时,粘贴进来的外链图(别的站点上的 http(s) 图片)
+ *   自动走 adapter.catch 转存。抓取必须由后端完成(内网地址、重定向、体积都得在服务端拦),
+ *   所以默认的 memory 适配器是 false;自定义适配器按自己的 catch 实现决定。不声明 = 不自动转存。
  */
 
 const memoryStore = { seq: 0, images: [] };
@@ -15,6 +19,9 @@ const memoryStore = { seq: 0, images: [] };
 /** 默认:内存适配器(图片 dataURI;AI mock) */
 export const memoryAdapter = {
   name: 'memory',
+  /* 不参与"粘贴时自动转存外链图":这里的 catch 是在浏览器里直接 fetch 外站图片,受跨域限制多半失败,
+     每次粘贴都去请求外站不合适。「图转存」按钮照常可用 */
+  autoCatchRemote: false,
   async upload(file, onProgress, extra) {
     const url = await new Promise((res, rej) => {
       const FR = (typeof window !== 'undefined' && window.FileReader) || (typeof FileReader !== 'undefined' ? FileReader : null);
@@ -83,6 +90,7 @@ export const memoryAdapter = {
  *   aiUrl: '/index.php?m=attachment&c=editor&a=ai',         // AI SSE 端点(可选)
  *   bookmarkMetaUrl: '/api/editor/meta',                     // 书签卡「获取信息」端点(可选)
  *   listUrl/catchUrl: 显式覆盖                              // 可选
+ *   autoCatchRemote: true                     // 粘贴外链图时自动走 catch 转存(默认开;后端没做抓取就关掉)
  * }
  */
 export function createUrlAdapter(opts) {
@@ -91,7 +99,8 @@ export function createUrlAdapter(opts) {
     csrfHeader: '', csrfToken: null,
     fileField: 'file', jsonPath: (r) => (r && r.data !== undefined ? r.data : r),
     aiUrl: '', listUrl: '', catchUrl: '', bookmarkMetaUrl: '',
-    chunkUrl: '', chunked: false, timeout: 300000, retries: 3, retryDelay: 800
+    chunkUrl: '', chunked: false, timeout: 300000, retries: 3, retryDelay: 800,
+    autoCatchRemote: true
   }, opts || {});
   const headers = () => {
     const h = {};
@@ -165,6 +174,7 @@ export function createUrlAdapter(opts) {
 
   const adapter = {
     name: 'url',
+    autoCatchRemote: o.autoCatchRemote === true,
     async upload(file, onProgress, extra) {
       const form = addCsrf(new FormData());
       form.append(o.fileField, file);

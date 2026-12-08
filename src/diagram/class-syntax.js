@@ -33,27 +33,33 @@
  */
 
 const HEAD_RE = /^classDiagram(-v2)?\s*$/i;
-/* 类名;点只在后面还跟名字字符时才算类名的一部分(A..>B 是依赖关系,a.b.c 是一个类名) */
-const ID_SRC = '[\\w\\u0080-\\uFFFF]+(?:\\.[\\w\\u0080-\\uFFFF]+)*';
-const ID_FULL_RE = new RegExp('^' + ID_SRC + '$');
-const ID_AT_RE = new RegExp('^' + ID_SRC);
+/* 类名;字母/数字/下划线/中文等语言字符,点只在后面还跟名字字符时才算类名的一部分(拒绝全角标点与表情) */
+const ID_SRC = '[\\p{L}\\p{N}_]+(?:\\.[\\p{L}\\p{N}_]+)*';
+const ID_FULL_RE = new RegExp('^' + ID_SRC + '$', 'u');
+const ID_AT_RE = new RegExp('^' + ID_SRC, 'u');
 /* Mermaid 的关键字不能作类名(实测 class / note 直接解析失败;其余是同类关键字,保守处理) */
 const RESERVED_RE = /^(class|note|direction|style|classdef|namespace|click|link|cssclass|href|call|callback|end)$/i;
 const DIRECTION_RE = /^direction\s+(TB|LR|BT|RL)\s*$/i;
 const STYLE_RE = /^style\s+(\S+)\s+(.+)$/;
 const FILL_RE = /(^|[;,])\s*fill\s*:\s*([^,;]+?)\s*(?=[,;]|$)/i;
-/* 这些语句画布不建模,但 Mermaid 认识:原样保留、不提示 */
-const EXTRA_RE = /^(classDef|href|call)\b/i;
+/* 这些语句画布不建模,但 Mermaid 认识:原样保留、不提示(含独立便签 note "…") */
+const EXTRA_RE = /^(?:classDef|href|call)\b|^note\s+"[^"]*"(?:\s+as\s+\S+)?\s*$/i;
 const CLASSDEF_RE = /^classDef\s+([\w-]+)\s+(.+)$/i;
 const CSS_RE = /^cssClass\s+"([^"]+)"\s+([\w-]+)\s*$/i;
 const CLICK_RE = /^click\s+(\S+)([\s\S]*)$/i;
 const CLASS_KW_RE = /^class\s+/i;
-const NOTE_RE = new RegExp('^note\\s+for\\s+(' + ID_SRC + ')(~[^~]*~)?\\s+"([^"]*)"\\s*$', 'i');
-const INLINE_RE = new RegExp('^(' + ID_SRC + ')(~[^~]*~)?\\s*:\\s?(.*)$');
+const NOTE_RE = new RegExp('^note\\s+for\\s+(' + ID_SRC + ')(~[^~]*~)?\\s+"([^"]*)"\\s*$', 'iu');
+const INLINE_RE = new RegExp('^(' + ID_SRC + ')(~[^~]*~)?\\s*:\\s?(.*)$', 'u');
 const ANNOTATION_RE = /^<<(.*)>>$/;
 
-/* 关系运算符(按书写形态 a op b)→ 线两端的记号。列表里长的在前(--> 要先于 -- 被 matching 到) */
+/* 关系运算符(按书写形态 a op b)→ 线两端的记号。列表里长的在前(双向与带箭头要先于无箭头匹配) */
 const REL_OPS = {
+  '<|--|>': { start: 'extension', end: 'extension' },
+  '<|..|>': { start: 'extension', end: 'extension', dashed: true },
+  '<-->': { start: 'dependency', end: 'dependency' },
+  '<..>': { start: 'dependency', end: 'dependency', dashed: true },
+  '*--*': { start: 'composition', end: 'composition' },
+  'o--o': { start: 'aggregation', end: 'aggregation' },
   '<|--': { start: 'extension' },
   '--|>': { end: 'extension' },
   '<|..': { start: 'extension', dashed: true },
@@ -98,19 +104,15 @@ const REL_TYPE_TIPS = {
 const NAMED = { quot: '"', amp: '&', lt: '<', gt: '>', apos: "'", nbsp: '\u00a0' };
 const codePoint = (n) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '');
 
-/** 源码形态 → 编辑用纯文本:Mermaid 的实体码(#quot; #9829; 与 &name;)解码、<br/> 换行、其余 HTML 标签剥掉 */
+/** 源码形态 → 编辑用纯文本:Mermaid 的实体码(#quot; #9829; 与 &name;)单次解码(杜绝 #amp;lt; 双重解码)、<br/> 换行、其余 HTML 标签剥掉 */
 export function decodeText(raw) {
   let s = String(raw || '');
   s = s.replace(/<br\s*\/?>/gi, '\n');
-  /* 先剥标签、后解实体码:与 Mermaid 的呈现一致(原文里的 <…> 是标签;要显示尖括号得写 #lt;) */
+  /* 先剥标签、后单次解实体码:与 Mermaid 的呈现一致(原文里的 <…> 是标签;要显示尖括号得写 #lt;) */
   s = s.replace(/<\/?[a-zA-Z][^>]*>/g, '');
-  s = s.replace(/&?#(\d+);/g, (m, n) => codePoint(+n));
-  s = s.replace(/&?#([a-zA-Z][a-zA-Z0-9]*);/g, (m, name) => {
-    const c = NAMED[name.toLowerCase()];
-    return c === undefined ? m : c;
-  });
-  s = s.replace(/&([a-zA-Z][a-zA-Z0-9]*);/g, (m, name) => {
-    const c = NAMED[name.toLowerCase()];
+  s = s.replace(/&?#(\d+);|&?#([a-zA-Z][a-zA-Z0-9]*);|&([a-zA-Z][a-zA-Z0-9]*);/g, (m, num, hn, an) => {
+    if (num !== undefined) return codePoint(+num);
+    const c = NAMED[(hn || an).toLowerCase()];
     return c === undefined ? m : c;
   });
   return s.trim();
@@ -200,11 +202,17 @@ function parseClassDef(t) {
     i = skipSp(t, close + 1);
   }
   if (t[i] === '[') {
-    const close = t.indexOf(']', i + 1);
-    if (close < 0) return null;
-    def.label = t.slice(i + 1, close);
-    const quoted = /^"(.*)"$/.exec(def.label);
-    if (quoted) def.label = quoted[1]; /* 引号是标注的定界符,不归文字 */
+    let close;
+    if (t[i + 1] === '"') {
+      const q = t.indexOf('"', i + 2);
+      if (q < 0 || t[q + 1] !== ']') return null;
+      def.label = t.slice(i + 2, q);
+      close = q + 1;
+    } else {
+      close = t.indexOf(']', i + 1);
+      if (close < 0) return null;
+      def.label = t.slice(i + 1, close);
+    }
     i = skipSp(t, close + 1);
   }
   if (t.indexOf(':::', i) === i) {
@@ -279,8 +287,18 @@ export function parseClass(src) {
   const text = String(src || '').replace(/\r\n?/g, '\n');
   const lines = text.split('\n');
   let headIdx = -1;
-  const lead = []; /* 头行之前的指令/注释(%%{init}%% 习惯写在最前),生成时仍放在头行之前 */
-  for (let k = 0; k < lines.length; k++) {
+  const lead = []; /* 头行之前的 YAML frontmatter / 指令 / 注释,生成时仍放在头行之前 */
+  let k0 = 0;
+  while (k0 < lines.length && !lines[k0].trim()) k0++;
+  if (k0 < lines.length && lines[k0].trim() === '---') {
+    let endFm = -1;
+    for (let j = k0 + 1; j < lines.length; j++) if (lines[j].trim() === '---') { endFm = j; break; }
+    if (endFm > k0) {
+      for (let j = k0; j <= endFm; j++) lead.push(lines[j]);
+      k0 = endFm + 1;
+    }
+  }
+  for (let k = k0; k < lines.length; k++) {
     const t = lines[k].trim();
     if (!t) continue;
     if (HEAD_RE.test(t)) { headIdx = k; break; }
@@ -329,8 +347,8 @@ export function parseClass(src) {
     const t = lines[k].trim();
     if (!t) continue;
     if (open) {
-      /* 类块里的 %% 行 Mermaid 会忽略;保留它们会让成员行号对不上,这里一并略去 */
-      if (t.indexOf('%%') === 0) continue;
+      /* 类块里的 %% 行 Mermaid 会忽略:存进 block.comments 写回时放回块尾,不丢注释且不打乱成员行号 */
+      if (t.indexOf('%%') === 0) { (open.block.comments || (open.block.comments = [])).push(t); continue; }
       if (feedBlock(open, t)) open = null;
       continue;
     }
@@ -421,6 +439,7 @@ export function parseClass(src) {
     c.fill = fill;
     c.cssItem = x.item;
     x.item.cls = c;
+    x.item.cssName = x.name;
   });
   model.byId = byId;
   model.classes.forEach((c) => orderMembers(model, c));
@@ -498,6 +517,27 @@ export function serializeClass(model) {
   const out = [];
   out.push(...model.lead);
   out.push(model.head);
+  /*
+   * 走 cssClass 的配色:末尾要有同名的 classDef(Mermaid 只认写在 cssClass 之后的 classDef)。
+   * 样式名按颜色定(同一个颜色一个名);类还带着 stroke 等其余声明时(改名后 style 行不合法、
+   * 配色改走 cssClass 的情形)声明并入 classDef,与同色的其他类冲突时名字加序号(2026-12-08 审计:
+   * 此前这些声明被直接丢掉)。名字每次序列化现算,不记在类对象上——记上去的话换色后
+   * cssClass 行会拿上一次的名字
+   */
+  const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const defDecls = new Map();
+  const nameOf = new Map();
+  model.classes.forEach((c) => {
+    if (!c.cssItem || !c.fill) return;
+    /* 原稿自定义的 cssClass(非 lry* 前缀)且未改动配色:沿用原样式名,不额外生成重复的 lry* classDef */
+    if (!c.cssItem.dirty && c.cssItem.cssName && !/^lry[0-9A-F_]/i.test(c.cssItem.cssName)) return;
+    const base = cssName(c.fill);
+    const decls = 'fill:' + c.fill + (c.styleRest ? ',' + c.styleRest : '');
+    let name = base, k = 1;
+    while (defDecls.has(name) && defDecls.get(name) !== decls) name = base + '_' + (++k);
+    defDecls.set(name, decls);
+    nameOf.set(c, name);
+  });
   model.items.forEach((it) => {
     if (it.t === 'c') {
       /* 没改动过的语句(raw / rawHead 还在、没被标脏)逐字写回;改动过的按模型重建 */
@@ -506,6 +546,7 @@ export function serializeClass(model) {
       out.push(line + ' {');
       it.block.anns.forEach((a) => out.push('  <<' + a + '>>'));
       it.cls.members.forEach((m) => { if (m.box === it.block) out.push('  ' + m.text); });
+      if (it.block.comments) it.block.comments.forEach((cm) => out.push('  ' + cm));
       out.push('}' + (it.block.after ? ' ' + it.block.after : ''));
     } else if (it.t === 'm') {
       out.push(it.raw && !it.dirty ? it.raw : it.cls.id + (it.ga ? '~' + it.ga + '~' : '') + ' : ' + it.member.text);
@@ -514,7 +555,7 @@ export function serializeClass(model) {
     } else if (it.t === 'n') {
       out.push(it.raw && !it.note.dirty ? it.raw : 'note for ' + it.note.cls + (it.note.g ? '~' + it.note.g + '~' : '') + ' "' + encodeNote(decodeText(it.note.text)) + '"');
     } else if (it.t === 'css') {
-      out.push(it.raw && !it.dirty ? it.raw : 'cssClass "' + it.cls.id + '" ' + cssName(it.cls.fill));
+      out.push(it.raw && !it.dirty ? it.raw : 'cssClass "' + it.cls.id + '" ' + (nameOf.get(it.cls) || it.cssName || cssName(it.cls.fill)));
     } else if (it.t === 'dir') {
       out.push('direction ' + it.value);
     } else if (it.styleId) {
@@ -524,36 +565,60 @@ export function serializeClass(model) {
       else if (c.styleRest) out.push('style ' + c.id + ' ' + c.styleRest); /* 配色改回主题默认:只留其余声明 */
     } else out.push(it.text);
   });
-  /*
-   * 走 cssClass 的配色:末尾要有同名的 classDef(Mermaid 只认写在 cssClass 之后的 classDef)。
-   * 源码里已有内容一致的就不再写;自家(lryXXXXXX)的 classDef 行不再被任何类引用时不再输出。
-   */
-  const used = new Set();
-  model.classes.forEach((c) => { if (c.cssItem && c.fill) used.add(cssName(c.fill)); });
   const emitted = new Set();
   model.classes.forEach((c) => {
-    if (!c.cssItem || !c.fill) return;
-    const name = cssName(c.fill);
-    const have = model.items.some((it) => it.t === 'l' && new RegExp('^classDef\\s+' + name + '\\s+[^\\n]*fill\\s*:\\s*#?' + c.fill.slice(1), 'i').test(it.text));
-    if (!have && !emitted.has(name)) { out.push('classDef ' + name + ' fill:' + c.fill); emitted.add(name); }
+    if (!nameOf.has(c)) return;
+    const name = nameOf.get(c);
+    const fillVal = String(c.fill || '').trim();
+    const fillPat = fillVal.charAt(0) === '#' ? '#?' + escRe(fillVal.slice(1)) : escRe(fillVal);
+    /* 源码里已有内容一致的 classDef 就不再写(转义正则元字符,rgb(255,0,0) 等绝不崩溃) */
+    const have = model.items.some((it) => it.t === 'l' && new RegExp('^classDef\\s+' + escRe(name) + '\\s+[^\\n]*fill\\s*:\\s*' + fillPat, 'i').test(it.text));
+    if (!have && !emitted.has(name)) { out.push('classDef ' + name + ' ' + defDecls.get(name)); emitted.add(name); }
   });
+  /*
+   * 自家写出的 classDef(样式名是我们起的 lryXXXXXX)不再被任何类引用时不再输出。
+   * 只要还被人引用(cssClass 之外,类名后面 :::lryXXXXXX 的行内引用也算)就一律保留:此前凡是 lryXXXXXX
+   * 开头的 classDef、没有对应的 cssClass 就按"无主即删"处理,行内引用的样式被连带删掉,图上的配色就没了
+   * (2026-12-08 审计)
+   */
+  const used = new Set([...nameOf.values()]);
+  model.classes.forEach((c) => (c.defs || []).forEach((d) => String(d.css || '').split(',').forEach((n) => { if (n.trim()) used.add(n.trim()); })));
   const body = out.length - emitted.size; /* 以上 classDef 行之外的部分 */
-  return out.slice(0, body).filter((line) => !( /^classDef\s+lry[0-9A-F]{6}\b/i.test(line) && !used.has(/^classDef\s+(\S+)/i.exec(line)[1]) ))
+  const ours = (line) => {
+    const m = /^classDef\s+(lry[0-9A-F]{6}(?:_\d+)?)\s/i.exec(line);
+    return m ? m[1] : null;
+  };
+  return out.slice(0, body).filter((line) => { const name = ours(line); return !name || used.has(name); })
     .concat(out.slice(body)).join('\n');
 }
 
-/* 配色对应的样式名:按颜色定,同一个颜色只有一条 classDef */
-const cssName = (fill) => 'lry' + String(fill).replace('#', '').toUpperCase();
+/* 配色对应的样式名:按颜色定,同一个颜色只有一条 classDef;非 #hex 颜色清洗非字母数字字符,避免非法 classDef 名 */
+const cssName = (fill) => {
+  const s = String(fill || '').trim();
+  if (/^#[0-9a-f]{3,8}$/i.test(s)) return 'lry' + s.slice(1).toUpperCase();
+  return 'lry' + (s.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase() || 'COLOR');
+};
 
 /* ---------- 模型操作(画布用;这里只动模型,文档写回由调用方收尾) ---------- */
 
-/** 下一个可用的新类名:Class1、Class2…(避开已有类名与原样语句里出现过的) */
+/** 下一个可用的新类名:Class1、Class2…(避开已有类名与原样语句、关系两端、便签目标里出现过的) */
 export function nextClassId(model) {
   const used = new Set(model.usedNums || []);
+  const take = (s) => { for (const m of String(s || '').matchAll(/\bClass(\d+)\b/g)) used.add(+m[1]); };
   model.items.forEach((it) => {
-    if (it.t !== 'l') return;
-    for (const m of it.text.matchAll(/\bClass(\d+)\b/g)) used.add(+m[1]);
+    if (it.t === 'l') {
+      take(it.text);
+    } else if (it.t === 'r') {
+      take(it.rel.ga);
+      take(it.rel.gb);
+    } else if (it.t === 'n') {
+      take(it.note.cls);
+      take(it.note.g);
+    }
   });
+  /* 已有的类 */
+  model.classes.forEach((c) => take(c.id));
+  model.notes.forEach((n) => { take(n.cls); take(n.g); });
   let k = 1;
   while (used.has(k)) k++;
   used.add(k);
@@ -811,11 +876,12 @@ export function classRename(model, cls, next) {
   model.notes.forEach((n) => { if (n.cls === prev) { n.cls = id; n.dirty = true; } });
   cls.defs.forEach((d) => { d.dirty = true; });
   if (cls.cssItem) cls.cssItem.dirty = true;
-  /* style 行只接受纯 ASCII 类名:改名后不再合法时,配色改走 cssClass */
+  /* style 行只接受纯 ASCII 类名:改名后不再合法时,配色改走 cssClass。
+     style 行里 fill 之外的声明(stroke / stroke-width 等)留着,生成时并入 classDef
+     (2026-12-08 审计:此前在这里被清空,类框的描边随改名一起没了) */
   if (cls.styleItem && !/^[A-Za-z0-9_]+$/.test(id) && cls.fill) {
     dropItem(model, (it) => it === cls.styleItem);
     cls.styleItem = null;
-    cls.styleRest = null;
     cls.cssItem = { t: 'css', cls, dirty: true };
     model.items.push(cls.cssItem);
   }
@@ -878,8 +944,9 @@ export function classSetCard(model, index, which, text) {
 
 export function classSetDirection(model, d) {
   model.direction = d;
-  const item = model.items.find((x) => x.t === 'dir');
-  if (item) item.value = d;
+  /* 源码里有几条 direction 语句时全部改写:Mermaid 以最后一条为准,只改第一条等于没改(2026-12-08 审计) */
+  const dirs = model.items.filter((x) => x.t === 'dir');
+  if (dirs.length) dirs.forEach((item) => { item.value = d; });
   else model.items.push({ t: 'dir', value: d });
   return true;
 }

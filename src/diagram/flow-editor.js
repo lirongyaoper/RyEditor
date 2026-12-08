@@ -377,7 +377,8 @@ export class FlowEditor extends DiagramCanvas {
   enterSelection() {
     if (!this.sel) return;
     if (this.sel.kind === 'node') this.editNode(this.model.byId[this.sel.ref]);
-    else this.editEdgeLabel(this.sel.index);
+    else if (this.sel.kind === 'edge') this.editEdgeLabel(this.sel.index);
+    else if (this.sel.kind === 'item') this.editItem(this.itemOf(this.sel), false);
   }
 
   addChildFromSelection() {

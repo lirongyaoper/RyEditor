@@ -13,6 +13,8 @@ export const SNAP_MAX_COUNT = 5;
 export const SNAP_MAX_BYTES = 2 * 1024 * 1024;
 export const SNAP_CHAR_DELTA = 200;
 export const SNAP_INTERVAL_MS = 10 * 60 * 1000;
+/* 本页面已被占用的草稿键(同页多实例同名时给键名追加序号用) */
+const liveKeys = new Set();
 
 /** 纯函数:是否应该记录一个新版本快照 */
 export function shouldTakeSnapshot(lastSnap, html, textLen, now) {
@@ -61,7 +63,14 @@ function writeJson(key, val) {
 
 export function mountAutosave(inst) {
   if (inst.options.readonly === true) return;
-  const baseKey = 'lry-autosave-' + location.pathname + '-' + (inst.textarea.name || 'content');
+  /* 同一页面里多个实例绑定了同名字段(2026-12-08 审计):草稿键撞车会让草稿、恢复条与历史快照互相覆盖,
+     恢复条会把另一个实例的内容灌进当前实例。第二个起追加序号——创建顺序稳定,刷新后各实例仍认得回自己的草稿 */
+  const rawKey = 'lry-autosave-' + location.pathname + '-' + (inst.textarea.name || 'content');
+  let baseKey = rawKey;
+  for (let n = 2; liveKeys.has(baseKey); n++) baseKey = rawKey + '-' + n;
+  liveKeys.add(baseKey);
+  inst.editor.on('destroy', () => liveKeys.delete(baseKey));
+  let quotaWarned = false;
   const snapKey = baseKey + '-snaps';
   let timer = null;
   const initialHtml = inst.editor.getHTML();
@@ -86,12 +95,21 @@ export function mountAutosave(inst) {
   const save = () => {
     const html = inst.editor.getHTML();
     const len = inst.editor.getText().replace(/\s+/g, '').length;
-    writeJson(baseKey, { html, time: Date.now() });
+    /* 正文被清空时不拿空内容覆盖旧草稿(2026-12-08 审计):以前全选删除重写,2 秒后草稿就成了一篇空文档——
+       清空前的内容找不回来,下次打开还会弹"恢复"条,一点就把库里正文顶成空的 */
+    if (!len) return;
+    /* 写不进去(浏览器本地存储配额已满)不能一声不吭(2026-12-08 审计):用户以为有草稿兜底,其实没有 */
+    if (!writeJson(baseKey, { html, time: Date.now() })) warnQuota();
     const list = loadSnaps();
     if (shouldTakeSnapshot(list[0] || null, html, len, Date.now())) {
       pushSnap(html, len, '');
       syncHistBtn();
     }
+  };
+  const warnQuota = () => {
+    if (quotaWarned) return;
+    quotaWarned = true;
+    toast('本地草稿保存失败:浏览器本地存储空间已满,请及时提交内容', 'error');
   };
   const onUpdate = () => {
     if (timer) clearTimeout(timer);
@@ -101,7 +119,7 @@ export function mountAutosave(inst) {
 
   /* 恢复条 */
   const saved = readJson(baseKey, null);
-  if (saved && saved.html && saved.html !== initialHtml) {
+  if (saved && saved.html && saved.html !== initialHtml && !/^<p>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>$/.test(saved.html)) {
     const bar = document.createElement('div');
     bar.className = 'lry-autosave-bar';
     const mins = Math.max(1, Math.round((Date.now() - saved.time) / 60000));
@@ -251,12 +269,16 @@ export function mountAutosave(inst) {
     if (timer) { clearTimeout(timer); timer = null; }
     try { localStorage.removeItem(baseKey); } catch (e) { /* ignore */ }
   };
-  if (inst.form) inst.form.addEventListener('submit', clearDraft, true);
+  /* 提交时清草稿:挂在冒泡阶段、并且看事件有没有被拦下(2026-12-08 审计)。以前挂捕获阶段、无条件清——
+     页面脚本的前端校验(必填、字数…)把提交拦下时草稿已经被删了。捕获阶段先于校验器执行,
+     那时 defaultPrevented 一定是 false,只能等冒泡阶段(晚于表单自己的 onsubmit)再看 */
+  const onSubmitClear = (e) => { if (e && e.defaultPrevented) return; clearDraft(); };
+  if (inst.form) inst.form.addEventListener('submit', onSubmitClear, false);
   const origDestroy = inst.destroy.bind(inst);
   inst.destroy = function () {
     clearDraft();
     inst.editor.off('update', onUpdate);
-    if (inst.form) inst.form.removeEventListener('submit', clearDraft, true);
+    if (inst.form) inst.form.removeEventListener('submit', onSubmitClear, false);
     if (histBtn && histBtn.parentNode) histBtn.remove();
     origDestroy();
   };

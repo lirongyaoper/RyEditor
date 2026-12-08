@@ -38,12 +38,30 @@ export class MindEditor extends DiagramCanvas {
       const r = fn(m);
       const after = this.mindKeys();
       const n = {};
+      const keyMap = {}; /* 旧键 → 新键(同一个节点) */
       after.forEach((key, node) => {
         const old = before.get(node);
         /* 改动前不在这个图里的节点是新加的:它此刻的键多半是别的节点刚让出来的(中间插入同级),不能把那个节点的旧位置算到它头上 */
         if (old !== undefined && this.layout.n[old] !== undefined) n[key] = this.layout.n[old];
+        if (old !== undefined) keyMap[old] = key;
       });
       this.layout.n = n;
+      /* 自由连线绑在节点上的端点跟着节点键迁移。此前只迁移坐标表:路径一变,旧键要么正好落到别的节点上
+         (连线接到别人身上),要么谁也指不着(整条不画)——加 / 删 / 换序一个节点,连着它的自由连线就错位
+         (2026-12-08 审计)。绑着的节点被删了:端点固化成它最后的位置,连线留在原处 */
+      (this.layout.items || []).forEach((it) => {
+        if (!it || it.k !== 'line') return;
+        ['a', 'b'].forEach((end) => {
+          const p = it[end];
+          if (!p || Array.isArray(p) || !p.n) return;
+          const to = keyMap[p.n];
+          if (to) { p.n = to; return; }
+          const nd = this.scene && this.scene.byKey ? this.scene.byKey[p.n] : null;
+          if (!nd) return;
+          const cy = nd.y + nd.h / 2, cx = nd.x + nd.w / 2;
+          it[end] = p.s === 'l' ? [nd.x, cy] : p.s === 'r' ? [nd.x + nd.w, cy] : p.s === 't' ? [cx, nd.y] : [cx, nd.y + nd.h];
+        });
+      });
       return r;
     });
   }
@@ -427,13 +445,16 @@ export class MindEditor extends DiagramCanvas {
     if (this.sel) this.remove(this.sel);
   }
 
-  /* Enter:加同级节点(改文字用双击或工具条) */
+  /* Enter:节点加同级、自由文字/图形/连线进入编辑(改节点文字用双击或工具条) */
   enterSelection() {
-    if (this.sel) this.addSibling(this.sel);
+    if (!this.sel) return;
+    if (this.sel.kind === 'item') { this.editItem(this.itemOf(this.sel), false); return; }
+    this.addSibling(this.sel);
   }
 
   addChildFromSelection() {
-    if (this.sel) this.addChild(this.sel);
+    if (!this.sel || this.sel.kind === 'item') return;
+    this.addChild(this.sel);
   }
 
   items() {

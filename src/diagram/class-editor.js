@@ -417,9 +417,32 @@ export class ClassEditor extends DiagramCanvas {
     return super.mutate(label, (m) => {
       const r = fn(m);
       const n = this.layout.n;
-      const move = (to, from) => { if (from !== undefined && from !== to && n[from] !== undefined) { n[to] = n[from]; delete n[from]; } };
-      m.classes.forEach((c) => move(c.id, ids.get(c)));
-      (m.notes || []).forEach((nt, i) => move('note:' + i, notes.get(nt)));
+      const remap = new Map();
+      const alive = new Set();
+      m.classes.forEach((c) => {
+        alive.add(c.id);
+        const from = ids.get(c);
+        if (from !== undefined && from !== c.id) remap.set(from, c.id);
+      });
+      (m.notes || []).forEach((nt, i) => {
+        const to = 'note:' + i;
+        alive.add(to);
+        const from = notes.get(nt);
+        if (from !== undefined && from !== to) remap.set(from, to);
+      });
+      if (remap.size) {
+        const moved = new Map();
+        remap.forEach((to, from) => { if (n[from] !== undefined) { moved.set(to, n[from]); delete n[from]; } });
+        moved.forEach((pos, to) => { n[to] = pos; });
+        /* 同步迁移绑在改名类 / 移位便签上的自由连线端点(2026-12-08 审计) */
+        (this.layout.items || []).forEach((it) => {
+          if (!it || it.k !== 'line') return;
+          ['a', 'b'].forEach((k) => {
+            const end = it[k];
+            if (end && !Array.isArray(end) && end.n && remap.has(end.n)) end.n = remap.get(end.n);
+          });
+        });
+      }
       return r;
     });
   }
@@ -688,6 +711,7 @@ export class ClassEditor extends DiagramCanvas {
     if (sel.kind === 'class') this.editTitle(this.cls(sel.ref));
     else if (sel.kind === 'member') { const c = this.cls(sel.ref); const m = c && c.members[sel.mi]; if (m) this.editMember(c, m); } else if (sel.kind === 'rel') this.editRelLabel(sel.ref);
     else if (sel.kind === 'note') this.editNote(sel.ref);
+    else if (sel.kind === 'item') this.editItem(this.itemOf(sel), false);
   }
 
   addChildFromSelection() {

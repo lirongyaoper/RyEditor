@@ -4,24 +4,54 @@
  */
 /* 2026-11-23 v1.2.0:粘贴增强共用 */
 import { Slice } from '@tiptap/pm/model';
+import { leaveCodeBlock } from '../ui/insert-slot.js';
 import { ensureShowdown, safeMdToHtml, normalizeYuqueHtml } from './ensure.js';
 
-function looksLikeMarkdown(text) {
+/* 以常见命令开头 / 像代码或配置的行(2026-12-08 审计新增,供下面两条判定用) */
+const CMD_LINE = /^\s*(?:\$\s*)?(?:sudo\s+)?(?:pip\d?|npm|npx|pnpm|yarn|python\d?|node|php|java|git|curl|wget|apt(?:-get)?|yum|dnf|brew|docker|systemctl|service|mysql|cd|ls|cp|mv|rm|mkdir|touch|chmod|chown|echo|export|cat|grep|sed|awk|tar|zip|unzip|ssh|scp|make|cmake|cargo|go|gcc|g\+\+|composer)\s/;
+export function looksLikeCode(line) {
+  /* 行内代码与 Markdown 链接是正文的组成部分,先摘掉再判 */
+  const s = String(line || '').replace(/`[^`]*`/g, '').replace(/!?\[[^\]]*\]\([^)]*\)/g, '').trim();
+  if (!s) return false;
+  if (/[;{}]\s*$/.test(s)) return true; /* 以 ; { } 收尾:语句、代码块 */
+  if (/(?:^|\s)(?:[!=]=?|\+=|-=|\*=|:=|=>)\s*\S/.test(s)) return true; /* 赋值、比较 */
+  if (/^\s*(?:[-*+]\s+)?[\w.-]+\s*:\s+\S/.test(line)) return true; /* key: value(配置) */
+  if (/\$\{?\w|\w\(|<\/?[\w-]+|:\/\/|\.\/\S|\S\/\S+\/\S+|\s--?[a-zA-Z]/.test(s)) return true; /* 变量、调用、标签、地址、路径、命令行选项 */
+  if (/^\s*\[[\w.-]+\]$/.test(s) || CMD_LINE.test(s)) return true; /* [section]、命令 */
+  return false;
+}
+
+/**
+ * Markdown 识别(评分逻辑自旧 ueditor.all.js markdown-paste 插件平移,2026-12-08 审计加了两道防误判):
+ *  - "# …" 行只有在其后是空行 / 文末 / 不像代码的下一行时才算标题。此前只要有一行就 +2 分,
+ *    从终端、记事本粘贴 shell / nginx / ini 这类带 # 注释的纯文本,注释行全被转成一级标题;
+ *  - 整段没有围栏代码、却四成以上的行像代码或配置(至少 2 行)→ 不当 Markdown。
+ */
+export function looksLikeMarkdown(text) {
   if (!text || text.length < 6) return false;
   const lines = text.split('\n');
+  const fenced = /^(```|~~~)/m.test(text);
   let ulLines = 0, olLines = 0, headings = 0, quotes = 0;
   let sampled = 0, codeLines = 0, inFence = false;
+  let nonEmpty = 0, codeish = 0;
   for (let i = 0; i < lines.length && i < 200; i++) {
     const line = lines[i];
     sampled++;
     if (/^\s*(```|~~~)/.test(line)) { inFence = !inFence; continue; }
     if (inFence) { codeLines++; continue; }
-    if (/^#{1,6}\s+\S/.test(line)) headings++;
-    else if (/^\s*[-*+]\s+\S/.test(line)) ulLines++;
+    if (line.trim()) {
+      nonEmpty++;
+      if (looksLikeCode(line)) codeish++;
+    }
+    if (/^#{1,6}\s+\S/.test(line)) {
+      const next = lines[i + 1];
+      if (next === undefined || !next.trim() || !looksLikeCode(next)) headings++;
+    } else if (/^\s*[-*+]\s+\S/.test(line)) ulLines++;
     else if (/^\s*\d{1,3}[.、)]\s+\S/.test(line)) olLines++;
     else if (/^>\s?\S/.test(line)) quotes++;
   }
   if (sampled >= 3 && codeLines / sampled > 0.8) return false;
+  if (!fenced && nonEmpty >= 3 && codeish >= 2 && codeish / nonEmpty >= 0.4) return false;
   let score = 0;
   if (headings > 0) score += 2;
   if (/^(```|~~~)/m.test(text)) score += 2;
@@ -47,10 +77,10 @@ export async function insertMarkdownText(inst, text) {
   } catch (e) { out = null; }
   if (out === null) {
     console.warn('[lry-editor] Markdown 转换失败,回退原文', text.slice(0, 80));
-    inst.editor.chain().insertContent(text).run();
+    inst.editor.chain().command(leaveCodeBlock).insertContent(text).run();
     return false;
   }
-  inst.editor.chain().insertContent(normalizeYuqueHtml(out)).run();
+  inst.editor.chain().command(leaveCodeBlock).insertContent(normalizeYuqueHtml(out)).run();
   return true;
 }
 
@@ -155,8 +185,13 @@ export function shiftPaste(inst, event) {
 export function insertPlainText(ed, text) {
   const { $from } = ed.state.selection;
   if ($from.parent.type.spec.code) {
-    ed.chain().insertContent(text.split('\n').map((line) => ({ type: 'text', text: line }))
-      .reduce((acc, t, i) => acc.concat(i ? [{ type: 'text', text: '\n' }, t] : [t]), [])).run();
+    /* 空行不能生成空的文本节点(ProseMirror 报 Empty text nodes are not allowed):只放换行符 */
+    const nodes = [];
+    text.split('\n').forEach((line, i) => {
+      if (i) nodes.push({ type: 'text', text: '\n' });
+      if (line) nodes.push({ type: 'text', text: line });
+    });
+    ed.chain().insertContent(nodes).run();
     return;
   }
   const lines = text.split(/\r?\n/);
@@ -190,6 +225,9 @@ export function trackModifiers(inst, type, event) {
  */
 export function handleMarkdownPaste(inst, event, clipboardData) {
   if (inst._pastePlain) return false;
+  /* 光标在代码块里:贴进来的是代码示例,原样进代码块。以前照样识别成 Markdown,转换后的富文本块
+     被插到代码块外面,代码块被拆散(2026-12-08 审计) */
+  if (inst.editor.state.selection.$from.parent.type.spec.code === true) return false;
   const html = clipboardData.getData('text/html');
   if (html && html.replace(/<[^>]+>/g, '').trim()) return false;
   const text = clipboardData.getData('text/plain');
