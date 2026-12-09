@@ -186,6 +186,14 @@ export function codeBlockNodeView() {
       ignoreMutation(m) {
         return !box.contains(m.target) || m.target === gutter || m.target === bar || bar.contains(m.target);
       },
+      /* 顶栏(语言按钮、文件名框、换行开关)是编辑区里的"岛":它上面的事件不交给 ProseMirror。
+         2026-12-09 晚复审:此前没有 stopEvent,而 ProseMirror 自己的 paste / drop 处理器对 INPUT 目标没有守卫
+         (index.js 只拦了 keydown)——先在正文点过光标、再到文件名框里按 Ctrl+V,剪贴板内容被插进正文里
+         上一次光标所在的位置,静默改坏文章 */
+      stopEvent(e) {
+        const t = e.target;
+        return !!(t && bar.contains && bar.contains(t));
+      },
       /* 节点被删除/重建时收掉自己打开的语言下拉 */
       destroy() {
         if (langOpen) closePopover();

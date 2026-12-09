@@ -83,17 +83,22 @@ import { mergeDirection, splitCellByDir } from './ui/toolbar.js';
 import { shouldTakeSnapshot, pruneSnapshots } from './ui/autosave.js';
 import { openImagePreview } from './ui/context-toolbar.js';
 import { hostOf, safeSrcUrl, shouldAutoLinkUrl } from './ui/url.js';
+import { pickEl } from './ui/pick-el.js';
+import { hookNativeSubmit, unhookNativeSubmit } from './ui/native-submit.js';
+import { setImageCompressOptions, imageCompressOptions, normalizeCompressConfig, shouldCompress } from './ui/image-compress.js';
+import { mountPasteOptions, trackPaste, changedRangeOf, pasteOptionsOf, selectPastedRange, STRIP_MARKS } from './ui/paste-options.js';
+import { handleTsvPaste, parseDelimited, tsvTableJson } from './md/tsv.js';
 import { markdownToHtml, htmlToMarkdown } from './md-core/index.js';
 import { LryTable, LryTableRow, LryTableCell, LryTableHeader, LryTableResize } from './extensions/table.js';
 import { normalizeLegacyHtml } from './legacy/normalize.js';
 import { postprocessOutput } from './legacy/serialize.js';
 import { TOOLBAR_FULL, TOOLBAR_MINI } from './config.js';
 import { mountToolbar, typesetOptions, applyAutoTypeset } from './ui/toolbar.js';
-import { DIALOGS } from './ui/dialogs.js';
+import { DIALOGS, filterShortcuts, SHORTCUT_GROUPS } from './ui/dialogs.js';
 import { mountBubbleMenu } from './ui/bubble.js';
 import { openColorPanel } from './ui/color.js';
 import { uploadFile, isImageFile, isRemoteImage, replaceImageSrc, transferRemoteImages } from './upload.js';
-import { toast, popover, closePopover, h } from './ui/dom.js';
+import { toast, popover, closePopover, h, copyText } from './ui/dom.js';
 import { mountMarkdownMode } from './md/mode.js';
 import { mountSlashMenu } from './md/slash-menu.js';
 import {
@@ -143,20 +148,7 @@ import { svgForExport, isSvgImageTextUnsafe } from './diagram/export.js';
 import { TOOL_ICON, TOOLS } from './diagram/canvas-tools.js';
 import './styles/lry-editor.css';
 
-export const VERSION = '1.8.1';
-
-function pickEl(target, doc) {
-  if (!target) return null;
-  if (typeof target === 'string') {
-    /* 传进来的可能是字段名(info[0]、123 这类 PHP 数组表单名)而不是选择器:querySelector 会直接抛
-       SyntaxError(2026-12-08 审计),编辑器创建失败。先当选择器试,不合法或没命中再当 name 找 */
-    let el = null;
-    try { el = doc.querySelector(target); } catch (e) { el = null; }
-    if (!el) el = doc.querySelector('textarea[name="' + String(target).replace(/(["\\])/g, '\\$1') + '"]');
-    return el;
-  }
-  return target;
-}
+export const VERSION = '1.9.0';
 
 function buildExtensions(options) {
   return [
@@ -226,12 +218,21 @@ function buildExtensions(options) {
 
 const instances = new Map();
 
+/* 焦点在编辑区里的输入控件上(代码块文件名框、画板源码框…):事件目标是在编辑区 DOM 内的 input / textarea / select。
+   它们按的是"编辑区上一次的选区"——在文件名框里按退格,正文里光标原来所在的段落被并进上一段(2026-12-08 审计);
+   粘贴 / 拖放同理,内容会落到正文里上一次光标所在的位置(2026-12-09 晚复审)。这类事件不交给 ProseMirror */
+function inFormField(view, event) {
+  const t = event && event.target;
+  return !!(t && t.nodeType === 1 && view.dom.contains(t) && /^(INPUT|TEXTAREA|SELECT)$/.test(t.nodeName));
+}
+
 /* ---------- 状态栏:元素路径 + 字数 ---------- */
 function wireStatusbar(inst) {
   const ed = inst.editor;
   const pathEl = inst.wrapper.querySelector('.lry-elementpath');
   const wcEl = inst.wrapper.querySelector('.lry-wordcount');
-  const limit = inst.options.maximumWords || 10000;
+  /* 未设 maximumWords 时 CharacterCount 无上限,状态栏不得虚标「/10000」并超限标红(2026-12-09 审计) */
+  const limit = inst.options.maximumWords || 0;
   const sync = () => {
     if (pathEl) {
       const { $from } = ed.state.selection;
@@ -246,8 +247,8 @@ function wireStatusbar(inst) {
     }
     if (wcEl) {
       const n = ed.storage.characterCount ? ed.storage.characterCount.characters() : 0;
-      wcEl.textContent = n + ' / ' + limit;
-      wcEl.classList.toggle('lry-wc-over', n > limit);
+      wcEl.textContent = limit ? (n + ' / ' + limit) : (n + ' 字');
+      wcEl.classList.toggle('lry-wc-over', !!limit && n > limit);
     }
   };
   ed.on('selectionUpdate', sync);
@@ -315,6 +316,7 @@ function wireStats(inst) {
 }
 
 /* ---------- 粘贴/拖拽 ---------- */
+const fileSizeText = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
 const isVideoFile = (f) => /^video\//.test(f.type || '') || /\.(mp4|webm|ogv|m4v|mov)$/i.test(f.name || '');
 const isAudioFile = (f) => /^audio\//.test(f.type || '') || /\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(f.name || '');
 
@@ -345,8 +347,10 @@ function wirePasteAndDrop(inst) {
   };
   const handleFiles = async (files) => {
     for (const f of files) {
+      if (ed.isDestroyed) return;
       if (isMarkdownFile(f)) {
         const ok = await importMarkdownFile(inst, f);
+        if (ed.isDestroyed) return;
         toast(ok ? 'Markdown 已导入' : 'Markdown 组件不可用,已按原文插入', ok ? 'success' : 'error');
         continue;
       }
@@ -355,12 +359,20 @@ function wirePasteAndDrop(inst) {
         setPill('上传中:' + label);
         const r = await uploadFile(f, {
           filetype: isImageFile(f) ? 1 : 2, module: inst.options.module,
+          signal: inst._uploadCtrl.signal,
           onProgress: (p) => setPill('上传中 ' + p + '%:' + label)
         }, inst);
+        /* 上传期间实例被销毁(2026-12-09 审计):请求已随 destroy abort,即便回包也不得再插内容/报结果 */
+        if (ed.isDestroyed) return;
         insertUploaded(ed, f, r);
         setPill(null);
+        /* 上传前在本地压缩过的图片给一句说明(2026-12-10 v1.9.0):图被处理过要让用户知道 */
+        if (r && r.compressed) toast('「' + label + '」图片较大,已在本地压缩后上传:' + fileSizeText(r.compressed.before) + ' → ' + fileSizeText(r.compressed.after), 'success');
         if (!isImageFile(f)) toast('「' + label + '」已上传并插入', 'success');
-      } catch (e) { setPill(null); toast('「' + label + '」上传失败:' + e.message, 'error'); }
+      } catch (e) {
+        if (ed.isDestroyed) return;
+        setPill(null); toast('「' + label + '」上传失败:' + e.message, 'error');
+      }
     }
     setPill(null);
   };
@@ -431,9 +443,12 @@ function wirePasteAndDrop(inst) {
       setTimeout(transferPastedRemote, 900);
       setTimeout(transferPastedRemote, 3200);
     };
+    /* 转存中的 data: 地址(实例级,2026-12-09 审计):单次扫描内的 Set 挡不住"上一张还没传完又贴同一张"——
+       慢网大图很容易触发,服务端会落两份文件。上传发起前登记,结束(成败皆然)后移除 */
+    const dataInflight = new Set();
     const transferDataImages = () => {
       /* 富文本粘贴中的 data:URI 图片延迟转存:上传期间文档可能已变,按原 data: 地址重新定位
-         (旧实现比对节点对象身份,期间任何一次改动都会让替换落空);同一 dataSrc 去重避免重复上传 */
+         (旧实现比对节点对象身份,期间任何一次改动都会让替换落空) */
       setTimeout(() => {
         if (ed.isDestroyed) return;
         const pending = new Set();
@@ -441,20 +456,25 @@ function wirePasteAndDrop(inst) {
           if (node.type.name === 'image' && node.attrs.src && node.attrs.src.startsWith('data:')) pending.add(node.attrs.src);
         });
         pending.forEach((dataSrc) => {
+          if (dataInflight.has(dataSrc)) return;
+          dataInflight.add(dataSrc);
           (async () => {
             try {
               const blob = await (await fetch(dataSrc)).blob();
               const f = new File([blob], 'paste-' + Date.now() + '.png', { type: blob.type || 'image/png' });
-              const r = await uploadFile(f, { filetype: 1, module: inst.options.module }, inst);
+              const r = await uploadFile(f, { filetype: 1, module: inst.options.module, signal: inst._uploadCtrl.signal }, inst);
               if (ed.isDestroyed) return;
               replaceImageSrc(ed, new Map([[dataSrc, r.url]]));
             } catch (err) { console.warn('[lry-editor] 粘贴图转存失败', err); }
+            finally { dataInflight.delete(dataSrc); }
           })();
         });
       }, 50);
     };
     ed.view.dom.addEventListener('paste', async (e) => {
-      if (inst._pastePlain) return; /* transformPastedHTML 已处理;markdown 识别在 handlePaste */
+      /* 只读态不接文件上传(2026-12-09 审计):contenteditable=false 拦不住 DOM 级 paste/drop 监听,
+         而 Tiptap 命令不受 editable 限制——不拦的话只读实例也能被拖入文件改写内容 */
+      if (!ed.isEditable) return;
       const items = e.clipboardData && e.clipboardData.files;
       if (items && items.length) {
         /* 仅"纯文件"剪贴板(截图、从文件管理器复制)走上传;剪贴板同时带文字/富文本
@@ -471,14 +491,19 @@ function wirePasteAndDrop(inst) {
           transferDataImages();
           handleFiles(files);
           return;
+          /* 纯文件分支在"纯文本粘贴"开关之前(2026-12-09 审计):开着纯文本粘贴时贴截图,以前在这一开关处直接返回,
+             截图不上传、文档不变、也没有任何提示,就这么没了。纯文本开关只管"带文字的粘贴" */
         }
       }
+      if (inst._pastePlain) return; /* transformPastedHTML 已处理;markdown 识别在 handlePaste */
       transferDataImages();
       scheduleTransfers();
     });
     ed.view.dom.addEventListener('drop', async (e) => {
       const files = e.dataTransfer && e.dataTransfer.files;
       if (!files || !files.length) return;
+      /* 只读态:拦下默认行为(否则浏览器离开当前页去打开文件)但不上传不插入 */
+      if (!ed.isEditable) { e.preventDefault(); return; }
       const list = [...files].filter(accept);
       if (!list.length) {
         /* 不接收的文件也必须拦下:浏览器对"把文件拖到页面上"的默认行为是离开当前页去打开它(2026-12-08 审计) */
@@ -491,10 +516,18 @@ function wirePasteAndDrop(inst) {
       remoteBefore = remoteSrcs();
       scheduleTransfers();
       transferDataImages();
-      /* 落点即插入点(拖到哪插到哪);取不到坐标时用当前选区 */
+      /* 落点即插入点(拖到哪插到哪);取不到坐标时用当前选区。
+         拖到两个块之间时落点是块边界上的位置,文字选区的端点不能落在那里(ProseMirror 会警告,选区也是无效的):
+         用 between 挪进最近的文字位置(2026-12-10 复审) */
       try {
         const hit = ed.view.posAtCoords({ left: e.clientX, top: e.clientY });
-        if (hit && typeof hit.pos === 'number') ed.chain().setTextSelection(hit.pos).run();
+        if (hit && typeof hit.pos === 'number') {
+          ed.chain().command(({ tr }) => {
+            const $p = tr.doc.resolve(Math.min(Math.max(hit.pos, 0), tr.doc.content.size));
+            tr.setSelection(TextSelection.between($p, $p));
+            return true;
+          }).run();
+        }
       } catch (err) { /* ignore */ }
       markTypeset();
       handleFiles(list);
@@ -519,7 +552,8 @@ function wirePasteAndDrop(inst) {
     if (!(e.ctrlKey || e.metaKey) || e.button !== 0) return false;
     const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
     if (!a) return false;
-    const r = normalizeHref(a.getAttribute('href') || '');
+    /* 已有链接里的空格按浏览器自己的做法先编码再校验(文件名带空格的老地址也点得开) */
+    const r = normalizeHref(String(a.getAttribute('href') || '').replace(/ /g, '%20'));
     if (r.error) return false;
     linkOpenedAt = Date.now();
     window.open(r.href, '_blank', 'noopener');
@@ -621,17 +655,30 @@ const FULL_BUBBLE_TOOLS = [
   '|',
   { icon: 'link', title: '链接 (Ctrl+K)', run: (ed, inst) => DIALOGS.link(inst), active: 'link' },
   { icon: 'removeformat', title: '清除格式', run: (ed) => ed.chain().focus().unsetAllMarks().run() },
+  /* 划词复制(2026-12-10 v1.9.0;飞书 / 语雀划词条同款):触屏没有右键菜单之外的复制入口,选中就能点一下复制 */
+  {
+    icon: 'copy', title: '复制选中内容',
+    run: (ed) => {
+      const { from, to } = ed.state.selection;
+      copyText(ed.state.doc.textBetween(from, to, '\n')).then(() => toast('已复制'), () => toast('复制失败,请按 Ctrl+C', 'error'));
+    }
+  },
   '|',
   { icon: 'ai', title: 'AI 助手', run: (_ed, inst) => { if (inst.aiApi && inst.aiApi.open) inst.aiApi.open(); } }
 ];
 
 function create(options) {
+  if (!options || typeof options !== 'object') throw new Error('[lry-editor] create 需要传入配置对象');
+  /* 上传前图片压缩的阈值按实例配置刷新(见 ui/image-compress.js) */
+  setImageCompressOptions(options.compressImage);
+  /* 上传时按实例取(各实例各用各的 create 配置) */
+  options._compressCfg = imageCompressOptions();
   const doc = options.doc || document;
   const mount = pickEl(options.mount || options.element, doc);
   if (!mount) throw new Error('[lry-editor] mount 元素不存在');
 
   /* 隐藏表单域:优先复用页面既有的(form.class 产出),否则自建 */
-  let textarea = pickEl(options.textarea, doc); /* 字段名 / 选择器两种写法 pickEl 里都认了 */
+  let textarea = pickEl(options.textarea, doc, true); /* 字段名 / 选择器 / 元素三种写法 pickEl 里都认了 */
 
   const wrapper = doc.createElement('div');
   const readonly = options.readonly === true;
@@ -658,11 +705,42 @@ function create(options) {
     textarea.style.display = 'none';
     wrapper.parentNode.insertBefore(textarea, wrapper.nextSibling);
   }
+  /* 正文域原本的内联 display(2026-12-09 审计):display:none 与 lry-editor-field 都是这里加上的,
+     destroy() 要原样撤掉——此前销毁后表单域仍是隐藏的,宿主想退回普通 textarea 时用户看不到它 */
+  const taDisplay = textarea.style.display;
   textarea.style.display = 'none';
   textarea.classList.add('lry-editor-field');
 
+  /* 同名字段允许多个并存实例(既有契约:草稿键/折叠记录按实例序号区分,见 run-v20 I / run-v21 J9)。
+     注册表按名取回的是最后创建的那个;重复 init 前请先 destroy 旧实例 */
+  const regKey = textarea.name || options.name;
+
+  /* 装配失败要回滚(2026-12-09 审计):wrapper 已插进页面、正文域已被藏起来之后,任何一步抛错
+     (非法入参、某个扩展初始化失败…)此前都把半成品留在页面上——一个空壳编辑器加一个看不见的正文域。
+     装配段收在内部函数里,外面包一层 try:出错就把动过的页面还原再抛出 */
+  let editor = null;
+  let instance = null;
+  let teardown = null; /* assemble 里赋值:装配到一半抛错时,用它把已经挂上的监听一并撤掉 */
+  try {
+    return assemble();
+  } catch (e) {
+    /* 收尾函数还没建起来(编辑器本体构造就失败了,此时除它以外什么都没挂)时手动还原;
+       否则交给它——表单的 submit 监听、原生 form.submit() 的包装层、粘贴选项浮条挂在 document / window 上的
+       监听都是在 assemble 内部登记的,只删外框是撤不掉它们的(2026-12-10 复审:此后表单每次提交都抛异常) */
+    if (teardown) {
+      try { teardown(true); } catch (e2) { console.error('[lry-editor] 装配失败回滚时出错', e2); }
+    } else {
+      try { if (editor && !editor.isDestroyed) editor.destroy(); } catch (e2) { /* ignore */ }
+      if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+      textarea.style.display = taDisplay || '';
+      textarea.classList.remove('lry-editor-field');
+    }
+    throw e;
+  }
+
+  function assemble() {
   const contentEl = wrapper.querySelector('.lry-editor-content');
-  const editor = new Editor({
+  editor = new Editor({
     element: contentEl,
     extensions: buildExtensions(options),
     content: normalizeLegacyHtml(options.value || textarea.value || '', doc),
@@ -677,21 +755,25 @@ function create(options) {
       handleDOMEvents: {
         keydown: (_view, event) => {
           trackModifiers(instance, 'keydown', event);
-          /* 焦点在编辑区里的输入控件(代码块文件名框、画板源码框…)时,按键不交给 ProseMirror 的快捷键处理(2026-12-08 审计):
-             它们按的是"编辑区上一次的选区"——在文件名框里按退格,正文里光标原来所在的段落被并进上一段 */
-          const t = event.target;
-          if (t && t.nodeType === 1 && _view.dom.contains(t) && /^(INPUT|TEXTAREA|SELECT)$/.test(t.nodeName)) return true;
+          if (inFormField(_view, event)) return true;
           return false;
         },
         keyup: (_view, event) => { trackModifiers(instance, 'keyup', event); return false; },
-        blur: () => { trackModifiers(instance, 'blur'); return false; }
+        blur: () => { trackModifiers(instance, 'blur'); return false; },
+        /* 焦点在编辑区里的输入控件(代码块文件名框、画板源码框…)时,剪贴板 / 拖放事件也不交给 ProseMirror
+           (2026-12-09 晚复审):此前只有 keydown 有这道守卫。返回 true 只是不让编辑器处理,
+           浏览器照常把内容粘进 / 拖进那个输入框 */
+        paste: inFormField,
+        cut: inFormField,
+        drop: inFormField
       },
       /* Markdown 粘贴识别:官方入口,返回 true 阻止默认插入 */
       handlePaste: (view, event, slice) => {
-        /* 粘贴增强(强制纯文本 / 网址转链接)→ 带代码块的 HTML 按块结构插入 → Markdown 识别;
+        /* 粘贴增强(强制纯文本 / 网址转链接)→ 带代码块的 HTML 按块结构插入 → 制表符文本转表格 → Markdown 识别;
            返回 true 阻止默认插入 */
         if (event.clipboardData && handlePasteEnhance(instance, event)) return true;
         if (handleCodeBlockPaste(instance, slice)) return true;
+        if (event.clipboardData && handleTsvPaste(instance, event, event.clipboardData)) return true;
         if (event.clipboardData && handleMarkdownPaste(instance, event, event.clipboardData)) return true;
         /* 以上都不接:按普通内容插入。标题开头的块级粘贴改插在标题之前(默认行为会把原标题拆掉) */
         return pasteBeforeHeading(view, slice);
@@ -721,7 +803,50 @@ function create(options) {
        绕开了它——在源码栏敲完字 250ms 内点提交,最后那段改动不在表单里 */
     submitHandler = () => { if (instance._mdFlush) instance._mdFlush(); flush(); };
     form.addEventListener('submit', submitHandler, true);
+    /* 脚本直接调原生 form.submit()(2026-12-09 审计):它不派发 submit 事件,上面的捕获监听与"失焦即写回"
+       都碰不到——敲完字 200ms 防抖还没到就被脚本提交,表单里是旧内容。给这个表单的 submit 包一层 */
+    hookNativeSubmit(form, submitHandler);
   }
+
+  /* ---------- 收尾:destroy() 与"装配失败回滚"共用 ----------
+     定义位置在表单监听之后、instance 之前:从这往后任何一步抛错,回滚都拿得到它。
+     装配停在哪一步不确定,所以每一项都先看装没装上(instance 还没有时只可能挂了编辑器本体与表单监听);
+     各项清理各自兜异常,一项出错不挡后面的 */
+  teardown = (rollback) => {
+    const I = instance || {};
+    const step = (fn) => { try { fn(); } catch (e) { console.error('[lry-editor] 销毁时清理异常', e); } };
+    if (I._uploadCtrl) step(() => I._uploadCtrl.abort());
+    /* 全屏态下销毁(2026-12-08 审计):不先退全屏的话 body 的 overflow 永久留在 hidden、页面再不能滚动,
+       挂在 document 上的 Esc 监听也摘不掉 */
+    if (I.wrapper && I.wrapper.classList.contains('lry-fullscreen') && I._toggleFullscreen) step(() => I._toggleFullscreen());
+    step(closePopover); /* 开着中的表情面板 / 行柄菜单 / 取色面板等是模块级单例:实例没了得由这里收掉,否则悬在页面上 */
+    if (submitHandler && form) step(() => {
+      form.removeEventListener('submit', submitHandler, true);
+      unhookNativeSubmit(form, submitHandler);
+    });
+    step(() => I._pasteOptCleanup && I._pasteOptCleanup()); /* 粘贴选项浮条 */
+    /* 分栏开着时先退出(退出会 flush)。回滚时源码栏里还没有东西,不进去 */
+    if (!rollback && I.mdApi && I.mdApi.isActive()) step(() => I.mdApi.toggle());
+    step(() => I._mdDestroy && I._mdDestroy()); /* 转换失败时上面的退出会被拒绝:实例要销毁了,强制收尾 */
+    step(() => I._extraKeyCleanup && I._extraKeyCleanup()); /* Mod+/ 与 Mod+Alt+F */
+    step(() => I._writingCleanup && I._writingCleanup()); /* 专注/打字机 */
+    step(() => I._slashCleanup && I._slashCleanup());
+    step(() => I._toolbarAdaptiveCleanup && I._toolbarAdaptiveCleanup()); /* resize/orientation 监听 */
+    step(() => I._outlineCleanup && I._outlineCleanup());
+    step(() => I._bubbleDestroy && I._bubbleDestroy()); /* 划词浮动工具条 */
+    step(() => I._ctxCleanup && I._ctxCleanup()); /* 链接/图片/表格上下文工具条 */
+    step(() => I._findCleanup && I._findCleanup()); /* 查找替换浮动条与高亮插件 */
+    step(() => I._endClickCleanup && I._endClickCleanup()); /* 文末空白区点击监听 */
+    step(() => I._autosaveCleanup && I._autosaveCleanup()); /* 自动保存的 pagehide 与表单 submit 监听(它平时靠包一层 destroy 来摘) */
+    if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    /* 回滚时正文域不能动:里面是页面原有的内容,写回会把它换成编辑器加工过的版本 */
+    if (!rollback) flush();
+    if (editor && !editor.isDestroyed) editor.destroy();
+    if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+    /* 正文域还原:页面原本就隐藏的(服务端输出时就带 display:none)保持隐藏,原本可见的重新可见 */
+    textarea.style.display = taDisplay || '';
+    textarea.classList.remove('lry-editor-field');
+  };
 
   /* ---------- 事件桥:contentChange(旧页面脚本兼容事件名) ---------- */
   const changeHandlers = [];
@@ -729,59 +854,53 @@ function create(options) {
     try { cb(); } catch (e) { console.error('[lry-editor] contentChange 回调异常', e); }
   }));
 
-  const instance = {
+  instance = {
     editor,
     wrapper,
     textarea,
     form,
     options,
+    /* 拖拽/粘贴上传与 data: 图转存共用:destroy 时 abort,请求不再跑完落孤儿文件(2026-12-09 审计) */
+    _uploadCtrl: new AbortController(),
+    /* 已销毁标记(2026-12-09 审计):destroy 可重入;销毁后getContent 等读接口回落到正文域,
+       不再抛 "view is not available" / null.cached */
+    _destroyed: false,
     version: VERSION,
     preset: options.preset || (options.toolbar ? 'custom' : 'full'),
     toolbarConfig: options.toolbar || (options.preset === 'mini' ? TOOLBAR_MINI : TOOLBAR_FULL),
     ready: Promise.resolve(),
+    /* 销毁后正文域就是唯一的内容来源:读接口直接给它的值,写接口直接写它(表单里照样带着内容) */
     getContent() {
+      if (this._destroyed) return textarea.value;
       if (this._mdFlush) this._mdFlush(); /* 分栏模式下源码侧脏改动立即转换 */
       return flush();
     },
-    getText() { return editor.getText(); },
-    getContentTxt() { return editor.getText(); },
+    getText() { return instance._destroyed ? textarea.value.replace(/<[^>]+>/g, '') : editor.getText(); },
+    getContentTxt() { return this.getText(); },
     setContent(html) {
+      if (instance._destroyed) { textarea.value = postprocessOutput(normalizeLegacyHtml(html, doc), doc); return; }
       editor.commands.setContent(normalizeLegacyHtml(html || '', doc));
       /* 分栏开着时,源码栏里挂起的转换任务会把这份新内容又换成旧源码(2026-12-08 审计) */
       if (instance.mdApi && instance.mdApi.isActive() && instance.mdApi.resetFromEditor) instance.mdApi.resetFromEditor();
       flush();
     },
-    focus() { editor.commands.focus(); },
-    blur() { editor.commands.blur(); },
-    hasContents() { return !editor.isEmpty; },
+    focus() { if (!instance._destroyed) editor.commands.focus(); },
+    blur() { if (!instance._destroyed) editor.commands.blur(); },
+    hasContents() { return instance._destroyed ? !!String(textarea.value).replace(/<[^>]+>/g, '').trim() : !editor.isEmpty; },
     insertHtml(html) {
+      if (instance._destroyed) return false;
       editor.chain().focus().insertContent(html).run();
+      return true;
     },
     on(event, cb) {
       if (event === 'contentChange' || event === 'update') changeHandlers.push(cb);
       return this;
     },
-    sync() { flush(); return this; },
+    sync() { this.getContent(); return this; },
     destroy() {
-      /* 全屏态下销毁(2026-12-08 审计):不先退全屏的话 body 的 overflow 永久留在 hidden、页面再不能滚动,
-         挂在 document 上的 Esc 监听也摘不掉 */
-      if (instance.wrapper.classList.contains('lry-fullscreen') && instance._toggleFullscreen) instance._toggleFullscreen();
-      closePopover(); /* 开着中的表情面板 / 行柄菜单 / 取色面板等是模块级单例:实例没了得由这里收掉,否则悬在页面上 */
-      if (submitHandler && form) form.removeEventListener('submit', submitHandler, true);
-      if (instance.mdApi && instance.mdApi.isActive()) instance.mdApi.toggle(); /* 退出分栏并 flush */
-      if (instance._mdDestroy) instance._mdDestroy(); /* 转换失败时上面的退出会被拒绝:实例要销毁了,强制收尾 */
-      if (instance._extraKeyCleanup) instance._extraKeyCleanup(); /* Mod+/ 与 Mod+Alt+F */
-      if (instance._writingCleanup) instance._writingCleanup(); /* 专注/打字机 */
-      if (instance._slashCleanup) instance._slashCleanup();
-      if (instance._toolbarAdaptiveCleanup) instance._toolbarAdaptiveCleanup(); /* resize/orientation 监听 */
-      if (instance._outlineCleanup) instance._outlineCleanup();
-      if (instance._bubbleDestroy) instance._bubbleDestroy(); /* 划词浮动工具条 */
-      if (instance._ctxCleanup) instance._ctxCleanup(); /* 链接/图片/表格上下文工具条 */
-      if (instance._findCleanup) instance._findCleanup(); /* 查找替换浮动条与高亮插件 */
-      if (instance._endClickCleanup) instance._endClickCleanup(); /* 文末空白区点击监听 */
-      flush();
-      editor.destroy();
-      if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+      if (instance._destroyed) return; /* 重复销毁是空操作 */
+      instance._destroyed = true;
+      teardown(false);
       /* 登记键可能是 options.name(textarea 元素自己没有 name):销毁时按同一个键摘(2026-12-08 审计:
          以前只按 textarea.name 摘,登记进去的实例永远留在表里,LRYEditor.get() 拿到的是已销毁的实例) */
       const regKey = textarea.name || options.name;
@@ -790,6 +909,10 @@ function create(options) {
   };
     /* 画板等 NodeView 只拿得到 Tiptap 的 editor:留一个引用让它找得回实例(上传图片要 inst.options.module、开图片对话框要 inst) */
   Object.defineProperty(editor, 'lryInst', { value: instance, configurable: true });
+
+  /* 粘贴选项浮条(2026-12-09 v1.9.0):要在 wirePasteAndDrop 之前挂上——粘贴落地后它得先于
+     "粘贴后自动排版"拿到那次事务算出落地区间,随后排版那一笔才能按区间映射过去 */
+  if (options.readonly !== true && options.pasteOptions !== false) instance._pasteOptCleanup = mountPasteOptions(instance);
 
   /* v1.5.0 专注/打字机模式(readonly 态不装配) */
   if (options.readonly !== true) mountWritingMode(instance);
@@ -810,8 +933,9 @@ function create(options) {
   /* 划词浮动工具条(2026-11-21)与上下文工具条(2026-11-23):readonly 态不装配 */
   if (options.readonly !== true) {
     instance._bubbleDestroy = mountBubbleMenu(instance, FULL_BUBBLE_TOOLS, {
-      /* 选中图片/公式/书签/脚注时让位给上下文工具条(节点选区非空选区,否则两条浮层叠加) */
-      suppress: () => !!(instance._ctxApi && instance._ctxApi.isNodeBarSelected())
+      /* 选中图片/公式/书签/脚注或表格上下文条可见时让位(节点选区非空选区,否则两条浮层叠加;
+         多格 CellSelection 同样非空,2026-12-09 审计补表格判定) */
+      suppress: () => !!(instance._ctxApi && (instance._ctxApi.isNodeBarSelected() || instance._ctxApi.isTableBarSelected()))
     });
     instance._ctxCleanup = mountContextToolbar(instance);
   }
@@ -849,8 +973,18 @@ function create(options) {
       DIALOGS.searchreplace(instance, k === 'h' ? 'replace' : undefined);
       return;
     }
+    /* Ctrl/⌘+Shift+/(即 Ctrl+?)打开帮助(2026-12-09 v1.9.0;飞书 / Notion 的 Ctrl+/ 快捷键面板同款入口,
+       这里 Ctrl+/ 已给了 Markdown 分栏) */
+    if (e.shiftKey && !e.altKey && (e.key === '?' || k === '/')) {
+      if (e.target && e.target.nodeType === 1 && !wrapper.contains(e.target)) return;
+      e.preventDefault();
+      DIALOGS.help(instance, { shortcuts: true });
+      return;
+    }
     if (!inEditable(e)) return;
     if (!e.shiftKey && k === 'k') {
+      /* 只读实例不弹链接对话框(2026-12-09 审计):对话框里的"确定"会改写文档 */
+      if (!editor.isEditable) { e.preventDefault(); toast('当前内容为只读,不能编辑'); return; }
       e.preventDefault();
       DIALOGS.link(instance);
     } else if (e.shiftKey && k === 'enter') {
@@ -884,9 +1018,9 @@ function create(options) {
     instance._extraKeyCleanup = () => wrapper.removeEventListener('keydown', extraKey);
   }
 
-  const key = textarea.name || options.name;
-  if (key) instances.set(key, instance);
+  if (regKey) instances.set(regKey, instance);
   return instance;
+  } /* assemble */
 }
 
 export { setAdapter, getAdapter, createUrlAdapter, memoryAdapter } from './adapters.js';
@@ -946,7 +1080,12 @@ if (typeof window !== 'undefined') {
       buildScene, nodeRectOf, setNodePos, rerouteEdges, fitCluster, fitViewBox, applyLayout, groupRect, mindPlaceSubtree, mindSpawnPos, mindSubtree, mindSwapSlots, mindCloseGap, placeNear,
       nextItemId, getItem, makeItem, cloneItem, offsetItem, resizeRect, resizeSticker, nearestSide, itemBox, linePoints, itemHasText,
       ITEM_LABELS, FORM_LABELS, FORMS, ITEM_FILLS, ITEM_STROKES, LINE_WIDTHS, FONT_SIZES, RESIZE_DIRS,
-      encodeClipboard, decodeClipboard, COPY_MARK, setMemory, getMemory, svgForExport, isSvgImageTextUnsafe, TOOL_ICON, TOOLS
+      encodeClipboard, decodeClipboard, COPY_MARK, setMemory, getMemory, svgForExport, isSvgImageTextUnsafe, TOOL_ICON, TOOLS,
+      /* v1.9.0 */
+      trackPaste, changedRangeOf, pasteOptionsOf, selectPastedRange, STRIP_MARKS, parseDelimited, tsvTableJson,
+      normalizeCompressConfig, shouldCompress, filterShortcuts, SHORTCUT_GROUPS,
+      uploadFile, /* 回归里直接走上传入口(附件通道不压缩 / 各实例各用各的压缩配置) */
+      toast /* 兜底提示条 */
     },
     enumerable: false
   });
@@ -956,6 +1095,5 @@ if (typeof window !== 'undefined') {
     window.LRYEditor.createUrlAdapter = m.createUrlAdapter;
     window.LRYEditor.memoryAdapter = m.memoryAdapter;
   });
-  /* form.class.php 的内联初始化脚本可能先于本 bundle 执行,靠本事件解锁 */
   try { window.dispatchEvent(new Event('lry-editor-ready')); } catch (e) { /* IE 兜底忽略 */ }
 }

@@ -17,6 +17,7 @@ import { openExportMenu } from './exporters.js';
 import { openTableGrid } from './table-grid.js';
 import { openWritingMenu } from './writing-mode.js';
 import { openListStylePanel } from './list-style.js';
+import { PASTE_KEEP } from '../md/paste-meta.js';
 
 /* ---------- 命令实现 ---------- */
 function indentBlock(ed, dir) {
@@ -384,6 +385,8 @@ export function applyAutoTypeset(inst, range) {
   const ed = inst.editor;
   const tr = ed.state.tr;
   const stats = typesetDoc(tr, typesetOptions(inst), range || null);
+  /* 只排粘贴区间的那一次(粘贴后自动排版):打上"编辑器自身收尾"的标记,粘贴选项浮条不把它当用户编辑 */
+  if (stats && range) tr.setMeta(PASTE_KEEP, true);
   if (stats) ed.view.dispatch(tr);
   return stats;
 }
@@ -474,6 +477,8 @@ function autoTypesetPopover(inst, btn) {
 }
 
 /* ---------- 渲染 ---------- */
+/* 只读实例上仍然可用的按钮(不改文档的:全屏、预览、源码、打印、帮助、导出) */
+const READONLY_TOOLS = new Set(['fullscreen', 'preview', 'print', 'help', 'export', 'exportmd']);
 /* 自适应策略(2026-11-15 三轮):
    PC(≥1024):wrap 全量显示;
    移动端(<1024):wrap 多行显示,前 3 行直出,超出按钮加 .lry-tool-folded
@@ -520,9 +525,13 @@ export function mountToolbar(inst) {
   inst._toolbarMounted = true;
   const ed = inst.editor;
   const config = inst.toolbarConfig && inst.toolbarConfig.length ? inst.toolbarConfig : [Object.keys(REG).slice(0, 20)];
+  /* 一维数组(['bold','italic','|'])按一行处理(2026-12-09 审计):此前按二维遍历,字符串没有 forEach,
+     create() 直接抛 f.forEach is not a function;非字符串的项(数字、null)跳过而不是抛错 */
+  const rows = config.every((r) => typeof r === 'string') ? [config] : config;
 
-  config.forEach((row) => {
-    row.forEach((token) => {
+  rows.forEach((row) => {
+    (Array.isArray(row) ? row : [row]).forEach((token) => {
+      if (typeof token !== 'string') return;
       if (token === '|') { bar.appendChild(h('span', { class: 'lry-toolbar-sep' })); return; }
       const [cmd, arg] = token.split(':');
       const spec = REG[cmd];
@@ -539,6 +548,7 @@ export function mountToolbar(inst) {
           'aria-haspopup': 'true',
           'aria-expanded': 'false',
           onclick: (e) => {
+            if (!ed.isEditable) { toast('当前内容为只读,不能编辑'); return; } /* 只读实例:下拉项都是改文档的 */
             const trigger = e.currentTarget;
             const items = dropdownItems(spec.dropdown, inst);
             trigger.setAttribute('aria-expanded', 'true');
@@ -560,6 +570,9 @@ export function mountToolbar(inst) {
         btn = h('button', Object.assign({}, base, {
           onclick: (e) => {
             const b = e.currentTarget;
+            /* 只读实例(2026-12-09 审计):Tiptap 命令不看 editable,「日期」「列表」「插入 xxx」与各种对话框
+               此前在只读实例上照样改写文档。只留查看类的按钮可用,其余点了给一句提示 */
+            if (!ed.isEditable && !READONLY_TOOLS.has(cmd)) { toast('当前内容为只读,不能编辑'); return; }
             if (spec.dlg) { DIALOGS[spec.dlg](inst, arg); return; }
             if (spec.custom) { spec.custom(inst, b); return; }
             if (spec.toggle === 'fullscreen') { toggleFullscreen(inst, b); return; }
@@ -583,7 +596,7 @@ export function mountToolbar(inst) {
         bar.appendChild(h('button', {
           type: 'button', class: 'lry-tool-btn lry-tool-split', 'data-cmd': cmd + ':style',
           title: spec.splitTitle, 'aria-label': spec.splitTitle, 'aria-haspopup': 'true',
-          onclick: (e) => spec.split(inst, e.currentTarget)
+          onclick: (e) => { if (ed.isEditable) spec.split(inst, e.currentTarget); else toast('当前内容为只读,不能编辑'); }
         }, h('span', { class: 'lry-tool-caret', html: ICONS.caret })));
       }
     });
@@ -693,6 +706,12 @@ export function mountToolbar(inst) {
   inst._toggleFullscreen = () => toggleFullscreen(inst, bar.querySelector('[data-cmd=fullscreen]'));
 }
 
+/* 全屏计数与最初快照(模块级,2026-12-09 审计):多实例先后进全屏时,按实例各存快照会在
+   先退出者恢复旧值、后退出者把 'hidden' 当原值写回——此后无实例全屏 body 却永久不可滚。
+   只有第一个进入者记快照,最后一个退出者恢复它 */
+let fsCount = 0;
+let fsOrigOverflow = '';
+
 function toggleFullscreen(inst, btn) {
   const w = inst.wrapper;
   const on = w.classList.toggle('lry-fullscreen');
@@ -701,7 +720,8 @@ function toggleFullscreen(inst, btn) {
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
   if (on) {
-    inst._fsPrevOverflow = document.body.style.overflow;
+    if (fsCount === 0) fsOrigOverflow = document.body.style.overflow;
+    fsCount++;
     document.body.style.overflow = 'hidden';
     if (!inst._fsEsc) {
       inst._fsEsc = (e) => {
@@ -712,7 +732,8 @@ function toggleFullscreen(inst, btn) {
       document.addEventListener('keydown', inst._fsEsc);
     }
   } else {
-    document.body.style.overflow = inst._fsPrevOverflow || '';
+    fsCount = Math.max(0, fsCount - 1);
+    if (fsCount === 0) document.body.style.overflow = fsOrigOverflow;
     if (inst._fsEsc) { document.removeEventListener('keydown', inst._fsEsc); inst._fsEsc = null; }
   }
 }

@@ -51,6 +51,12 @@ const HEX_RE = /^#[0-9a-f]{3,8}$/i;
 const TOP = 1e6;
 const num = (v, d) => (typeof v === 'number' && isFinite(v) && Math.abs(v) <= TOP ? v : d);
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+/* 关系两端记号是语义词(extension/composition/aggregation/dependency),不是自由文本
+   (2026-12-09 审计):此前按 6 字符截断,extension→extens 等,relOpFor 失配,
+   跨标签页粘贴后继承/组合/聚合静默变普通箭头。按白名单校验,非法值归空 */
+const REL_MARKS = ['', 'extension', 'composition', 'aggregation', 'dependency'];
+const mark = (v) => (typeof v === 'string' && REL_MARKS.indexOf(v) >= 0 ? v : '');
+const optMark = (v) => v === undefined || mark(v) === v;
 const color = (v) => (typeof v === 'string' && HEX_RE.test(v) ? v : '');
 const list = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
 const objs = (v, max) => list(v, max).filter((x) => x && typeof x === 'object' && !Array.isArray(x));
@@ -79,7 +85,10 @@ export function sanitizePayload(payload) {
   } else if (!srcPos && payload.pos !== undefined) {
     delete out.pos;
   }
-  const idOk = (n) => !!n && typeof n === 'object' && !Array.isArray(n) && typeof n.id === 'string' && n.id.length > 0 && n.id.length <= 64;
+  /* id 上限 256(2026-12-09 审计:此前 64):源码里的节点 id 本身不限长(中文长 id 很容易超过 64),
+     超限的合法节点连同它的全部连线被整块静默丢弃,而本文件头写明的契约是"自己复制的内容解码回来逐字相同" */
+  const MAX_ID = 256;
+  const idOk = (n) => !!n && typeof n === 'object' && !Array.isArray(n) && typeof n.id === 'string' && n.id.length > 0 && n.id.length <= MAX_ID;
   if (payload.kind === 'flow') {
     out.nodes = objs(payload.nodes, MAX_NODES).filter(idOk).map((n) => {
       if (optStr(n.label, 1000) && optStr(n.shape, 20) && optColor(n.fill) && optStyle(n.styleRest)) return n;
@@ -99,12 +108,15 @@ export function sanitizePayload(payload) {
     });
     const ids = new Set(out.nodes.map((n) => n.id));
     out.rels = objs(payload.rels, MAX_LINKS).filter((r) => ids.has(r.a) && ids.has(r.b))
-      .map((r) => (optStr(r.ga, 60) && optStr(r.gb, 60) && optStr(r.cardA, 20) && optStr(r.cardB, 20) && optStr(r.start, 6) && optStr(r.end, 24) && optStr(r.label, 500) ? r
-        : { a: r.a, b: r.b, ga: str(r.ga, 60), gb: str(r.gb, 60), cardA: str(r.cardA, 20), cardB: str(r.cardB, 20), start: str(r.start, 6), end: str(r.end, 24), dashed: !!r.dashed, label: str(r.label, 500) }));
+      .map((r) => (optStr(r.ga, 60) && optStr(r.gb, 60) && optStr(r.cardA, 20) && optStr(r.cardB, 20) && optMark(r.start) && optMark(r.end) && optStr(r.label, 500) ? r
+        : { a: r.a, b: r.b, ga: str(r.ga, 60), gb: str(r.gb, 60), cardA: str(r.cardA, 20), cardB: str(r.cardB, 20), start: mark(r.start), end: mark(r.end), dashed: !!r.dashed, label: str(r.label, 500) }));
     out.notes = objs(payload.notes, MAX_NODES).filter((n) => ids.has(n.cls))
       .map((n) => (optStr(n.text, 4000) && (n.__pos === undefined || isPoint(n.__pos)) ? n : Object.assign({ cls: n.cls, text: str(n.text, 4000) }, isPoint(n.__pos) ? { __pos: n.__pos.slice() } : {})));
   } else {
-    const nodeOk = (n, depth) => depth <= 30 && optStr(n.text, 2000) && optStr(n.shape, 20) && optStr(n.suffix, 8) && (n.__pos === undefined || isPoint(n.__pos)) && (n.children === undefined || Array.isArray(n.children));
+    /* suffix 上限(2026-12-09 审计):::icon(fa fa-book)、:::myClassName 超 8 字符,
+       此前整节点被静默丢弃;同日复审再放宽到 256(与节点 id 同界)。树深上限 30 → 200:
+       合法的 31 层子树此前从第 31 层起被整块丢弃(总量仍有 MAX_NODES 兜底) */
+    const nodeOk = (n, depth) => depth <= 200 && optStr(n.text, 2000) && optStr(n.shape, 20) && optStr(n.suffix, MAX_ID) && (n.__pos === undefined || isPoint(n.__pos)) && (n.children === undefined || Array.isArray(n.children));
     const walk = (n, depth) => {
       if (!nodeOk(n, depth)) return null;
       if (n.children === undefined) return n;

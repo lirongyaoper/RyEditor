@@ -49,6 +49,12 @@ const formula = (mode) => (ed) => openFormulaDialog(ed, { mode });
 export function buildGroups() {
   const day = () => new Date().toLocaleDateString('zh-CN');
   const clock = () => new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  /* 2026-12-09(本地时区,补零) */
+  const isoDate = () => {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  };
   const mm = (src) => (ed) => insertDiagram(ed, src); /* 插入即聚焦画板 */
   return [
     ['常用', [
@@ -106,6 +112,9 @@ export function buildGroups() {
     ['小工具', [
       { label: '今日日期', hint: 'date', alias: 'date riqi', run: (ed) => ed.chain().focus().insertContent(day()).run() },
       { label: '当前时间', hint: 'time', alias: 'time shijian', run: (ed) => ed.chain().focus().insertContent(clock()).run() },
+      /* 日期时间与 ISO 日期(2026-12-10 v1.9.0;印象笔记「插入日期」同款的三种常用写法) */
+      { label: '日期时间', hint: 'date time', alias: 'datetime riqi shijian', run: (ed) => ed.chain().focus().insertContent(new Date().toLocaleString('zh-CN', { hour12: false })).run() },
+      { label: 'ISO 日期', hint: 'YYYY-MM-DD', alias: 'iso date riqi', run: (ed) => ed.chain().focus().insertContent(isoDate()).run() },
       { label: '链接', hint: 'Ctrl+K', alias: 'link url lianjie', run: TOOL('link') },
       { label: '脚注', hint: '[^1]', alias: 'footnote fn jiaozhu jz', run: (ed) => insertFootnote(ed) },
       { label: '表情', hint: '☺', alias: 'emoji biaoqing', run: TOOL('emotion') },
@@ -188,7 +197,7 @@ export function mountSlashMenu(inst) {
   const keyHost = dom.parentNode || dom;
   let open = false;
   let filter = '';
-  let anchor = null; /* { pos: 触发符文档位置, off: 其在文本块内的偏移, ch, depth } */
+  let anchor = null; /* { pos: 触发符文档位置, off: 其在文本块内的偏移, ch, depth, blockPos: 触发符所在块之前的位置 } */
   let groupIdx = 0;
   let activeIdx = 0;
   let items = []; /* 当前可选项 [{it,group}] */
@@ -196,20 +205,26 @@ export function mountSlashMenu(inst) {
   let listEl = null;
 
   const close = () => {
+    const was = open;
     open = false;
     anchor = null;
     filter = '';
-    window.removeEventListener('scroll', onScroll, true);
+    if (was) window.removeEventListener('scroll', onScroll, true); /* 没开过面板就没挂过监听,不做空移除 */
     if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
     panel = null;
     listEl = null;
   };
 
-  /* 触发符到光标的真实文本;触发符已删/光标回退 → null */
+  /* 触发符到光标的真实文本;触发符已删/光标回退/光标离开触发符所在的块 → null */
   const currentFilter = (state) => {
     if (!open || !anchor) return null;
     const { $from } = state.selection;
     if (!$from.parent.isTextblock || $from.depth !== anchor.depth) return null;
+    /* 必须还在触发符所在的那个块里(2026-12-09 审计):有过滤词时 ↑↓ 不被面板拦截,光标能走到下一段;
+       下一段行首恰好也是「/」时,只比"同深度 + 锚点偏移处是触发符"会误判面板仍锚在原段,
+       随后回车执行的那一下 deleteRange 就跨段删内容、并段。块用"块之前的位置"认
+       (不能用节点对象:每敲一个字段落都是新节点) */
+    if ($from.start() - 1 !== anchor.blockPos) return null;
     const off = $from.parentOffset;
     if (off <= anchor.off) return null;
     if ($from.parent.textBetween(anchor.off, anchor.off + 1) !== anchor.ch) return null;
@@ -230,7 +245,8 @@ export function mountSlashMenu(inst) {
     pushRecentSlash(entry.it.label);
     /* 先删「触发符 + 过滤词」再执行:转换类动作作用于已清空的段落,不留残字 */
     let typed = '';
-    if (trigPos < to) {
+    /* 最后一道闸:触发符与光标必须在同一个块里,否则什么都不删(currentFilter 已拦,这里兜底) */
+    if (trigPos < to && ed.state.doc.resolve(trigPos).start() === ed.state.doc.resolve(to).start()) {
       typed = ed.state.doc.textBetween(trigPos, to, undefined, '\ufffc');
       ed.chain().focus().deleteRange({ from: trigPos, to }).run();
     }
@@ -364,7 +380,7 @@ export function mountSlashMenu(inst) {
     filter = '';
     groupIdx = 0;
     activeIdx = 0;
-    anchor = { pos: $from.pos - 1, off: off - 1, ch, depth: $from.depth };
+    anchor = { pos: $from.pos - 1, off: off - 1, ch, depth: $from.depth, blockPos: $from.start() - 1 };
     panel = h('div', { class: 'lry-popover lry-slash-pop' });
     /* 面板内按下不抢焦点(保住编辑器选区与光标) */
     panel.addEventListener('mousedown', (e) => e.preventDefault());

@@ -70,7 +70,6 @@ export function openColorPanel(anchor, mode, inst) {
   };
   hexIn.addEventListener('input', () => hexIn.classList.remove('lry-color-bad'));
   hexIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applyHex(); } });
-  hexIn.addEventListener('blur', applyHex);
 
   const grid = h('div', { class: 'lry-color-panel' },
     h('div', { class: 'lry-color-grid' },
@@ -90,5 +89,14 @@ export function openColorPanel(anchor, mode, inst) {
   grid.appendChild(h('div', { class: 'lry-color-actions' },
     native, hexIn,
     h('button', { type: 'button', class: 'lry-btn', onclick: () => apply(null) }, clearText)));
+  /* hex 框失焦应用要让位于面板内的点击(2026-12-09 审计):点预设色格/「清除」/原生取色时
+     blur 先于 click 触发,立即应用会关掉弹层、吞掉目标点击——点「清除」反而应用了 hex 色。
+     pointerdown 在 blur 之前发生,据此放行面板内交互;Safari 点击按钮不落焦点,不能靠 activeElement 判 */
+  let panelPointer = false;
+  grid.addEventListener('pointerdown', () => {
+    panelPointer = true;
+    setTimeout(() => { panelPointer = false; }, 0);
+  }, true);
+  hexIn.addEventListener('blur', () => { if (!panelPointer) applyHex(); });
   popover(anchor, grid);
 }

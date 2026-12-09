@@ -337,6 +337,12 @@ function editMathOnEnter(editor) {
 }
 
 /* 脚注引用上标:<sup class="lry-fn">n</sup>(定义行 p.lry-fn-def 走 LryParagraph.cls) */
+/* 编号解析:NaN 才回落 1(2026-12-09 晚复审):此前写的是 parseInt(...) || 1,0 被当假值改成了 1——
+   存量 HTML 里编号为 0 的脚注载入再保存就被改号,引用与定义错位 */
+const fnNumber = (el) => {
+  const n = parseInt(el.textContent, 10);
+  return { n: Number.isFinite(n) ? n : 1 };
+};
 export const LryFnSup = Node.create({
   name: 'lryFnSup',
   group: 'inline',
@@ -348,7 +354,7 @@ export const LryFnSup = Node.create({
   parseHTML() {
     return [{
       tag: 'sup.lry-fn',
-      getAttrs: (el) => ({ n: parseInt(el.textContent, 10) || 1 }),
+      getAttrs: fnNumber,
       /* 压过官方 Superscript 的 sup 规则 */
       priority: 1000
     }];
@@ -369,7 +375,7 @@ export const LryFnLabel = Node.create({
   parseHTML() {
     return [{
       tag: 'sup.lry-fn-label',
-      getAttrs: (el) => ({ n: parseInt(el.textContent, 10) || 1 }),
+      getAttrs: fnNumber,
       priority: 1000
     }];
   },

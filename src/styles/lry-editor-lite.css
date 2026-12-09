@@ -226,3 +226,11 @@
 .lry-lite .ProseMirror ul.lry-task li.lry-task-done > div { color: #9aa1ab; text-decoration: line-through; }
 .lry-lite .ProseMirror ul.lry-task li > div { margin: 0; }
 .lry-lite-readonly ul.lry-task li.lry-task-done { color: #9aa1ab; text-decoration: line-through; }
+
+/* ---------- 提示条兜底(宿主页面没有 layer.msg / LRY.toast 时;见 ui/dom.js 的 toast) ---------- */
+.lry-toast-box{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483000;display:flex;flex-direction:column;align-items:center;gap:8px;max-width:min(86vw,560px);pointer-events:none}
+.lry-toast{padding:9px 18px;border-radius:var(--radius-sm,6px);background:rgba(38,38,38,.92);color:#fff;font:13px/1.6 "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.18);opacity:0;transform:translateY(-6px);transition:opacity .2s,transform .2s;overflow-wrap:anywhere}
+.lry-toast-show{opacity:1;transform:none}
+.lry-toast-out{opacity:0;transform:translateY(-6px)}
+.lry-toast-error{background:rgba(196,42,42,.94)}
+.lry-toast-success{background:rgba(40,142,84,.94)}

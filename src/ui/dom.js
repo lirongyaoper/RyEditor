@@ -25,11 +25,57 @@ export function h(tag, attrs, ...children) {
   return el;
 }
 
+/** 文本转义(只处理 HTML 文本上下文里有意义的三种字符) */
+export function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+}
+
+/* 提示文案一律按纯文本转义(2026-12-09 审计):站点的 layer.msg 把消息按 HTML 渲染,而全部 toast 文案都是纯文本——
+   文件名(名为 <svg onload=x>.txt 的文件)、服务端报错这类动态内容带着标签进来,此前会原样变成节点。
+   要显示加粗之类的样式请走对话框,不要往 toast 里塞标签 */
 export function toast(msg, type) {
   const w = typeof window !== 'undefined' ? window : null;
-  if (w && w.layer && w.layer.msg) w.layer.msg(msg, { icon: type === 'error' ? 2 : (type === 'success' ? 1 : 0), time: type === 'error' ? 3500 : 2200 });
-  else if (w && w.LRY && w.LRY.toast) w.LRY.toast(msg, type);
-  else console.log('[lry-editor]', msg);
+  const err = type === 'error';
+  if (w && w.layer && w.layer.msg) {
+    w.layer.msg(escapeHtml(msg), { icon: err ? 2 : (type === 'success' ? 1 : 0), time: err ? 3500 : 2200 });
+  } else if (w && w.LRY && w.LRY.toast) {
+    w.LRY.toast(msg, type); /* 站点自己的提示条按纯文本显示:给原文,不转义 */
+  } else {
+    fallbackToast(msg, type);
+  }
+}
+
+/* 宿主页面没有任何提示组件时的兜底(2026-12-10;开源包 / 演示页用):视口顶部居中一条,到点淡出。
+   此前这种情况只 console.log——上传失败、已复制、地址不合法…使用者一概看不见 */
+let toastBox = null;
+function fallbackToast(msg, type) {
+  const d = typeof document !== 'undefined' ? document : null;
+  if (!d || !d.body) { console.log('[lry-editor]', msg); return; }
+  try {
+    if (!toastBox || !toastBox.parentNode) {
+      toastBox = d.createElement('div');
+      toastBox.className = 'lry-toast-box';
+      toastBox.setAttribute('role', 'status');
+      toastBox.setAttribute('aria-live', 'polite');
+      d.body.appendChild(toastBox);
+    }
+    const kind = type === 'error' ? 'error' : (type === 'success' ? 'success' : 'info');
+    const el = d.createElement('div');
+    el.className = 'lry-toast lry-toast-' + kind;
+    el.textContent = String(msg == null ? '' : msg);
+    toastBox.appendChild(el);
+    const gone = () => {
+      el.classList.add('lry-toast-out');
+      setTimeout(() => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+        if (toastBox && toastBox.parentNode && !toastBox.childElementCount) { toastBox.parentNode.removeChild(toastBox); toastBox = null; }
+      }, 240);
+    };
+    setTimeout(() => el.classList.add('lry-toast-show'), 16);
+    setTimeout(gone, type === 'error' ? 3500 : 2200);
+  } catch (e) {
+    console.log('[lry-editor]', msg);
+  }
 }
 
 /**

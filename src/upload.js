@@ -5,16 +5,38 @@
  */
 import { getAdapter } from './adapters.js';
 import { toast } from './ui/dom.js';
+import { compressImageForUpload, compressionInfoOf } from './ui/image-compress.js';
 
 const CHUNK_THRESHOLD = 5 * 1024 * 1024;
 
 export async function uploadFile(file, opts = {}, inst = null) {
-  const adapter = getAdapter(inst);
   const filetype = opts.filetype || (/\.(png|jpe?g|gif|bmp|webp|avif|svg)$/i.test(file.name) ? 1 : 2);
+  /* 栅格图片上传前本地压缩(v1.9.0;飞书 / 语雀同款):超过阈值的图片等比缩小、重新编码再传。
+     不需要压 / 压不了时 compressImageForUpload 返回 null,按原文件上传。
+     - 只压"按图片上传"的(filetype 1):附件 / 视频对话框里选的图片文件是原文件交付,不动
+     - 配置:调用方指定 > 所属实例 create 时的 compressImage > 全局(没带实例的调用)——各实例各用各的 */
+  const cfg = opts.compress !== undefined ? opts.compress
+    : (inst && inst.options && inst.options._compressCfg !== undefined ? inst.options._compressCfg : undefined);
+  const original = file;
+  file = (filetype === 1 && (await compressImageForUpload(file, cfg))) || file;
+  const compressed = file === original ? null : compressionInfoOf(file);
+  const adapter = getAdapter(inst);
   if (adapter.uploadChunk && file.size > CHUNK_THRESHOLD) {
-    return adapter.uploadChunk(file, { filetype, module: opts.module, onProgress: opts.onProgress, signal: opts.signal });
+    return withCompressed(await adapter.uploadChunk(file, { filetype, module: opts.module, onProgress: opts.onProgress, signal: opts.signal }), compressed);
   }
-  return adapter.upload(file, opts.onProgress, { filetype, module: opts.module || '', signal: opts.signal });
+  /* 适配器没给出地址时按失败处理(2026-12-09 晚复审):此前照插 <img src=""> 死图并提示成功 */
+  return withCompressed(pickResult(await adapter.upload(file, opts.onProgress, { filetype, module: opts.module || '', signal: opts.signal })), compressed);
+}
+
+/* 把压缩信息挂到回包上(回包可能是适配器复用的对象,复制一份再挂,不改原对象) */
+function withCompressed(d, compressed) {
+  return compressed && d && typeof d === 'object' ? Object.assign({}, d, { compressed }) : d;
+}
+
+/* 回包里没有可用地址时报错,不插图 */
+function pickResult(d) {
+  if (!d || typeof d.url !== 'string' || !d.url.trim()) throw new Error('上传接口未返回文件地址');
+  return d;
 }
 
 export async function listAttachments(filetype, start, inst = null, signal) {
@@ -78,6 +100,8 @@ export function replaceImageSrc(ed, map) {
       const url = n.type.name === 'image' && map.get(n.attrs.src);
       if (url) { tr.setNodeMarkup(p, null, { ...n.attrs, src: url }); touched = true; count++; }
     });
+    /* 打上"编辑器自身异步回填"的标记:粘贴选项浮条据此不把它当用户编辑收起,只跟着映射区间 */
+    if (touched) tr.setMeta('lryPasteKeep', true);
     return touched;
   }).run();
   return count;

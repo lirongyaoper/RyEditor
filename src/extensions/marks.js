@@ -8,7 +8,7 @@
  *               保证存量 roundtrip 语义零丢失(验收门核心)。
  * 前景色/背景色/字号/字体/行高(块级)由官方 @tiptap/extension-text-style 提供。
  */
-import { Mark, mergeAttributes } from '@tiptap/core';
+import { Mark } from '@tiptap/core';
 
 /* 已被官方/自定义 mark 建模的行内样式属性——LegacyStyle 不碰它们 */
 const MODELED_INLINE_PROPS = [
@@ -36,8 +36,22 @@ function styleResidue(el) {
 
 export const FontBorder = Mark.create({
   name: 'fontBorder',
+  /* 建模保留原 border 值(2026-12-09 审计):此前 renderHTML 写死 1px solid currentColor,
+     存量 <span style="border:2px dashed red"> 载入再保存宽度/线型/颜色全丢 */
+  addAttributes() {
+    return {
+      border: {
+        default: '1px solid currentColor',
+        parseHTML: (el) => {
+          const style = styleToObj(el.getAttribute('style'));
+          return style.border || '1px solid currentColor';
+        },
+        renderHTML: (attrs) => ({ style: 'border:' + attrs.border })
+      }
+    };
+  },
   renderHTML({ HTMLAttributes }) {
-    return ['span', mergeAttributes(HTMLAttributes, { style: 'border:1px solid currentColor' }), 0];
+    return ['span', HTMLAttributes, 0];
   },
   parseHTML() {
     return [{

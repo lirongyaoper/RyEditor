@@ -42,6 +42,8 @@ const RESERVED_RE = /^(class|note|direction|style|classdef|namespace|click|link|
 const DIRECTION_RE = /^direction\s+(TB|LR|BT|RL)\s*$/i;
 const STYLE_RE = /^style\s+(\S+)\s+(.+)$/;
 const FILL_RE = /(^|[;,])\s*fill\s*:\s*([^,;]+?)\s*(?=[,;]|$)/i;
+/* fill 值白名单(2026-12-09 审计,与 flow-syntax 同口径):防 style 行注入工具条色块的事件属性 */
+const FILL_OK = /^(?:#[0-9a-f]{3,8}|rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(?:,\s*[\d.]+\s*)?\)|[a-z]{3,20})$/i;
 /* 这些语句画布不建模,但 Mermaid 认识:原样保留、不提示(含独立便签 note "…") */
 const EXTRA_RE = /^(?:classDef|href|call)\b|^note\s+"[^"]*"(?:\s+as\s+\S+)?\s*$/i;
 const CLASSDEF_RE = /^classDef\s+([\w-]+)\s+(.+)$/i;
@@ -365,7 +367,7 @@ export function parseClass(src) {
     const cdef = CLASSDEF_RE.exec(t);
     if (cdef) {
       const f = FILL_RE.exec(cdef[2]);
-      if (f) classDefs[cdef[1]] = f[2].replace(/\s*!important\s*$/i, '');
+      if (f && FILL_OK.test(f[2].trim())) classDefs[cdef[1]] = f[2].replace(/\s*!important\s*$/i, '');
       put({ t: 'l', text: t });
       continue;
     }
@@ -378,7 +380,7 @@ export function parseClass(src) {
     const stm = STYLE_RE.exec(t);
     if (stm) {
       const fill = FILL_RE.exec(stm[2]);
-      if (fill) {
+      if (fill && FILL_OK.test(fill[2].trim())) {
         styles.push({ item: put({ t: 'l', text: t, styleId: stm[1] }), id: stm[1], fill: fill[2].replace(/\s*!important\s*$/i, ''), rest: stm[2].replace(FILL_RE, '$1').replace(/^[,;\s]+|[,;\s]+$/g, '') || null }); /* 只写了 fill 的,其余声明为 null */
         continue;
       }
@@ -435,7 +437,9 @@ export function parseClass(src) {
   cssItems.forEach((x) => {
     const c = byId[x.id];
     const fill = classDefs[x.name];
-    if (!c || !fill || c.styleItem) { Object.assign(x.item, { t: 'l', text: x.item.raw, cls: null, dirty: undefined }); return; } /* 原样保留 */
+    /* 原样保留的行也记下它指向哪个类(2026-12-09 审计):类改名时这一行要跟着改,
+       否则旧 cssClass "A" 留在源码里指向已经不存在的类,此后再建同名类会突然套上去 */
+    if (!c || !fill || c.styleItem) { Object.assign(x.item, { t: 'l', text: x.item.raw, cls: null, dirty: undefined, cssId: x.id }); return; }
     c.fill = fill;
     c.cssItem = x.item;
     x.item.cls = c;
@@ -878,8 +882,10 @@ export function classRename(model, cls, next) {
   if (cls.cssItem) cls.cssItem.dirty = true;
   /* style 行只接受纯 ASCII 类名:改名后不再合法时,配色改走 cssClass。
      style 行里 fill 之外的声明(stroke / stroke-width 等)留着,生成时并入 classDef
-     (2026-12-08 审计:此前在这里被清空,类框的描边随改名一起没了) */
-  if (cls.styleItem && !/^[A-Za-z0-9_]+$/.test(id) && cls.fill) {
+     (2026-12-08 审计:此前在这里被清空,类框的描边随改名一起没了)。
+     2026-12-09:不再要求 cls.fill 非空——fill 已改回主题默认但 styleRest 尚存时,
+     不迁移会输出 style 中文名 的非法源码 */
+  if (cls.styleItem && !/^[A-Za-z0-9_]+$/.test(id)) {
     dropItem(model, (it) => it === cls.styleItem);
     cls.styleItem = null;
     cls.cssItem = { t: 'css', cls, dirty: true };
@@ -889,6 +895,11 @@ export function classRename(model, cls, next) {
     if (it.t === 'm' && it.cls === cls) it.dirty = true;
     if (it.t !== 'l') return;
     if (it.styleId === prev) it.styleId = id;
+    /* 解析期原样保留的 cssClass 行(类同时有 style 行的那条):类名跟着改,引号形态照旧 */
+    if (it.cssId === prev) {
+      it.cssId = id;
+      it.text = it.text.replace(/^(\s*cssClass\s+)(["']?)[^"'\s]+\2/i, (m, head, q) => head + q + id + q);
+    }
     if (it.clickId === prev) {
       it.clickId = id;
       it.text = it.text.replace(/^(\s*click\s+)\S+/i, (m, head) => head + id);

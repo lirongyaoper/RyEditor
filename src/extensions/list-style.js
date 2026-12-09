@@ -159,12 +159,19 @@ export function currentMarker(typeName, $from, depth, attrs) {
  * @returns {boolean} 是否有改动
  */
 export function setListAttrs(ed, typeName, changes) {
-  const { state } = ed;
+  const tr = ed.state.tr;
+  const touched = applyListAttrs(tr, ed.state, typeName, changes);
+  if (touched) ed.view.dispatch(tr.scrollIntoView());
+  return touched;
+}
+
+/* 纯事务版(2026-12-09 审计):供"先转列表再套样式"并进同一条 chain——
+   此前 ensureList 与 setListAttrs 各自 dispatch,一次操作要按两次 Ctrl+Z */
+export function applyListAttrs(tr, state, typeName, changes) {
   const type = state.schema.nodes[typeName];
   if (!type) return false;
-  const { from, to, $from } = state.selection;
+  const { from, to } = state.selection;
   const inner = listAt(state.selection, typeName);
-  const tr = state.tr;
   let touched = false;
   const apply = (pos, node) => {
     const next = { ...node.attrs };
@@ -190,7 +197,6 @@ export function setListAttrs(ed, typeName, changes) {
       return false;
     });
   }
-  if (touched) ed.view.dispatch(tr.scrollIntoView());
   return touched;
 }
 

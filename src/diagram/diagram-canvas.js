@@ -255,6 +255,9 @@ export class DiagramCanvas {
         const error = isEngineError(e) ? '绘图引擎加载失败,请刷新页面重试'
           : line ? '第 ' + line[1] + ' 行附近有语法错误' : (first || '语法有误');
         this.ctx.onState({ busy: false, hasImage: !!this.hasImage, error });
+        /* 渲染失败也要清 pendingEdit(2026-12-09 审计):pointerdown 见它即拦,
+           子类只在渲染成功时清——引擎加载失败/语法出错后添加节点,画布鼠标操作永久失效 */
+        this.pendingEdit = null;
         return false;
       });
   }
@@ -528,7 +531,8 @@ export class DiagramCanvas {
     let st = null;
     this.trackPointer(e, {
       move: (ev, moved) => { if (!moved) return; if (!st) st = this.dragStart(e, n); this.dragTo(st, ev); },
-      up: () => { if (!st) { if (sel) this.select(sel); return; } this.dragEnd(st); }
+      up: () => { if (!st) { if (sel) this.select(sel); return; } this.dragEnd(st); },
+      cancel: () => { if (st) this.dragCancel(st); }
     });
   }
 
@@ -816,24 +820,47 @@ export class DiagramCanvas {
    * @param {{move?:Function, up?:Function}} handlers
    */
   trackPointer(e, handlers) {
+    const pid = e.pointerId;
     const start = { x: e.clientX, y: e.clientY };
     let moved = false;
+    /* 这一次按住-拖动有没有被 Esc / 切工具中途取消(2026-12-09 审计):取消时框选矩形 / 虚影 / 连线草稿
+       已被收掉,但窗口上的监听还在——随后松手,up 回调不能当成"没拖动"去放一个默认大小的元素 */
+    this.gestureCancelled = false;
     const move = (ev) => {
+      /* 只跟随发起拖动的那根指针(2026-12-09 审计):多触屏时第二指的事件
+         此前会混进 move/up,第二指抬起即结束第一指的拖动 */
+      if (ev.pointerId !== pid) return;
       if (!moved && Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) > 5) moved = true;
       if (handlers.move) handlers.move(ev, moved);
     };
     const up = (ev) => {
+      if (ev.pointerId !== pid) return;
       window.removeEventListener('pointermove', move, true);
       window.removeEventListener('pointerup', up, true);
       window.removeEventListener('pointercancel', up, true);
       this.touching = false;
-      /* 触屏长按已经出过菜单:这一次按下不再当作"点一下"处理(否则菜单刚出来选中就被取消) */
-      if (this.skipUp) { this.skipUp = false; return; }
+      /* 触屏长按已经出过菜单 / 系统取消了指针:不当作"点一下",也不提交拖动,
+         但状态清理必须做(2026-12-09 审计):否则 connect/drag 卡死,后续鼠标操作全失效 */
+      if (this.skipUp) { this.skipUp = false; if (handlers.cancel) handlers.cancel(ev, moved); return; }
+      if (ev.type === 'pointercancel') { if (handlers.cancel) handlers.cancel(ev, moved); return; }
       if (handlers.up) handlers.up(ev, moved);
     };
     window.addEventListener('pointermove', move, true);
     window.addEventListener('pointerup', up, true);
     window.addEventListener('pointercancel', up, true);
+  }
+
+  /* 拖动取消(pointercancel / 长按出菜单):还原拖前坐标并重画,不提交(2026-12-09 审计)。
+     拖动期间只改了 DOM 与 scene 坐标,源码/布局块没动——render 从源码重建即回到拖前 */
+  dragCancel(st) {
+    this.draggingNode = false;
+    if (!st) return;
+    st.group.forEach((g) => { g.nd.x = g.x0; g.nd.y = g.y0; });
+    st.itemSnaps.forEach((s) => {
+      Object.keys(s.it).forEach((k) => { delete s.it[k]; });
+      Object.assign(s.it, JSON.parse(JSON.stringify(s.data)));
+    });
+    this.render();
   }
 
   /* 指针下方命中的节点 id(手柄/工具条等叠加层不算) */

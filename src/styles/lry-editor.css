@@ -996,6 +996,11 @@ body.lry-diagram-fs-on .lry-popover { z-index: 10080; }
   box-shadow: 0 6px 20px rgba(15, 23, 42, .28);
   user-select: none;
   -webkit-user-select: none;
+  /* 窄屏(2026-12-09 审计):条宽超出视口时定位钳制失效、右端按钮裁出屏外不可达;
+     与 ctxbar 同法限宽换行 */
+  max-width: calc(100vw - 16px);
+  flex-wrap: wrap;
+  justify-content: center;
 }
 .lry-bubble-btn {
   display: inline-flex;
@@ -1065,6 +1070,44 @@ body.lry-diagram-fs-on .lry-popover { z-index: 10080; }
   color: #cfe0ff; font-size: 12px; text-decoration: none; padding: 0 8px; line-height: 28px; border-radius: 5px;
 }
 .lry-ctx-link:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+
+/* ---- 粘贴选项浮条(2026-12-09 v1.9.0;Word / 飞书「粘贴选项」):贴入内容末尾下方的一行深色小按钮 ---- */
+.lry-paste-opt {
+  position: fixed;
+  z-index: 10050;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px 3px 8px;
+  background: #1f2733;
+  color: #e6edf5;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, .28);
+  font-size: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+  max-width: calc(100vw - 16px);
+  flex-wrap: wrap;
+  animation: lryPopIn .12s ease-out;
+  backdrop-filter: blur(8px);
+}
+.lry-paste-opt-ico { display: inline-flex; opacity: .75; margin-right: 4px; }
+.lry-paste-opt-ico svg { width: 15px; height: 15px; display: block; }
+.lry-paste-opt-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  background: transparent;
+  color: #e6edf5;
+  font: inherit;
+  font-size: 12px;
+  line-height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lry-paste-opt-btn:hover, .lry-paste-opt-btn:focus-visible { background: rgba(255, 255, 255, .14); color: #fff; outline: none; }
 
 /* ---- 表格列宽拖拽手柄(单元格右内侧;悬停/拖拽时显示蓝线) ---- */
 .lry-editor .ProseMirror table td,
@@ -1654,6 +1697,27 @@ body.lry-diagram-fs-on .lry-popover { z-index: 10080; }
 .lry-help p { margin: 0 0 10px; }
 .lry-help p:last-child { margin-bottom: 0; }
 .lry-help b { color: #1a1f29; }
+
+/* ---- 帮助 · 快捷键面板(2026-12-10 v1.9.0;飞书 / Notion 同款:可搜索、按用途分组) ---- */
+.lry-help-wrap { max-height: min(70vh, 680px); overflow-y: auto; padding-right: 4px; }
+.lry-keys-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.lry-keys-head .lry-input { flex: 1; min-width: 0; }
+.lry-keys-count { font-size: 12px; color: #7a8494; white-space: nowrap; }
+.lry-keys-group { margin: 0 0 12px; }
+.lry-keys-name { font-size: 12px; font-weight: 600; color: #5b6575; margin: 0 0 4px; }
+.lry-keys-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 16px; }
+.lry-keys-row { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 13px; color: #333a46; }
+.lry-keys-row kbd {
+  flex: none; min-width: 84px; text-align: center;
+  font: 12px/20px ui-monospace, SFMono-Regular, Consolas, "Courier New", monospace;
+  color: #333a46; background: #f1f3f6; border: 1px solid #d6dbe3; border-bottom-width: 2px; border-radius: 4px; padding: 0 6px;
+}
+.lry-keys-empty { color: #7a8494; font-size: 13px; padding: 10px 0; }
+.lry-keys-tips-title { font-size: 13px; font-weight: 600; color: #1a1f29; margin: 6px 0 8px; padding-top: 10px; border-top: 1px solid #e6e9ef; }
+@media (max-width: 560px) {
+  .lry-keys-rows { grid-template-columns: 1fr; }
+  .lry-keys-count { display: none; }
+}
 .lry-help code {
   padding: 1px 5px;
   border: 1px solid #e6e9f0;
@@ -1749,3 +1813,11 @@ body.lry-diagram-fs-on .lry-popover { z-index: 10080; }
 .lry-ls-row-label { font-size: 12px; color: #5a626e; flex: none; }
 .lry-ls-row .lry-input { width: 84px; }
 .lry-ls-apply { padding: 6px 10px; }
+
+/* ---------- 提示条兜底(宿主页面没有 layer.msg / LRY.toast 时;见 ui/dom.js 的 toast) ---------- */
+.lry-toast-box{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483000;display:flex;flex-direction:column;align-items:center;gap:8px;max-width:min(86vw,560px);pointer-events:none}
+.lry-toast{padding:9px 18px;border-radius:var(--radius-sm,6px);background:rgba(38,38,38,.92);color:#fff;font:13px/1.6 "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.18);opacity:0;transform:translateY(-6px);transition:opacity .2s,transform .2s;overflow-wrap:anywhere}
+.lry-toast-show{opacity:1;transform:none}
+.lry-toast-out{opacity:0;transform:translateY(-6px)}
+.lry-toast-error{background:rgba(196,42,42,.94)}
+.lry-toast-success{background:rgba(40,142,84,.94)}

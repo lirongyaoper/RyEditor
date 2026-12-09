@@ -12,6 +12,7 @@
  *   标题目录指纹——换了一篇文稿(同一路径的新建页)指纹对不上就不会误折叠;只读实例不折叠、不记录
  */
 import { Plugin, PluginKey, TextSelection, NodeSelection, Selection } from '@tiptap/pm/state';
+import { Mapping } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { Extension } from '@tiptap/core';
 
@@ -321,6 +322,38 @@ export function remapHeadingFolds(tr, pairs) {
   if (pairs && pairs.length) tr.setMeta(foldKey, { remap: pairs });
 }
 
+/* 在"一步整体替换"的新旧内容之间找回某个节点的新位置(2026-12-09 审计)。
+   标题连同它外面的容器被一步换掉时(选项卡增删页签会重建整块、行柄菜单把容器整块换成别的容器),
+   ProseMirror 把被替换区间里的位置一律映射到换入内容的末尾——按它去找"原标题"找到的是容器,折叠态就被丢了。
+   这里不靠位置:新旧子节点先按"对象相同"对位(没动过的子块是原样复用的,对象不变),对不上的退回
+   同下标且同类型,再下钻一层。rel 是目标节点在旧内容里的偏移(必须正好是某个子节点的起点);找不到返回 -1 */
+function alignNode(oldFrag, newFrag, rel) {
+  const same = new Map();
+  for (let i = 0; i < newFrag.childCount; i++) {
+    const c = newFrag.child(i);
+    if (!same.has(c)) same.set(c, i);
+  }
+  const newStart = (j) => {
+    let s = 0;
+    for (let k = 0; k < j; k++) s += newFrag.child(k).nodeSize;
+    return s;
+  };
+  let o = 0;
+  for (let i = 0; i < oldFrag.childCount; i++) {
+    const child = oldFrag.child(i);
+    if (rel < o + child.nodeSize) {
+      let j = same.has(child) ? same.get(child) : -1;
+      if (j < 0 && i < newFrag.childCount && newFrag.child(i).type === child.type) j = i;
+      if (j < 0) return -1;
+      if (rel === o) return newStart(j);
+      const inner = alignNode(child.content, newFrag.child(j).content, rel - o - 1);
+      return inner < 0 ? -1 : newStart(j) + 1 + inner;
+    }
+    o += child.nodeSize;
+  }
+  return -1;
+}
+
 /**
  * 折叠 / 展开一个标题板块。只发一笔带 meta 的事务:不进撤销历史,文档数据不变。
  * @param {import('@tiptap/core').Editor} editor
@@ -625,6 +658,64 @@ export const OutlinePanel = Extension.create({
       return found;
     };
 
+    /* 文档变化:按原标题把折叠态对回新位置(纯函数,不写记录;整块搬运与其余编辑共用)。
+       - 末尾映射到新文档后,它前面那个节点就是原标题(标题里改字、标题前插入、标题开头插入内容、
+         分栏同步整块重建标题,都成立)
+       - 原标题被删(连着前后的块一起删、并进上一段):末尾映射到删除点,前面那个节点不再是它 → 丢掉折叠态。
+         以前按起点映射:删掉一个折叠中的章节,落在这个位置上的下一章被错误收起;
+         在折叠标题开头插入内容,折叠态又错落到新插进来的标题上 */
+    const trackFolds = (tr, folded) => {
+      const s = new Set();
+      folded.forEach((p) => {
+        const old = tr.before.nodeAt(p);
+        if (!isHeading(old)) return;
+        /* 原标题所在区间被"超出标题范围"的一步盖住、而替换进来的内容里没有标题:
+           标题被删(跨块选区删除、并进上一段、连同正文一起删)→ 折叠态作废 */
+        let removed = false;
+        for (const st of tr.steps) {
+          if (typeof st.from !== 'number' || st.from >= p + old.nodeSize || st.to <= p) continue;
+          if (st.from >= p + 1 && st.to <= p + old.nodeSize - 1) continue; /* 只动了标题文字内部 */
+          if (!(st.slice && hasHeadingDeep(st.slice.content))) { removed = true; break; }
+        }
+        if (removed) return;
+        /* 标题连同外面的容器被一步整体替换(2026-12-09 审计):选项卡「添加 / 删除 / 移动页签」重建整个选项卡块,
+           面板里折叠着的标题按位置映射会落到块外面,此前整个板块悄然展开。按新旧内容对位把它找回来 */
+        let at = -1;
+        for (let i = 0; i < tr.steps.length; i++) {
+          const st = tr.steps[i];
+          if (!(st.slice && typeof st.from === 'number' && typeof st.to === 'number')) continue;
+          if (st.slice.openStart || st.slice.openEnd) continue; /* 开口片段会与两侧内容合并,对位不成立 */
+          if (st.from > p || st.to < p + old.nodeSize) continue;
+          if (st.from === p && st.to === p + old.nodeSize) break; /* 恰好只换了这一个标题:走下面的通用规则 */
+          if (!hasHeadingDeep(st.slice.content)) continue;
+          const rel = alignNode(tr.before.cut(st.from, st.to), st.slice.content, p - st.from);
+          if (rel < 0) break;
+          /* 对位结果是这一步之后文档里的坐标,再映射过同一事务里后面的步骤 */
+          const later = new Mapping(tr.steps.slice(i + 1).map((x) => x.getMap()));
+          const q = later.map(st.from + rel, 1);
+          if (isHeading(tr.doc.nodeAt(q))) at = q;
+          break;
+        }
+        if (at < 0) {
+          /* 标题"内部最后一个位置"(+1 偏向)映射到新文档:标题还在的话,它后面紧跟的就是这个标题的收尾 */
+          const q = tr.mapping.map(p + old.nodeSize - 1, 1);
+          if (q < 0 || q >= tr.doc.content.size) return;
+          let nb = tr.doc.resolve(q).nodeBefore;
+          let e = q;
+          if (!isHeading(nb)) { e = q + 1; nb = tr.doc.resolve(e).nodeBefore; }
+          if (!isHeading(nb)) return;
+          at = e - nb.nodeSize;
+          /* 标题内部的第一个位置(+1 偏向)映射后必须仍落在这个标题的范围里——否则"它后面那个节点"
+             只是删掉原标题之后碰巧占在这个位置的别的标题 */
+          const b = tr.mapping.map(p + 1, 1);
+          if (b <= at || b > e) return; /* 必须落在这个标题的范围之内 */
+        }
+        if (!sectionHasBody(tr.doc, at)) return;
+        s.add(at);
+      });
+      return s;
+    };
+
     return [
       new Plugin({
         key: foldKey,
@@ -643,9 +734,14 @@ export const OutlinePanel = Extension.create({
                 s = new Set(value.folded);
                 meta.unfold.forEach((p) => s.delete(p));
               } else if (Array.isArray(meta.remap)) {
-                /* 块移动:同一个事务里删了再插,位置映射认不出"还是它"——由搬运的一方直接报新旧位置 */
-                s = new Set(value.folded);
-                meta.remap.forEach(([from, to]) => { if (s.has(from)) { s.delete(from); s.add(to); } });
+                /* 块移动:同一个事务里删了再插,位置映射认不出"还是它"——由搬运的一方直接报新旧位置。
+                   没被搬运的折叠位是被顶开、跟着位移的其它板块,照通用规则映射(2026-12-09 审计):
+                   此前它们留在旧坐标——落空就静默展开,恰好压在别的标题上就把无关的板块错误收起 */
+                const moved = new Set(meta.remap.map((pair) => pair[0]));
+                s = tr.docChanged ? trackFolds(tr, new Set([...value.folded].filter((p) => !moved.has(p)))) : new Set();
+                /* 搬走的标题直接落到新位置;不能再去删它的旧位置——被顶开的板块挪过来之后,新位置
+                   可能正好就是它腾出来的那个数(两个等宽板块换位时必然如此) */
+                meta.remap.forEach(([from, to]) => { if (value.folded.has(from)) s.add(to); });
               }
               if (!s) return value;
               writeRecord(editor, tr.doc, s);
@@ -662,40 +758,7 @@ export const OutlinePanel = Extension.create({
               return { folded: s }; /* 换成别的文稿:旧位置全部作废 */
             }
             if (!value.folded.size) return value;
-            /* 文档变化:按原标题的"末尾"认回它(2026-12-08 审计改写)。
-               - 末尾映射到新文档后,它前面那个节点就是原标题(标题里改字、标题前插入、标题开头插入内容、
-                 分栏同步整块重建标题,都成立)
-               - 原标题被删(连着前后的块一起删、并进上一段):末尾映射到删除点,前面那个节点不再是它 → 丢掉折叠态。
-                 以前按起点映射:删掉一个折叠中的章节,落在这个位置上的下一章被错误收起;
-                 在折叠标题开头插入内容,折叠态又错落到新插进来的标题上 */
-            const s = new Set();
-            value.folded.forEach((p) => {
-              const old = tr.before.nodeAt(p);
-              if (!isHeading(old)) return;
-              /* 原标题所在区间被"超出标题范围"的一步盖住、而替换进来的内容里没有标题:
-                 标题被删(跨块选区删除、并进上一段、连同正文一起删)→ 折叠态作废 */
-              let removed = false;
-              for (const st of tr.steps) {
-                if (typeof st.from !== 'number' || st.from >= p + old.nodeSize || st.to <= p) continue;
-                if (st.from >= p + 1 && st.to <= p + old.nodeSize - 1) continue; /* 只动了标题文字内部 */
-                if (!(st.slice && hasHeadingDeep(st.slice.content))) { removed = true; break; }
-              }
-              if (removed) return;
-              /* 标题"内部最后一个位置"(+1 偏向)映射到新文档:标题还在的话,它后面紧跟的就是这个标题的收尾 */
-              const q = tr.mapping.map(p + old.nodeSize - 1, 1);
-              if (q < 0 || q >= tr.doc.content.size) return;
-              let nb = tr.doc.resolve(q).nodeBefore;
-              let e = q;
-              if (!isHeading(nb)) { e = q + 1; nb = tr.doc.resolve(e).nodeBefore; }
-              if (!isHeading(nb)) return;
-              const at = e - nb.nodeSize;
-              /* 标题内部的第一个位置(+1 偏向)映射后必须仍落在这个标题的范围里——否则"它后面那个节点"
-                  只是删掉原标题之后碰巧占在这个位置的别的标题 */
-              const b = tr.mapping.map(p + 1, 1);
-              if (b <= at || b > e) return; /* 必须落在这个标题的范围之内 */
-              if (!sectionHasBody(tr.doc, at)) return;
-              s.add(at);
-            });
+            const s = trackFolds(tr, value.folded);
             writeRecord(editor, tr.doc, s);
             return { folded: s };
           }

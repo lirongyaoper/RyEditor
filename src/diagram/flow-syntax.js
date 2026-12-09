@@ -30,6 +30,9 @@ const DIRECTION_RE = /^direction\s+(TD|TB|LR|RL|BT)\s*$/i;
 const EXTRA_RE = /^(classDef|class|linkStyle|click|accTitle|accDescr|href|call|default)\b/i;
 /* 声明以逗号或分号分隔;fill 归模型(配色),其余声明原样留在 style 行里 */
 const FILL_RE = /(^|[;,])\s*fill\s*:\s*([^,;]+?)\s*(?=[,;]|$)/i;
+/* fill 值白名单(2026-12-09 审计):style 行的 fill 会进工具条色块的 style 属性,
+   任意串(如 red" onmouseover="alert(1))可注入事件属性。只收 #hex / rgb(a) / 纯字母色名 */
+const FILL_OK = /^(?:#[0-9a-f]{3,8}|rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(?:,\s*[\d.]+\s*)?\)|[a-z]{3,20})$/i;
 
 /* 画布可切换的九种形状:open/close 为 Mermaid 定界 */
 export const SHAPES = {
@@ -202,13 +205,16 @@ const EDGE_MID_TEXT = /^\s+(?:"([^"]*)"|([^|\s"][^|]*?))\s*(?:(-{2,}|-\.+(?:-+\.
  * @returns {{type:string,label:string,end:number}|null}
  */
 export function readEdge(s, i) {
-  let m = EDGE_START_HEAD.exec(s.slice(i));
+  /* 窗口截断(2026-12-09 审计):连线记号与居中文字的回溯正则对超长点串/交替横点串
+     是二次方乃至指数级耗时(32k 个点实测 342ms,1MB 单行数分钟)。合法连线远短于 2000 字符,
+     截窗把回溯限定在常数内;超长的病态行认不出连线,按原样语句保留,内容不丢 */
+  let m = EDGE_START_HEAD.exec(s.slice(i, i + 2000));
   let leftHead = '';
   let head = '';
   let n;
   if (m) { leftHead = m[1] || ''; head = m[2]; n = m[0].length; }
   else {
-    m = EDGE_START.exec(s.slice(i));
+    m = EDGE_START.exec(s.slice(i, i + 2000));
     if (!m) return null;
     n = m[0].length;
   }
@@ -223,7 +229,7 @@ export function readEdge(s, i) {
     label = decodeLabel(r.text);
     j = r.end;
   } else if (!head && !leftHead) {
-    const t = EDGE_MID_TEXT.exec(s.slice(j));
+    const t = EDGE_MID_TEXT.exec(s.slice(j, j + 2000));
     if (t) {
       label = decodeLabel(t[1] !== undefined ? t[1] : t[2]);
       if (t[5]) { head = '>'; dotted = true; } /* -. 文字 .-> */
@@ -343,7 +349,7 @@ export function parseFlow(src) {
       }
       if (spec) for (const a of left) for (const b of list) edges.push({ from: refs[a].id, to: refs[b].id, type: spec.type, label: spec.label, comment: comment || '' });
       left = list;
-      if (i >= t.length) return { refs, edges, text: t };
+      if (i >= t.length) return { refs, edges, text: t, comment: comment || '' };
       const e = readEdge(t, i);
       if (!e) return null;
       spec = e;
@@ -394,7 +400,7 @@ export function parseFlow(src) {
     const stm = STYLE_RE.exec(rawT);
     if (stm) {
       const fill = FILL_RE.exec(stm[2]);
-      if (fill && !stm[1].includes(',')) {
+      if (fill && FILL_OK.test(fill[2].trim()) && !stm[1].includes(',')) {
         styles.push({ item: put({ t: 'l', text: rawT, styleId: stm[1] }), id: stm[1], fill: fill[2].replace(/\s*!important\s*$/i, ''), rest: stm[2].replace(FILL_RE, '$1').replace(/^[,;\s]+|[,;\s]+$/g, '') });
         continue;
       }
@@ -406,7 +412,9 @@ export function parseFlow(src) {
     if (!cut.parts.length) continue;
     const scanned = [];
     for (const part of cut.parts) {
-      const r = scan(part, cut.comment);
+      /* 行尾注释只归这一行的最后一段语句(2026-12-09 审计):纯定义语句要把它带出去,
+         同一行用分号写了多段的话,每段都带会在回写时重复 */
+      const r = scan(part, part === cut.parts[cut.parts.length - 1] ? cut.comment : '');
       if (!r) { scanned.length = 0; break; }
       scanned.push(r);
     }
@@ -416,7 +424,9 @@ export function parseFlow(src) {
       continue;
     }
     scanned.forEach((r) => {
-      const item = r.edges.length ? { t: 'e', idx: [] } : { t: 'd', refs: [] };
+      /* 纯定义语句也记住行尾注释(A[开始] %% 入口节点,勿删):此前只有连线带注释,
+         节点定义行的注释在任何一次画布编辑(改文字 / 增删 / 配色)后都被静默丢掉 */
+      const item = r.edges.length ? { t: 'e', idx: [] } : { t: 'd', refs: [], comment: r.comment };
       r.refs.forEach((ref) => {
         const reg = register(ref, item);
         if (item.refs) item.refs.push({ node: reg.node, raw: r.text.slice(ref.start, ref.end), absorbed: reg.absorbed });
@@ -470,17 +480,43 @@ function styleLine(n) {
   return 'style ' + n.id + ' fill:' + n.fill + (n.styleRest ? ',' + n.styleRest : '');
 }
 
-function emitItems(items, pad, out, model) {
-  items.forEach((it) => {
+/* model.nodes 按首次出现的连线语句归组(2026-12-09 审计):emitItems 此前对每条连线语句都把 model.nodes
+   全量 filter 一遍,大图(万级节点 / 两万条连线)一次序列化就是 O(节点数 × 语句数)——2 万条线要 6 秒。
+   每次序列化现建(同一个 model 对象在编辑之间会被增删,不能缓存) */
+function indexFirsts(model) {
+  const byFirst = new Map();
+  model.nodes.forEach((n) => {
+    let a = byFirst.get(n.first);
+    if (!a) byFirst.set(n.first, (a = []));
+    a.push(n);
+  });
+  return byFirst;
+}
+
+function emitItems(items, pad, out, model, byFirst) {
+  /* 显式栈代替递归(2026-12-09 审计):12000 层 subgraph 解析没问题(迭代),
+     首次编辑序列化却 RangeError 栈溢出,键盘路径无 try/catch 异常直抛 */
+  const stack = [{ list: items, pad, i: 0, end: null }];
+  while (stack.length) {
+    const fr = stack[stack.length - 1];
+    if (fr.i >= fr.list.length) {
+      if (fr.end !== null) out.push(fr.end);
+      stack.pop();
+      continue;
+    }
+    const it = fr.list[fr.i++];
+    const pad = fr.pad;
     if (it.t === 'g') {
       out.push(pad + it.g.head);
-      emitItems(it.g.items, pad + '  ', out, model);
-      out.push(pad + 'end');
+      /* 子图缩进封顶(2026-12-09 审计):逐层加 2 格且没有上限,深嵌套的产物体积是 O(深度²)——
+         6000 层子图的 110KB 源码,一次编辑就变成 69MB,join 时内存再翻倍。
+         封顶 40 格(20 层以内与原来逐字相同);Mermaid 靠 end 配对、不看缩进,超深的层共用同一档缩进只是外观 */
+      stack.push({ list: it.g.items, pad: pad.length < 40 ? pad + '  ' : pad, i: 0, end: pad + 'end' });
     } else if (it.t === 'e') {
       /* 这条语句里首次出现的节点(model.nodes 的顺序 = 原句里的出现顺序)。一条连线一行之后,
          若按行内联定义得到的先后与原句不一致(扇出 A & B --> C & D 会变成 A、C、B、D),
          就先按原顺序逐个定义、连线行只写 id——节点先后会影响自动排版 */
-      const firsts = model.nodes.filter((n) => n.first === it);
+      const firsts = byFirst.get(it) || [];
       const inlineOrder = [];
       it.idx.forEach((i) => {
         const e = model.edges[i];
@@ -494,48 +530,63 @@ function emitItems(items, pad, out, model) {
       it.idx.forEach((i) => { const e = model.edges[i]; if (e) out.push(pad + edgeLine(e, write)); });
     } else if (it.t === 'd') {
       /* 一行只写一个节点定义(多个定义挤在一行不是 Mermaid 的可靠写法);后置定义原样保留 */
+      const before = out.length;
       it.refs.forEach((r) => {
         if (r.absorbed || !model.byId[r.node.id]) return;
         out.push(pad + (r.node.first === it ? nodeDef(r.node) : (r.raw || r.node.id)));
       });
+      /* 行尾注释跟在这一语句的最后一条定义后面(2026-12-09 审计) */
+      if (it.comment && out.length > before) out[out.length - 1] += ' ' + it.comment;
     } else if (it.t === 'l') {
       if (it.styleId) {
         const n = model.byId[it.styleId];
-        if (!n) return; /* 节点已删除 */
-        if (n.fill) out.push(pad + styleLine(n));
-        else if (n.styleRest) out.push(pad + 'style ' + n.id + ' ' + n.styleRest); /* 配色改回主题默认:只留其余声明 */
+        if (n) { /* 节点已删除则跳过 */
+          if (n.fill) out.push(pad + styleLine(n));
+          else if (n.styleRest) out.push(pad + 'style ' + n.id + ' ' + n.styleRest); /* 配色改回主题默认:只留其余声明 */
+        }
       } else out.push(pad + it.text);
     }
-  });
+  }
 }
 
 export function serializeFlow(model) {
   const out = [];
   out.push(...model.lead);
   out.push(model.keyword + ' ' + model.direction);
-  emitItems(model.items, '', out, model);
-  /* 还没有 style 行、却设了配色的节点(画布里新建或新上色):补在最后 */
-  model.nodes.forEach((n) => {
-    if (!n.fill) return;
-    const has = (items) => items.some((it) => it.t === 'g' ? has(it.g.items) : (it.t === 'l' && it.styleId === n.id));
-    if (!has(model.items)) out.push(styleLine(n));
-  });
+  emitItems(model.items, '', out, model, indexFirsts(model));
+  /* 还没有 style 行、却设了配色的节点(画布里新建或新上色):补在最后。
+     全文走一遍先收齐"已有 style 行的节点"(2026-12-09 审计):此前对每个带配色的节点都把全文再走一遍,
+     与上面的 filter 是同一种二次方;同时显式栈,深嵌套子图不递归 */
+  const styled = new Set();
+  const lst = [model.items];
+  while (lst.length) {
+    const list = lst.pop();
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (it.t === 'g') lst.push(it.g.items);
+      else if (it.t === 'l' && it.styleId) styled.add(it.styleId);
+    }
+  }
+  model.nodes.forEach((n) => { if (n.fill && !styled.has(n.id)) out.push(styleLine(n)); });
   return out.join('\n');
 }
 
 /** 下一个可用的新节点 id:n1、n2…(避开已有节点、原样语句与子图标题里出现过的) */
 export function nextNodeId(model) {
   const used = new Set(model.usedNums || []);
-  const scan = (items) => items.forEach((it) => {
-    if (it.t === 'g') {
-      /* 子图也占名字(subgraph n3[…]):撞上时连线接到子图框上,而不是节点(2026-12-08 审计) */
-      for (const m of it.g.head.matchAll(/\bn(\d+)\b/g)) used.add(+m[1]);
-      scan(it.g.items);
-    }
-    else if (it.t === 'l') { for (const m of it.text.matchAll(/\bn(\d+)\b/g)) used.add(+m[1]); }
-    else if (it.t === 'd') { it.refs.forEach((r) => { for (const m of (r.raw || '').matchAll(/\bn(\d+)\b/g)) used.add(+m[1]); }); }
-  });
-  scan(model.items || []);
+  /* 显式栈代替递归(2026-12-09 审计):万层嵌套子图上新建节点,这里的 scan 递归栈溢出 */
+  const st = [model.items || []];
+  while (st.length) {
+    st.pop().forEach((it) => {
+      if (it.t === 'g') {
+        /* 子图也占名字(subgraph n3[…]):撞上时连线接到子图框上,而不是节点(2026-12-08 审计) */
+        for (const m of it.g.head.matchAll(/\bn(\d+)\b/g)) used.add(+m[1]);
+        st.push(it.g.items);
+      }
+      else if (it.t === 'l') { for (const m of it.text.matchAll(/\bn(\d+)\b/g)) used.add(+m[1]); }
+      else if (it.t === 'd') { it.refs.forEach((r) => { for (const m of (r.raw || '').matchAll(/\bn(\d+)\b/g)) used.add(+m[1]); }); }
+    });
+  }
   let k = 1;
   while (used.has(k)) k++;
   used.add(k);
@@ -587,18 +638,27 @@ function flowPrune(model, predEdge, goneNode) {
     if (predEdge(e, i)) map[i] = -1;
     else { map[i] = keep.length; keep.push(e); }
   });
+  const oldEdges = model.edges;
   model.edges = keep;
-  const walk = (items) => {
+  /* 显式栈代替递归(2026-12-09 审计):万层嵌套子图在画布上删一个节点 / 一条线,
+     这里按子图层级递归,栈溢出直抛。各列表互不依赖,处理先后无所谓 */
+  const st = [model.items];
+  while (st.length) {
+    const items = st.pop();
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
-      if (it.t === 'g') { walk(it.g.items); continue; }
+      if (it.t === 'g') { st.push(it.g.items); continue; }
       if (it.t === 'e') {
-        it.idx = it.idx.map((x) => map[x]).filter((x) => x >= 0);
+        const before = it.idx;
+        it.idx = before.map((x) => map[x]).filter((x) => x >= 0);
         if (it.idx.length) continue;
-        /* 这条连线语句没了:但节点可能是在这里首次定义的——换成一条纯定义语句保住定义 */
+        /* 这条连线语句没了:但节点可能是在这里首次定义的——换成一条纯定义语句保住定义。
+           语句的行尾注释跟着落到定义行上(2026-12-09 审计) */
         const defs = model.nodes.filter((n) => n.first === it);
         if (defs.length) {
           const d = { t: 'd', refs: defs.map((n) => ({ node: n, raw: '', absorbed: false })), in: items };
+          const cmt = before.map((x) => oldEdges[x] && oldEdges[x].comment).filter(Boolean).pop();
+          if (cmt) d.comment = cmt;
           defs.forEach((n) => { n.first = d; });
           items[i] = d;
         } else items.splice(i, 1);
@@ -622,8 +682,7 @@ function flowPrune(model, predEdge, goneNode) {
         }
       }
     }
-  };
-  walk(model.items);
+  }
 }
 
 export function flowRemoveNode(model, id) {
@@ -644,18 +703,23 @@ export function flowReconnect(model, index, from, to) {
   if (!e) return false;
   e.from = from;
   e.to = to;
-  const rescue = (items) => {
-    items.forEach((it) => {
-      if (it.t === 'g') { rescue(it.g.items); return; }
-      if (it.t !== 'e' || it.idx.indexOf(index) < 0) return;
-      const lost = model.nodes.filter((n) => n.first === it && !it.idx.some((i) => { const x = model.edges[i]; return x && (x.from === n.id || x.to === n.id); }));
-      if (!lost.length) return;
+  /* 显式栈代替递归(2026-12-09 审计):深嵌套子图里改接一条线同样栈溢出。
+     各连线语句的"丢失定义"只与它自己有关,先后无所谓;在当前项前插入定义后跳过它继续 */
+  const st = [model.items];
+  while (st.length) {
+    const items = st.pop();
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it.t === 'g') { st.push(it.g.items); continue; }
+      if (it.t !== 'e' || it.idx.indexOf(index) < 0) continue;
+      const lost = model.nodes.filter((n) => n.first === it && !it.idx.some((k) => { const x = model.edges[k]; return x && (x.from === n.id || x.to === n.id); }));
+      if (!lost.length) continue;
       const d = { t: 'd', refs: lost.map((n) => ({ node: n, raw: '', absorbed: false })), in: items };
       lost.forEach((n) => { n.first = d; });
-      items.splice(items.indexOf(it), 0, d);
-    });
-  };
-  rescue(model.items);
+      items.splice(i, 0, d);
+      i++;
+    }
+  }
   return true;
 }
 

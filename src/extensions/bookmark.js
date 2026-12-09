@@ -14,7 +14,7 @@
  */
 import { Node } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { hostOf } from '../ui/url.js';
+import { hostOf, existingUrlError } from '../ui/url.js';
 
 const bookmarkMouseKey = new PluginKey('lryBookmarkMouse');
 
@@ -41,6 +41,9 @@ export const LryBookmark = Node.create({
       getAttrs: (el) => {
         const a = el.querySelector('a.lry-bookmark-link') || el.querySelector('a');
         const href = a ? (a.getAttribute('href') || '').trim() : '';
+        /* 协议白名单(2026-12-09 审计):javascript:/data: 的书签卡不解析,
+           否则导出 HTML / 预览 / 本地草稿路径不受服务端存库净化保护 */
+        if (href && existingUrlError(href)) return false;
         const titleEl = el.querySelector('.lry-bookmark-title');
         const descEl = el.querySelector('.lry-bookmark-desc');
         const urlEl = el.querySelector('.lry-bookmark-url');
@@ -48,7 +51,9 @@ export const LryBookmark = Node.create({
         const title = titleEl ? titleEl.textContent.trim() : (a ? a.textContent.trim() : '');
         const desc = descEl ? descEl.textContent.trim() : '';
         const site = (urlEl ? urlEl.textContent.trim() : '') || hostOf(href);
-        const icon = iconEl ? (iconEl.getAttribute('src') || '').trim() : '';
+        let icon = iconEl ? (iconEl.getAttribute('src') || '').trim() : '';
+        /* 载入已有内容:地址里的空格不算错(文件名带空格的老图),只看协议 */
+        if (icon && existingUrlError(icon) && !/^data:image\/(?:png|jpe?g|gif|webp|bmp)[;,]/i.test(icon)) icon = '';
         return { href, title: title || site || href, desc, icon, site };
       }
     }];

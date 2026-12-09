@@ -32,10 +32,12 @@ export function pasteBeforeHeading(view, slice) {
   const tr = view.state.tr;
   try {
     tr.insert(at, frag);
+    /* 选区也放在 try 里(2026-12-09 审计):片段被裁剪、实际插入量少于 frag.size 时,resolve 越界抛 RangeError,
+       此前从 handlePaste 一路抛成未捕获异常,整次粘贴中断;现在同样交回默认行为 */
+    tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(at + frag.size, tr.doc.content.size)), -1));
   } catch (e) {
     return false; /* 插不进这个位置(片段与标题所在的容器不兼容):交回默认行为 */
   }
-  tr.setSelection(TextSelection.near(tr.doc.resolve(at + frag.size), -1));
   tr.scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste');
   view.dispatch(tr);
   return true;

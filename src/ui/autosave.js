@@ -116,6 +116,16 @@ export function mountAutosave(inst) {
     timer = setTimeout(save, 2000);
   };
   inst.editor.on('update', onUpdate);
+  /* 离开页面前把还没到点的草稿落盘(2026-12-10 v1.9.0):草稿是 2 秒防抖写的,敲完最后几个字立刻关标签页 /
+     刷新 / 跳转(移动端切后台被系统回收也一样),这 2 秒内的输入就不在草稿里 */
+  const onPageHide = () => {
+    if (!timer) return;
+    clearTimeout(timer);
+    timer = null;
+    if (inst.editor.isDestroyed) return;
+    save();
+  };
+  window.addEventListener('pagehide', onPageHide);
 
   /* 恢复条 */
   const saved = readJson(baseKey, null);
@@ -274,12 +284,13 @@ export function mountAutosave(inst) {
      那时 defaultPrevented 一定是 false,只能等冒泡阶段(晚于表单自己的 onsubmit)再看 */
   const onSubmitClear = (e) => { if (e && e.defaultPrevented) return; clearDraft(); };
   if (inst.form) inst.form.addEventListener('submit', onSubmitClear, false);
-  const origDestroy = inst.destroy.bind(inst);
-  inst.destroy = function () {
+  /* 清理挂在实例上,由实例的收尾函数(index.js 的 teardown)调用(2026-12-10 复审):此前是包一层 inst.destroy,
+     创建中途失败的回滚不经过它,pagehide 与表单 submit 两个监听留在页面里 */
+  inst._autosaveCleanup = () => {
     clearDraft();
+    window.removeEventListener('pagehide', onPageHide);
     inst.editor.off('update', onUpdate);
     if (inst.form) inst.form.removeEventListener('submit', onSubmitClear, false);
     if (histBtn && histBtn.parentNode) histBtn.remove();
-    origDestroy();
   };
 }

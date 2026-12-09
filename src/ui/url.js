@@ -9,10 +9,24 @@ export function normalizeHref(raw) {
   let href = String(raw || '').trim();
   if (!href) return { href: '', error: '请填写链接地址' };
   if (/^www\./i.test(href)) href = 'https://' + href;
-  if (/[\s<>"']/.test(href)) return { href: '', error: '链接地址不能包含空格或引号' };
+  /* 空白、引号、控制字符一律拒绝(用户在对话框里输入的地址不该带这些;既有契约)。
+     控制字符这一条是 2026-12-09 审计加的:前导 C0 + javascript: 协议正则失配后曾被当相对路径放行,
+     浏览器按 URL 规范剥掉前导 C0 后 javascript: 复活。
+     这里只管"用户输入":从库里读出来的既有内容走下面的 existingUrlError */
+  if (/[\s<>"'\x00-\x1F\x7F]/.test(href)) return { href: '', error: '链接地址不能包含空格、引号或控制字符' };
   const m = /^([a-z][a-z0-9+.\-]*):/i.exec(href);
   if (m && !/^(https?|ftps?|mailto|tel)$/i.test(m[1])) return { href: '', error: '仅支持 http / https / mailto 等安全协议' };
   return { href };
+}
+
+/* 载入已有内容时的地址校验(2026-12-10 复审):协议白名单与 normalizeHref 是同一套,但不因为地址里有空格就拒。
+   文件名带空格的老地址(my pic.png,浏览器会自动做百分号编码、本来能正常显示)在对话框里填进去该被提示;
+   可它是从库里读出来的既有内容——拒了就是整张书签卡 / 整张文件卡在载入时静默消失。
+   只判"能不能放行",地址本身原样保留
+   @returns {string} 不能放行时给出原因;能放行返回空串 */
+export function existingUrlError(raw) {
+  const s = String(raw == null ? '' : raw);
+  return normalizeHref(s.replace(/ /g, '%20')).error || '';
 }
 
 /* 媒体/附件/图片地址:在链接校验之上再排除 mailto:/tel:(它们不是可嵌入资源) */

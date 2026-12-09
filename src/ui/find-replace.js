@@ -69,19 +69,31 @@ export function collectMatches(doc, query, opts) {
       }
     }
   };
+  /* 行内节点里的文字(状态卡 span.lry-status 这类"带内容的行内节点",2026-12-09 晚复审):
+     它不是文本块、也不是原子,里面的字是可编辑的正文——此前被当成行内原子一刀切开,
+     查找搜不到、「全部替换」替换完提示成功而状态卡里的旧词原样残留 */
+  const walkInline = (inlineNode, start, sink) => {
+    inlineNode.forEach((child, offset) => {
+      if (child.isText && child.text) sink(child, start + offset);
+      else if (!child.isAtom && child.isInline && child.content.size) walkInline(child, start + offset + 1, sink);
+      else sink(null, 0);
+    });
+  };
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
     let text = '';
     let starts = [];
     const base = pos + 1;
     /* 遇行内原子(图片/硬换行/行内公式等)分段扫描:避免跨原子拼成假匹配或算错 to 误删原子 */
+    const sink = (t, at) => {
+      if (!t) { if (text) { scanRun(text, starts); text = ''; starts = []; } return; }
+      for (let i = 0; i < t.text.length; i++) starts.push(at + i);
+      text += t.text;
+    };
     node.forEach((child, offset) => {
-      if (child.isText && child.text) {
-        for (let i = 0; i < child.text.length; i++) starts.push(base + offset + i);
-        text += child.text;
-      } else {
-        if (text) { scanRun(text, starts); text = ''; starts = []; }
-      }
+      if (child.isText && child.text) sink(child, base + offset);
+      else if (!child.isAtom && child.isInline && child.content.size) walkInline(child, base + offset + 1, sink);
+      else sink(null, 0);
     });
     if (text) scanRun(text, starts);
     return false; /* 不下钻文本块子节点 */
@@ -330,14 +342,18 @@ export function mountFindReplace(inst) {
     bar.style.display = '';
     if (opts.replace) rowRep.hidden = false;
     const sel = ed.state.selection;
-    if (!sel.empty) {
-      const t = ed.state.doc.textBetween(sel.from, sel.to, '\n');
-      if (t && t.length <= 200) qIn.value = t;
-    } else if (lastQuery) {
-      qIn.value = lastQuery;
-    }
+    /* 选区 seeding(2026-12-09 审计):≤200 字的选区作查询词,当前项取"所选位置起的第一个匹配"——
+       此前一律 selectMatch(0) 跳到全文首处,所选文字在文中靠后时选区被塌缩到别处;
+       超长选区(全选等)不作查询词、也不动选区,只开条 */
+    const selText = sel.empty ? '' : ed.state.doc.textBetween(sel.from, sel.to, '\n');
+    const seed = selText && selText.length <= 200;
+    if (seed) qIn.value = selText;
+    else if (sel.empty && lastQuery) qIn.value = lastQuery;
     search();
-    if (!sel.empty && st.active >= 0) selectMatch(st.active, false);
+    if (seed && st.active >= 0) {
+      const idx = st.matches.findIndex((m) => m.from >= sel.from);
+      if (idx >= 0) selectMatch(idx, false);
+    }
     qIn.focus();
     qIn.select();
   };

@@ -255,20 +255,40 @@ export function tidyLayout(list) {
   if (!n) return [];
   const sub = new Array(n), out = new Array(n);
   const gapX = (d) => MIND_GAP_X[Math.min(d, MIND_GAP_X.length - 1)];
-  const measure = (i) => {
-    const c = list[i].children;
-    if (!c.length) { sub[i] = list[i].h; return; }
-    let s = 0;
-    c.forEach((j, k) => { measure(j); s += sub[j] + (k ? MIND_GAP_Y : 0); });
-    sub[i] = s;
+  /* measure / place 改显式栈(2026-12-09 审计):两者原本递归(还要互调),千层深的树一进画布就栈溢出。
+     measure 走后序(孩子先于父):帧第二次出栈时孩子都已量完;place 走先序,子帧倒序入栈保持从上到下 */
+  const measure = (root) => {
+    const st = [[root, false]];
+    while (st.length) {
+      const [i, again] = st.pop();
+      const c = list[i].children;
+      if (!c.length) { sub[i] = list[i].h; continue; }
+      if (again) {
+        let s = 0;
+        c.forEach((j, k) => { s += sub[j] + (k ? MIND_GAP_Y : 0); });
+        sub[i] = s;
+      } else {
+        st.push([i, true]);
+        for (let k = c.length - 1; k >= 0; k--) st.push([c[k], false]);
+      }
+    }
   };
-  const place = (i, top, left, depth) => {
-    const me = list[i];
-    const c = me.children;
-    if (!c.length) { out[i] = [left, top]; return; }
-    let t = top;
-    c.forEach((j) => { place(j, t, left + me.w + gapX(depth + 1), depth + 1); t += sub[j] + MIND_GAP_Y; });
-    out[i] = [left, top + (sub[i] - me.h) / 2];
+  const place = (root, top, left, depth) => {
+    const st = [{ i: root, top, left, depth }];
+    while (st.length) {
+      const fr = st.pop();
+      const me = list[fr.i];
+      const c = me.children;
+      if (!c.length) { out[fr.i] = [fr.left, fr.top]; continue; }
+      let t = fr.top;
+      const kids = c.map((j) => {
+        const p = { i: j, top: t, left: fr.left + me.w + gapX(fr.depth + 1), depth: fr.depth + 1 };
+        t += sub[j] + MIND_GAP_Y;
+        return p;
+      });
+      out[fr.i] = [fr.left, fr.top + (sub[fr.i] - me.h) / 2];
+      for (let k = kids.length - 1; k >= 0; k--) st.push(kids[k]);
+    }
   };
   measure(0);
   place(0, 0, 0, 0);
@@ -316,7 +336,11 @@ function refreshDash(path) {
     path.setAttribute('style', st.replace(solid[0], 'stroke-dasharray: ' + solid[1] + ' ' + solid[2] + ' ' + f(len) + ' ' + solid[4] + ';'));
     return;
   }
-  path.setAttribute('style', st.replace(/stroke-dasharray:[^;]*;/, 'stroke-dasharray: 0 0 ' + '2 2 '.repeat(Math.ceil(len / 4) + 1) + '0;'));
+  /* repeat 次数封顶(2026-12-09 审计):坐标允许 ±1e6,恶意/极端布局把两端点拉开后
+     每次重画生成 MB 级 style 串,拖动逐帧执行可打爆内存。超长边用固定短 dasharray */
+  const dashes = Math.ceil(len / 4) + 1;
+  const dashStr = dashes > 2000 ? '2 2' : '2 2 '.repeat(dashes) + '0';
+  path.setAttribute('style', st.replace(/stroke-dasharray:[^;]*;/, 'stroke-dasharray: 0 0 ' + dashStr + ';'));
 }
 
 /* 在 "<甲>_<乙>_<序号>" 去掉序号的串里认出两个节点:节点名里可以有下划线,所以拿已知的节点名去对。
@@ -372,6 +396,9 @@ export const SHAPE_FORMS = ['rect', 'rounded', 'ellipse', 'diamond', 'para', 'he
 
 function validItem(it) {
   if (!it || typeof it !== 'object' || typeof it.k !== 'string' || ITEM_KINDS.indexOf(it.k) < 0) return false;
+  /* id 会被拼进 querySelector 的属性选择器:只认字母数字下划线连字符、最长 16(2026-12-09 审计,
+     与 items.js 的 ITEM_ID_RE 同一口径;本文件不引依赖,写一份正则) */
+  if (it.id !== undefined && !(typeof it.id === 'string' && /^[A-Za-z0-9_-]{1,16}$/.test(it.id))) return false;
   const okNum = (v) => typeof v === 'number' && isFinite(v) && Math.abs(v) <= 1e6;
   const optNum = (v) => v === undefined || okNum(v);
   const optPosNum = (v) => v === undefined || (okNum(v) && v >= 0);
@@ -616,16 +643,20 @@ function buildMind(svg, scene, renderId) {
     if (defs[a] && defs[c] && a !== c && parentOf[c] < 0) { parentOf[c] = a; defs[a].kids.push(c); }
   });
   defs.forEach((d) => d.kids.sort((x, y) => x - y));
-  /* 先按树算出每个节点的键(根是 "0",第 j 个孩子是 "<父键>/<j>")、深度、所在的一级分支,再登记节点 */
+  /* 先按树算出每个节点的键(根是 "0",第 j 个孩子是 "<父键>/<j>")、深度、所在的一级分支,再登记节点。
+     显式栈(2026-12-09 审计):原递归在深树上栈溢出;键只由父节点推出,先后无所谓 */
   const keys = defs.map(() => ''), depths = defs.map(() => 0), branches = defs.map(() => 0);
-  const walk = (i, key, depth, branch) => {
-    keys[i] = key;
-    depths[i] = depth;
-    branches[i] = branch;
-    defs[i].kids.forEach((c, j) => walk(c, key + '/' + j, depth + 1, depth === 0 ? j : branch));
-  };
   const rootIdx = parentOf.findIndex((p) => p < 0);
-  if (rootIdx >= 0) walk(rootIdx, '0', 0, 0);
+  if (rootIdx >= 0) {
+    const st = [[rootIdx, '0', 0, 0]];
+    while (st.length) {
+      const [i, key, depth, branch] = st.pop();
+      keys[i] = key;
+      depths[i] = depth;
+      branches[i] = branch;
+      for (let j = defs[i].kids.length - 1; j >= 0; j--) st.push([defs[i].kids[j], key + '/' + j, depth + 1, depth === 0 ? j : branch]);
+    }
+  }
   const nodes = groups.map((g, i) => addNode(scene, keys[i] || 'node_' + i, g, defs[i].w, defs[i].h,
     { plain: defs[i].plain, root: defs[i].root, parent: null, children: [], depth: depths[i], branch: branches[i] }));
   defs.forEach((d, i) => d.kids.forEach((c) => {
@@ -896,9 +927,17 @@ export function applyLayout(svg, scene, layout) {
  * 共同原则:只挪动必须挪的节点;被挪动的节点整体平移、彼此相对位置不变。
  */
 
+/* 子树的全部节点,先序([0] 是根)。显式栈(2026-12-09 审计):原递归在千层深的树上栈溢出,
+   删除补位 / 整树挂载 / 选中整棵子树都走这里 */
 function subtreeNodes(root) {
-  const out = [root];
-  root.children.forEach((c) => out.push.apply(out, subtreeNodes(c)));
+  const out = [];
+  if (!root) return out;
+  const st = [root];
+  while (st.length) {
+    const n = st.pop();
+    out.push(n);
+    for (let k = n.children.length - 1; k >= 0; k--) st.push(n.children[k]);
+  }
   return out;
 }
 
@@ -944,9 +983,9 @@ export function mindPlaceSubtree(scene, subtree, parent, after, layout) {
   const x = parent.x + parent.w + MIND_GAP_X[Math.min(root.depth, MIND_GAP_X.length - 1)];
   let y = parent.y + parent.h / 2 - root.h / 2;
   if (after) {
+    /* 兄长子树里最靠下的底边(兄长自己可能比它的孩子矮) */
     let bottom = after.y + after.h;
-    const walk = (nd) => nd.children.forEach((c) => { bottom = Math.max(bottom, c.y + c.h); walk(c); });
-    walk(after);
+    subtreeNodes(after).forEach((c) => { bottom = Math.max(bottom, c.y + c.h); });
     y = bottom + MIND_GAP_Y;
   }
   shiftNodes(subtree, x - root.x, y - root.y, null);

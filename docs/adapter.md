@@ -27,6 +27,7 @@ lry-editor 的所有服务端交互(上传/在线管理/远程抓图/AI/书签�
 - 返回 dataURI 的适配器同样可用:编辑器解析存量内容时放行栅格图(`png / jpeg / gif / webp / bmp`)的 `data:` 地址,保存后重新载入图片不丢;SVG 等其它 `data:` 类型不解析
 - 抛异常即上传失败,编辑器 toast 展示 `e.message`
 - 富文本粘贴(从 Word、网页等复制)里带 `data:` 图片时,编辑器会把图片取成 `File` 交给 `upload`(`filetype: 1`),再用返回的 `url` 替换原地址——存量内容不会留下 base64 大图
+- **交给 `upload` 的可能不是用户选的那个原文件**(v1.9.0):超过阈值的栅格图会先在浏览器里等比缩小并重新编码(默认超过 2MB 的缩到最长边 2560,JPEG 质量 0.86;带透明的 PNG / WebP 转 WebP),所以适配器拿到的 `file` 的 `name` / `size` / `type` 可能与原文件不同;GIF、SVG 与小图原样上传,压完没变小也仍传原文件。不需要时 `create({ compressImage: false })` 关闭。单请求上传与分片上传(`upload` / `uploadChunk`)都是压缩之后才调用
 
 ### list(filetype, start)
 

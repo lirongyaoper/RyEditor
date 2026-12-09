@@ -969,6 +969,92 @@ try {
     await page.evaluate(() => { window.__v18.destroy(); document.getElementById('v18_host').remove(); });
   }
 
+  /* ===================== v1.9.0 通读补修(要真实 canvas) ===================== */
+  {
+    /* 一张超过 2MB 的噪点大图(长边 3200):太规律的图一压就小,保证不了超过阈值 */
+    const big = await page.evaluate(() => new Promise((resolve) => {
+      const W = 3200, H = 2000;
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const ctx = c.getContext('2d'); const img = ctx.createImageData(W, H); const d = img.data;
+      let s = 123456789;
+      const rnd = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
+      for (let i = 0; i < d.length; i += 4) { const v = 40 + Math.floor(rnd() * 180); d[i] = v; d[i + 1] = Math.floor(v * 0.8); d[i + 2] = 120 + Math.floor(rnd() * 60); d[i + 3] = 255; }
+      ctx.putImageData(img, 0, 0);
+      c.toBlob((b) => resolve({ size: b.size, url: URL.createObjectURL(b) }), 'image/jpeg', 0.92);
+    }));
+    const res = await page.evaluate(async (src) => {
+      const blob = await (await fetch(src)).blob();
+      const file = new File([blob], 'big.jpg', { type: 'image/jpeg' });
+      document.body.insertAdjacentHTML('beforeend', '<div id="cmp_a"></div><div id="cmp_b"></div>');
+      /* 先建的实例关掉压缩,后建的用默认:配置必须各用各的(此前存在模块级全局变量里,"以后建的为准") */
+      const A = LRYEditor.create({ mount: '#cmp_a', textarea: 'cmp_a_t', value: '<p>a</p>', autosave: false, compressImage: false });
+      const B = LRYEditor.create({ mount: '#cmp_b', textarea: 'cmp_b_t', value: '<p>b</p>', autosave: false });
+      const up = async (inst, filetype) => {
+        const r = await LRYEditor._internals.uploadFile(file, { filetype }, inst);
+        const b64 = String(r.url).split(',')[1] || '';
+        return { mime: /^data:([^;,]+)/.exec(String(r.url))[1], bytes: Math.floor(b64.length * 3 / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0), compressed: !!r.compressed };
+      };
+      const out = { size: file.size, att: await up(A, 2), imgA: await up(A, 1), imgB: await up(B, 1) };
+      A.destroy(); B.destroy();
+      document.getElementById('cmp_a').remove(); document.getElementById('cmp_b').remove();
+      return out;
+    }, big.url);
+    ok(big.size > 2 * 1024 * 1024, 'v1.9.0 压缩(前置):测试图超过 2MB 阈值 ' + big.size);
+    ok(res.att.compressed === false && res.att.bytes === res.size && res.att.mime === 'image/jpeg', 'v1.9.0 附件通道(filetype 2)上传的图片原样交给适配器,不压缩(附件是原文件交付): ' + JSON.stringify([res.att, res.size]));
+    ok(res.imgA.compressed === false && res.imgA.bytes === res.size, 'v1.9.0 压缩配置按实例:先建的实例(compressImage:false)不受后建实例影响: ' + JSON.stringify(res.imgA));
+    ok(res.imgB.compressed === true && res.imgB.bytes > 0 && res.imgB.bytes < res.size * 0.8, 'v1.9.0 压缩配置按实例:后建的实例(默认)照常压缩: ' + JSON.stringify(res.imgB));
+    await page.evaluate((u) => URL.revokeObjectURL(u), big.url);
+
+    /* 拖到两个段落之间:落点是块边界上的位置,文字选区的端点不能落在那里
+       (此前直接 setTextSelection(那个位置)——ProseMirror 在控制台留一条 "TextSelection endpoint…" 警告、选区无效)。
+       真实坐标量不准块边界,桩住 posAtCoords */
+    {
+      const warns = [];
+      const onConsole = (m) => { if (m.type() === 'warning' && /TextSelection|ProseMirror/.test(m.text())) warns.push(m.text()); };
+      page.on('console', onConsole);
+      await page.evaluate(() => {
+        document.body.insertAdjacentHTML('beforeend', '<div id="gap_host"></div>');
+        window.__gapInst = LRYEditor.create({ mount: '#gap_host', textarea: 'gap_t', value: '<p>甲</p><p>乙</p>', autosave: false });
+        const inst = window.__gapInst;
+        inst.editor.commands.setTextSelection(1);
+        inst.editor.view.focus();
+      });
+      await sleep(200); /* 新建实例后粘贴 / 拖入监听要下一拍才挂上(create 事件下一个事件循环才派发) */
+      await page.evaluate(() => {
+        const inst = window.__gapInst;
+        inst.editor.view.posAtCoords = function () { return { pos: 3 }; }; /* <p>甲</p>|<p>乙</p> 之间 */
+        const dt = new DataTransfer();
+        dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'gap.png', { type: 'image/png' }));
+        inst.editor.view.dom.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: 60, clientY: 60 }));
+      });
+      await page.waitForFunction(() => /<img/.test(window.__gapInst.getContent()), { timeout: 8000 }).catch(() => false);
+      await sleep(200);
+      const gap = await page.evaluate(() => { const h = window.__gapInst.getContent().replace(/src="[^"]*"/g, 'src="…"'); window.__gapInst.destroy(); document.getElementById('gap_host').remove(); return h; });
+      page.off('console', onConsole);
+      ok(/^<p>甲<\/p><p><img[^>]*>乙<\/p>$/.test(gap) || /^<p>甲<img[^>]*><\/p><p>乙<\/p>$/.test(gap), 'v1.9.0 拖到两个块之间:图片落在落点旁的文字块里、不替换别的块 ' + gap);
+      ok(warns.length === 0, 'v1.9.0 拖到两个块之间:没有 "TextSelection endpoint…" 警告 ' + JSON.stringify(warns));
+    }
+
+    /* 兜底提示条:演示页没有 layer.msg / LRY.toast(此前所有提示只进 console.log)。只读实例点格式按钮 */
+    await page.evaluate(() => {
+      document.body.insertAdjacentHTML('beforeend', '<div id="toast_host"></div>');
+      window.__toastInst = LRYEditor.create({ mount: '#toast_host', textarea: 'toast_t', value: '<p>只读</p>', readonly: true, autosave: false });
+      window.__toastInst.wrapper.querySelector('[data-cmd=bold]').click();
+    });
+    await sleep(450); /* 提示条淡入 0.2 秒:等动画走完再量 */
+    const t1 = await page.evaluate(() => {
+      const el = document.querySelector('.lry-toast-box .lry-toast');
+      if (!el) return null;
+      const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); const box = getComputedStyle(el.parentNode);
+      return { text: el.textContent, w: r.width, h: r.height, top: r.top, cx: r.left + r.width / 2, opacity: cs.opacity, position: box.position, pointer: box.pointerEvents, color: cs.color, bg: cs.backgroundColor };
+    });
+    ok(!!t1 && t1.text === '当前内容为只读,不能编辑' && t1.w > 20 && t1.h > 20 && t1.top >= 0 && t1.top < 80 && Math.abs(t1.cx - 640) < 4 && t1.opacity === '1' && t1.position === 'fixed' && t1.pointer === 'none', 'v1.9.0 兜底提示条:视口顶部居中显示、不挡点击 ' + JSON.stringify(t1));
+    ok(!!t1 && t1.color === 'rgb(255, 255, 255)' && t1.bg !== 'rgba(0, 0, 0, 0)', 'v1.9.0 兜底提示条:白字深底、看得清 ' + JSON.stringify(t1 && [t1.color, t1.bg]));
+    await page.evaluate(() => { window.__toastInst.destroy(); document.getElementById('toast_host').remove(); });
+    await sleep(2700);
+    ok(await page.evaluate(() => !document.querySelector('.lry-toast-box')), 'v1.9.0 兜底提示条:到点自动消失、容器一并撤掉');
+  }
+
   ok(pageErrors.length === 0, '全程零 pageerror(' + pageErrors.slice(0, 3).join(' | ') + ')');
 } catch (e) {
   fail++;

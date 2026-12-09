@@ -233,12 +233,21 @@ export function typesetDoc(tr, opts, range) {
     });
   }
 
-  /* 独立图片一键居中 */
+  /* 独立图片一键居中。独立 = 所在段落里除了这张图只有空白(2026-12-09 晚复审):夹在文字中间的行内图
+     (前文<img>后文)此前也被写成 display:block 居中——图片脱离文字流,一个段落被拆成两截 */
   if (o.centerImages) {
     tr.doc.descendants((node, pos) => {
       if (node.type.name !== 'image') return true;
       if (!inLive(pos, pos + node.nodeSize)) return false;
       if (node.attrs.center && !node.attrs.float) return false;
+      let standalone = true;
+      tr.doc.resolve(pos + 1).parent.forEach((c) => {
+        if (c === node) return;
+        /* 除了这张图只允许空白文字节点,别的(有文字、别的图 / 原子)都说明它不是独立图片 */
+        if (c.isText && !c.text.trim()) return;
+        standalone = false;
+      });
+      if (!standalone) return false;
       tr.setNodeMarkup(pos, undefined, { ...node.attrs, center: true, float: null });
       stats.centered++;
       return false;

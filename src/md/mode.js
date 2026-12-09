@@ -36,16 +36,27 @@ export function mountMarkdownMode(inst) {
   let timerSrc = null, timerPrev = null;
   let els = null;
   let previewHandler = null;
+  /* 进入分栏的等待期(showdown 加载)上锁,见 enter */
+  let entering = false;
   /* 源码栏上一次被程序写入 / 确认过的文本(字符差分的基准) */
   let lastSrc = null;
 
   async function enter() {
-    if (active) return true;
-    /* showdown 不可用:明确报错,绝不进入半瘫分栏 */
+    if (active || entering) return true;
+    /* 并发守卫(2026-12-09 晚复审):showdown 首次加载要等一会儿,用户觉得"没反应"再按一次 Ctrl+/,
+       两次 enter 都通过了上面那句检查、各自建一套分栏;第二次在插 DOM 时抛错,之后退出只收走第二套,
+       第一套的栏 / 面板 / 源码框永久留在页面上。等待期间上锁;后面的装配是同步的,不会被打断 */
+    entering = true;
+    let sdError = null;
     try {
       await ensureShowdown();
     } catch (e) {
-      toast('Markdown 模式不可用:' + e.message, 'error');
+      sdError = e;
+    }
+    entering = false;
+    /* showdown 不可用:明确报错,绝不进入半瘫分栏 */
+    if (sdError) {
+      toast('Markdown 模式不可用:' + sdError.message, 'error');
       return false;
     }
     const wrap = inst.wrapper;

@@ -22,7 +22,8 @@ import { getItem, itemBox } from './items.js';
 
 /* 配色档(浅色底,默认主题的深色字可读);null = 主题默认 */
 const FILLS = [null, '#E8F1FF', '#FFF1DE', '#E6F7EC', '#FDE8EC', '#EFE9FF', '#EFF1F4'];
-const swatch = (fill) => '<span class="lry-diagram-swatch' + (fill ? '' : ' lry-diagram-swatch-none') + '"' + (fill ? ' style="background:' + fill + '"' : '') + '></span>';
+/* 色块图标:fill 经解析白名单校验,这里再转义属性敏感字符兜底(2026-12-09 审计,防注入事件属性) */
+const swatch = (fill) => '<span class="lry-diagram-swatch' + (fill ? '' : ' lry-diagram-swatch-none') + '"' + (fill ? ' style="background:' + String(fill).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])) + '"' : '') + '></span>';
 const r2 = (v) => Math.round(v * 100) / 100;
 
 export class FlowEditor extends DiagramCanvas {
@@ -223,7 +224,8 @@ export class FlowEditor extends DiagramCanvas {
         this.connect = null;
         onUp(c, moved);
         this.refresh();
-      }
+      },
+      cancel: () => { this.connect = null; this.refresh(); }
     });
   }
 
@@ -404,6 +406,7 @@ export class FlowEditor extends DiagramCanvas {
   }
 
   toolsFor(sel) {
+    if (!sel) return null; /* 多选后右键空白:ref=null(2026-12-09 审计),读 sel.kind 会崩 */
     const m = this.model;
     if (sel.kind === 'item') return this.itemTools(sel);
     if (sel.kind === 'node') {

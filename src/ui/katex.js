@@ -1,9 +1,9 @@
 /**
  * KaTeX 懒加载(公式对话框的实时预览与公式节点的编辑态渲染共用,2026-11-24)。
- * 优先复用页面已加载的 katex 全局;否则加载随包的 third-party/katex。
- * 宿主页可用 window.LRY_EDITOR_KATEX 覆写目录,或用 window.LRY_EDITOR_BASE 覆写包根。加载失败后允许再次尝试。
+ * 优先复用页面已加载的 katex 全局;否则取包内 third-party/katex 的本地资产
+ * (宿主页可用 window.LRY_EDITOR_KATEX 覆写目录,或用 window.LRY_EDITOR_BASE 覆写包根)。加载失败后允许再次尝试。
  */
-import { editorBase } from '../md/base.js';
+import { thirdPartyBase } from '../md/base.js';
 
 let loading = null;
 
@@ -14,16 +14,15 @@ export function katexReady() {
 export function loadKatex() {
   if (katexReady()) return Promise.resolve(window.katex);
   if (loading) return loading;
-  const base = window.LRY_EDITOR_KATEX || editorBase() + 'third-party/katex';
-  const dir = base.replace(/\/?$/, '/');
+  const base = window.LRY_EDITOR_KATEX || thirdPartyBase() + 'katex';
   loading = new Promise((resolve, reject) => {
     if (!document.querySelector('link[data-lry-katex]')) {
       const link = document.createElement('link');
-      link.rel = 'stylesheet'; link.href = dir + 'katex.min.css'; link.dataset.lryKatex = '1';
+      link.rel = 'stylesheet'; link.href = base + '/katex.min.css'; link.dataset.lryKatex = '1';
       document.head.appendChild(link);
     }
     const s = document.createElement('script');
-    s.src = dir + 'katex.min.js';
+    s.src = base + '/katex.min.js';
     s.onload = () => {
       if (katexReady()) resolve(window.katex);
       else reject(new Error('KaTeX 加载异常'));

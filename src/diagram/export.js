@@ -116,10 +116,21 @@ async function inlineImages(clone) {
 
 /* 导出独立 SVG 前的消毒(2026-12-08 审计):脱壳成独立文件直接用浏览器打开时,不再受主站 CSP / securityLevel 约束。
    移除脚本/嵌入元素、所有 on* 事件属性,以及 javascript: / vbscript: / data:image/svg+xml 链接 */
+/* 整类移除的元素(按 localName 小写比对)。2026-12-09 审计:此前靠 querySelectorAll 的类型选择器,
+   而 SVG 命名空间里标签名保留大小写,<ScRiPt> / <foreignobject> 这类大小写变体逃过删除表;
+   SMIL 动画元素(animate / set 能把 href、事件属性改成任意值:attributeName="href" to="javascript:…")
+   与 <meta> 整体不在表里。Mermaid 的产物不用这些,删掉不影响成图 */
+const DEAD_SVG_TAGS = new Set(['script', 'iframe', 'object', 'embed', 'foreignobject', 'meta', 'base', 'link',
+  'animate', 'set', 'animatemotion', 'animatetransform', 'handler', 'listener']);
+/* <style> 里的外链与脚本行为:@import 外部样式、expression()、behavior、-moz-binding */
+const DEAD_CSS_RE = /@import[^;{}]*(?:;|$)|expression\s*\(|(?:behavior|-moz-binding)\s*:[^;}]*;?/gi;
+
 function sanitizeExportSvg(root) {
-  root.querySelectorAll('script, iframe, object, embed, foreignObject').forEach((el) => el.remove());
   const all = [root, ...root.querySelectorAll('*')];
   all.forEach((el) => {
+    const tag = String(el.localName || el.nodeName || '').toLowerCase();
+    if (DEAD_SVG_TAGS.has(tag)) { if (el.parentNode) el.parentNode.removeChild(el); return; }
+    if (tag === 'style') el.textContent = String(el.textContent || '').replace(DEAD_CSS_RE, '');
     const names = [];
     for (let i = 0; i < el.attributes.length; i++) names.push(el.attributes[i].name);
     names.forEach((name) => {

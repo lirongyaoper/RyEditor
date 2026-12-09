@@ -989,7 +989,7 @@ await tick(200);
 ok(!doc.querySelector('.lry-lightbox'), '灯箱:Esc 关闭');
 LB.destroy();
 const groups = I.buildGroups();
-ok(groups.length === 6 && groups.reduce((a, g) => a + g[1].length, 0) === 54, '斜杠面板:6 组 54 张卡片(v1.4.x 为 51)');
+ok(groups.length === 6 && groups.reduce((a, g) => a + g[1].length, 0) === 56, '斜杠面板:6 组 56 张卡片(v1.9.0 新增「日期时间」「ISO 日期」;v1.4.x 为 51)');
 ok(['选项卡', '书签卡片', '脚注'].every((label) => groups.some((g) => g[1].some((it) => it.label === label)))
   && I.matchItems(groups, 'bookmark')[0].it.label === '书签卡片' && I.matchItems(groups, 'footnote')[0].it.label === '脚注', '斜杠面板:三个新块入口(含英文别名)');
 const OL = mk('ol', '<h1>一</h1><p>甲</p><h1>二</h1><p>乙</p><h1>三</h1><p>丙</p>', { outline: true });
@@ -1313,7 +1313,8 @@ PH2.destroy();
       ok(r.same, 'v17 Markdown 往返 ' + label + ':逐字一致' + (r.same ? '' : '(' + r.md.slice(0, 120) + ' → ' + r.back.slice(0, 160) + ')'));
     }
     const r1 = await setOf(A, I.markdownToHtml('- [x] 已完成\n- [ ] 待办\n  - 子项\n'));
-    ok(I.htmlToMarkdown(r1) === '- [x] 已完成\n- [ ] 待办\n  - 子项\n', 'v17 任务清单导出成标准任务列表语法');
+    /* 子列表 4 格步进(v1.8.2 起:三级嵌套不再压扁,导出规范化幂等) */
+    ok(I.htmlToMarkdown(r1) === '- [x] 已完成\n- [ ] 待办\n    - 子项\n', 'v17 任务清单导出成标准任务列表语法');
   }
 
   /* ---- 分栏同步:预览侧改动 + 400ms 内源码栏键入,两处都保留;未变的块不重建 ---- */
@@ -1704,6 +1705,286 @@ lite3.destroy();
   rawSvg.innerHTML = '<script>alert(1)</script><rect onload="x()" width="10" height="10"/><a href="javascript:alert(1)"></a>';
   const exp = await I.svgForExport(rawSvg);
   ok(!/<script/i.test(exp.text) && !/\sonload=/i.test(exp.text) && !/javascript:/i.test(exp.text), 'v1.8.1 画板导出: svgForExport 消毒脚本与事件属性');
+}
+
+/* =====================================================================
+ * v1.9.0 复审修复与新功能(开源版):装配回滚 / 销毁守卫 / 只读守卫 /
+ * 粘贴选项浮条(经实例 adapter)/ 制表符文本转表格 / 快捷键面板 /
+ * 上传前压缩判定 / Markdown 内核修复
+ * ==================================================================== */
+const closeTopDialog = () => { const xs = doc.querySelectorAll('.lry-dialog .lry-dialog-x'); if (xs.length) xs[xs.length - 1].click(); }; /* 关最上层那个:套件前段可能留着没关的对话框 */
+{
+  /* 字段名与系统标签同名:不再误中 <title> / <body> */
+  doc.head.appendChild(doc.createElement('title'));
+  const ta = doc.createElement('textarea'); ta.name = 'title'; doc.body.appendChild(ta);
+  const hT = doc.createElement('div'); doc.body.appendChild(hT);
+  const T = w.LRYEditor.create({ mount: hT, textarea: 'title', value: '<p>标题字段</p>', autosave: false });
+  ok(T.textarea === ta && T.getContent() === '<p>标题字段</p>' && w.LRYEditor.get('title') === T, 'v1.9.0 字段名 title:接管真正的 textarea(此前命中页头 <title>,正文写不回表单)');
+  T.destroy(); T.destroy();
+  ok(ta.style.display === '' && ta.value === '<p>标题字段</p>' && T.getContent() === '<p>标题字段</p>' && T.hasContents() === true, 'v1.9.0 destroy 可重入;销毁后正文域可见、读接口回落到正文域不抛错');
+  let errD = null;
+  try { T.setContent('<p>后写</p>'); T.focus(); T.blur(); T.sync(); T.insertHtml('<p>x</p>'); } catch (e) { errD = e; }
+  ok(!errD && ta.value === '<p>后写</p>', 'v1.9.0 销毁后 setContent / focus / blur / sync / insertHtml 不抛错' + (errD ? ': ' + errD.message : ''));
+  /* 创建中途失败:页面还原 */
+  const hR = doc.createElement('div'); doc.body.appendChild(hR);
+  const taR = doc.createElement('textarea'); taR.name = 'rb'; doc.body.appendChild(taR);
+  const RealAC = w.AbortController;
+  w.AbortController = function () { throw new Error('装配到一半出错'); };
+  let errC = null;
+  try { w.LRYEditor.create({ mount: hR, textarea: 'rb', autosave: false }); } catch (e) { errC = e; }
+  w.AbortController = RealAC;
+  ok(!!errC && !hR.querySelector('.lry-editor') && !hR.querySelector('.ProseMirror') && taR.style.display === '' && w.LRYEditor.get('rb') === null, 'v1.9.0 create 中途失败:页面还原、不留半成品');
+  /* 只读实例:改文档的入口拦下,查看类的照常 */
+  const RO = w.LRYEditor.create({ mount: host, textarea: 'ro', value: '<p>只读</p>', readonly: true, autosave: false });
+  await tick();
+  RO.editor.commands.setTextSelection(1);
+  for (const c of ['bold', 'date', 'insertorderedlist']) { const b = RO.wrapper.querySelector('[data-cmd="' + c + '"]'); if (b) b.click(); }
+  ok(RO.getContent() === '<p>只读</p>' && w.__toasts.some((t) => /只读/.test(t)), 'v1.9.0 只读实例:格式 / 插入类按钮不改写文档并给出提示');
+  ok((await I.insertAiResult(RO, '插入一段')) === false && RO.getContent() === '<p>只读</p>', 'v1.9.0 只读实例:AI 结果不插入');
+  RO.wrapper.querySelector('[data-cmd=help]').click();
+  await tick();
+  ok(!!doc.querySelector('.lry-dialog .lry-keys-row'), 'v1.9.0 只读实例:帮助面板(查看类)照常可用');
+  closeTopDialog();
+  await tick(150);
+  RO.destroy();
+}
+
+/* 粘贴选项浮条 + 制表符文本转表格(经实例 adapter) */
+calls.length = 0;
+const PO = w.LRYEditor.create({ mount: host, textarea: 'po', value: '<p>首段</p>', autosave: false, adapter: probe });
+await tick();
+const chip = () => doc.querySelector('.lry-paste-opt');
+const chipBtn = (label) => (chip() ? [...chip().querySelectorAll('button')].find((b) => b.textContent === label) : null);
+PO.editor.commands.setTextSelection(3);
+paste(PO, null, { 'text/html': '<p><b>粗体</b></p><p><i>斜体</i></p>', 'text/plain': '粗体\n斜体' });
+await tick(420);
+ok(!!chip() && [...chip().querySelectorAll('button')].map((b) => b.textContent).join() === '仅保留文本,清除文字样式', 'v1.9.0 粘贴选项:富文本粘贴后浮条出现,给两个选项');
+chipBtn('仅保留文本').click();
+await tick(260);
+ok(PO.getContent() === '<p>首段</p><p>粗体</p><p>斜体</p>' && !chip(), 'v1.9.0 粘贴选项:「仅保留文本」后只剩文字(' + PO.getContent() + ')');
+PO.setContent('<p>甲</p>');
+PO.editor.commands.setTextSelection(2);
+paste(PO, null, { 'text/html': '<p><span style="font-size:20px;color:red">带样式</span><strong>加粗</strong></p>', 'text/plain': '带样式加粗' });
+await tick(420);
+ok(/font-size:\s*20px/.test(PO.getContent()), 'v1.9.0 粘贴选项(前置):源字体字号颜色落地');
+chipBtn('清除文字样式').click();
+await tick(260);
+ok(PO.getContent() === '<p>甲带样式<strong>加粗</strong></p>', 'v1.9.0 粘贴选项:「清除文字样式」去字体字号颜色、保留加粗(' + PO.getContent() + ')');
+/* 外链图转存回填(适配器 catch 之后 replaceImageSrc 回写)不把浮条当用户编辑收起 */
+PO.setContent('<p>乙</p>');
+PO.editor.commands.setTextSelection(2);
+paste(PO, null, { 'text/html': '<p><b>富文本</b><img src="https://ext.example/a.png"></p>', 'text/plain': '富文本' });
+await tick(420);
+const shownBefore = !!chip();
+I.replaceImageSrc(PO.editor, new Map([['https://ext.example/a.png', '/probe/c2.png']]));
+await tick(80);
+ok(shownBefore && !!chip() && /\/probe\/c2\.png/.test(PO.getContent()), 'v1.9.0 粘贴选项:图片转存回填(适配器)后浮条仍在');
+PO.editor.commands.insertContent('字');
+await tick(260);
+ok(!chip(), 'v1.9.0 粘贴选项:用户接着编辑就收起');
+/* 制表符文本 → 表格 → 粘贴为文本 */
+PO.setContent('<p>丙</p>');
+PO.editor.commands.setTextSelection(2);
+paste(PO, null, { 'text/plain': '姓名\t年龄\n张三\t28' });
+await tick(300);
+ok(/<table/.test(PO.getContent()) && /<th>姓名<\/th>/.test(PO.getContent()) && !!chipBtn('粘贴为文本'), 'v1.9.0 制表符文本贴成表格(' + PO.getContent().slice(0, 80) + ')');
+chipBtn('粘贴为文本').click();
+await tick(260);
+ok(PO.getContent() === '<p>丙</p><p>姓名\t年龄</p><p>张三\t28</p>', 'v1.9.0 制表符文本:「粘贴为文本」改回逐行成段(' + JSON.stringify(PO.getContent()) + ')');
+/* 帮助 · 快捷键面板 */
+PO.wrapper.querySelector('[data-cmd=help]').click();
+await tick();
+ok(!!doc.querySelector('.lry-dialog .lry-keys-row') && doc.querySelectorAll('.lry-dialog .lry-keys-row').length === I.SHORTCUT_GROUPS.reduce((n, g) => n + g.keys.length, 0), 'v1.9.0 快捷键面板:打开、逐条渲染(' + doc.querySelectorAll('.lry-dialog .lry-keys-row').length + ' 行)');
+ok(I.filterShortcuts(I.SHORTCUT_GROUPS, '表格').length >= 1 && I.filterShortcuts(I.SHORTCUT_GROUPS, 'zzz没有').length === 0 && I.filterShortcuts(I.SHORTCUT_GROUPS, '').length === I.SHORTCUT_GROUPS.length, 'v1.9.0 快捷键面板:过滤');
+closeTopDialog();
+await tick(150);
+PO.destroy();
+/* 单行纯文本粘贴不继承格式(Ctrl/⌘+Shift+V 同一路径) */
+const SP = w.LRYEditor.create({ mount: host, textarea: 'sp', value: '<p>甲<strong>乙丙丁</strong>戊</p>', autosave: false });
+await tick();
+SP.editor.commands.setTextSelection({ from: 2, to: 5 });
+SP._modKeys = { mod: true, shift: true };
+paste(SP, null, { 'text/html': '<i>XYZ</i>', 'text/plain': 'XYZ' });
+await tick(260);
+ok(SP.getContent() === '<p>甲XYZ戊</p>', 'v1.9.0 单行纯文本粘贴:不带源格式、也不继承被替换位置的加粗(' + SP.getContent() + ')');
+SP.destroy();
+if (typeof w.LRYEditor.get('title') === 'object') w.LRYEditor.instances.delete('title');
+
+/* 上传前压缩:判定与"不压缩"路径(没有画布的环境按原文件上传) */
+const { normalizeCompressConfig: ncc, shouldCompress: sc } = await import('../src/ui/image-compress.js');
+const cfg = ncc({});
+ok(cfg.minBytes === 2097152 && cfg.maxSide === 2560 && cfg.quality === 0.86, 'v1.9.0 压缩默认配置:超过 2MB、长边 2560、质量 0.86');
+ok(!sc({ type: 'image/png', name: 'a.png', size: 1024 }, cfg) && sc({ type: 'image/png', name: 'a.png', size: 3e6 }, cfg), 'v1.9.0 压缩判定:小图不压、超过阈值才压');
+ok(!sc({ type: 'image/gif', name: 'a.gif', size: 3e6 }, cfg) && !sc({ type: 'image/svg+xml', name: 'a.svg', size: 3e6 }, cfg) && !sc({ type: 'text/plain', name: 'a.txt', size: 3e6 }, cfg), 'v1.9.0 压缩判定:动图 / 矢量图 / 非图片不压');
+ok(ncc({ maxSide: -5, quality: 99, minBytes: 1 }).maxSide === 2560 && ncc({ quality: 99 }).quality === 1, 'v1.9.0 压缩配置:非法值回落 / 封顶');
+const upSmall = await uploadFile(new w.File(['x'], 'k.png', { type: 'image/png' }), { filetype: 1 }, inst);
+ok(upSmall.url.startsWith('data:image/png') && upSmall.compressed === undefined, 'v1.9.0 上传:不需要压缩的文件原样交给适配器');
+let upBig = null, bigErr = null;
+try { upBig = await uploadFile(new w.File([new Uint8Array(3 * 1024 * 1024)], 'big.png', { type: 'image/png' }), { filetype: 1 }, inst); } catch (e) { bigErr = e; }
+ok(!bigErr && upBig && upBig.url.startsWith('data:image/png'), 'v1.9.0 上传:没有画布的环境(压缩不了)按原文件上传、不报错');
+
+/* Markdown 内核(复审修复) */
+const BM = '<p class="lry-math lry-math-block">\\[x^2\\]</p>';
+ok(I.htmlToMarkdown('<p>前</p>' + BM + '<p>后</p>').indexOf('$$\nx^2\n$$') >= 0 && I.markdownToHtml('$$\nx^2\n$$').indexOf(BM) >= 0, 'v1.9.0 Markdown:单行块级公式导出成 $$ 块并能读回(此前被拆成字面 $…$)');
+ok(I.htmlToMarkdown('<p>甲<br></p><p>乙</p>').indexOf('<br>') >= 0, 'v1.9.0 Markdown:段尾硬换行导出成显式 <br>(此前编辑一次就塌掉)');
+ok(I.markdownToHtml('\uFEFF# 标题').indexOf('<h1') >= 0, 'v1.9.0 Markdown:开头 BOM 去掉');
+ok(!/\u0001/.test(I.markdownToHtml('正文 \u0001 字')), 'v1.9.0 Markdown:正文里的控制字符不进 HTML');
+const tb0 = Date.now();
+I.markdownToHtml('a ' + '`'.repeat(2500) + ' b');
+ok(Date.now() - tb0 < 500, 'v1.9.0 Markdown:一行 2500 个连续反引号 ' + (Date.now() - tb0) + 'ms(此前 1.4 秒起)');
+let bqErr = null, bqOut = '';
+try { bqOut = I.htmlToMarkdown('<blockquote>'.repeat(2000) + '深' + '</blockquote>'.repeat(2000)); } catch (e) { bqErr = e; }
+ok(!bqErr && bqOut.indexOf('深') >= 0, 'v1.9.0 Markdown:2000 层嵌套引用的导出不爆栈、文字保留');
+const tp0 = Date.now();
+I.markdownToHtml('<p>' + ' '.repeat(60000) + 'x</p>');
+ok(Date.now() - tp0 < 500, 'v1.9.0 Markdown:段首 6 万个空格 ' + (Date.now() - tp0) + 'ms(行尾空白正则二次方回溯已清)');
+ok(I.parseDelimited('a\tb\nc\td') && I.parseDelimited('a\tb') === null && I.parseDelimited('\tfoo();\n\tbar();') === null, 'v1.9.0 parseDelimited:规整两列才算表格;单行、Tab 缩进代码不算');
+ok(typeof I.trackPaste === 'function' && typeof I.changedRangeOf === 'function' && typeof I.pasteOptionsOf === 'function', 'v1.9.0 粘贴选项的纯函数挂在 _internals');
+const expMd = I.htmlToMarkdown('<div class="lry-filecard" onclick="alert(1)"><a href="javascript:alert(2)" class="lry-filecard-link">文件</a></div>');
+ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样保留的 HTML 块导出时不带事件属性与 javascript: 地址');
+
+/* =====================================================================
+ * v1.9.0 第二轮(2026-12-10 通读补修,开源版):粘贴选项的替换范围与一步撤销 / 剪贴板记录作废 /
+ * 创建失败回滚撤干净(表单 submit 监听、原生 form.submit() 包装、自动保存的监听)/ lite 也挂原生
+ * form.submit() 钩子 / 宿主没有提示组件时的兜底提示条
+ * ==================================================================== */
+{
+  /* 粘贴选项 */
+  const X = w.LRYEditor.create({ mount: host, textarea: 'po2', value: '<p>前</p><p>后</p>', autosave: false, autoTypeset: { paste: true } });
+  await tick();
+  const chipX = () => doc.querySelector('.lry-paste-opt');
+  const after = (t) => { let p = -1; X.editor.state.doc.descendants((n, pos) => { if (p < 0 && n.isText && n.text === t) p = pos; }); X.editor.commands.setTextSelection(p + t.length); };
+  X.editor.commands.setContent('<p>前</p><p>后</p>');
+  await tick(650);
+  after('前');
+  paste(X, null, { 'text/html': '<p><b>甲</b></p><hr><hr>', 'text/plain': '甲' });
+  await tick(620);
+  const landed = X.getContent();
+  ok(/<strong>甲<\/strong>/.test(landed) && (landed.match(/<hr/g) || []).length === 2, 'v1.9.0 粘贴选项(前置):带加粗、结尾两条分割线的富文本落地 ' + landed);
+  chipX().querySelector('button').click();
+  await tick(260);
+  ok(X.getContent() === '<p>前甲</p><p>后</p>', 'v1.9.0 粘贴选项:内容结尾的分割线一并去掉(此前留在文档里却提示已只保留文本) ' + X.getContent());
+  X.editor.commands.undo();
+  await tick(260);
+  ok(X.getContent() === landed, 'v1.9.0 粘贴选项:一步撤销整体回到贴入后的样子(删块与换文字是一笔事务) ' + X.getContent());
+  X.editor.commands.setContent('<p>前</p><p>后</p>');
+  after('前');
+  paste(X, null, { 'text/html': '<img src="/u/a.png">', 'text/plain': '' });
+  await tick(300);
+  ok(/<img/.test(X.getContent()) && !chipX(), 'v1.9.0 粘贴选项:只贴一张图(一个字都没有)不弹浮条');
+  /* 剪贴板记录不许张冠李戴 */
+  const marked = () => X.editor.view.dispatch(X.editor.state.tr.insertText('标记', X.editor.state.selection.to).setMeta('paste', true).setMeta('uiEvent', 'paste'));
+  X.editor.commands.setContent('<p>前</p>');
+  after('前');
+  { const inp = doc.createElement('input'); X.editor.view.dom.appendChild(inp);
+    const ev = new w.Event('paste', { bubbles: true, cancelable: true });
+    ev.clipboardData = { files: [], getData: (t) => (t === 'text/plain' ? '文件名框' : (t === 'text/html' ? '<b>文件名框</b>' : '')) };
+    inp.dispatchEvent(ev); inp.remove(); }
+  marked();
+  await tick(260);
+  ok(!chipX(), 'v1.9.0 粘贴选项:落在编辑区内输入控件上的粘贴不留剪贴板记录(否则之后带粘贴标记的插入被错配,「按原文插入」插的是上一次剪贴板里的文字)');
+  X.editor.commands.setContent('<p>前</p>');
+  after('前');
+  X._modKeys = { mod: true, shift: true };
+  paste(X, null, { 'text/html': '<p><b>纯文本粘贴</b></p>', 'text/plain': '纯文本粘贴' });
+  X._modKeys = { mod: false, shift: false };
+  await tick(120);
+  marked();
+  await tick(260);
+  ok(!/<strong>/.test(X.getContent()) && !chipX(), 'v1.9.0 粘贴选项:Ctrl/⌘+Shift+V 自己发的事务不带粘贴标记 → 记录随即作废 ' + X.getContent());
+  /* 纯函数:记录作废规则 / 选区落点 */
+  const fake = (over) => Object.assign({ docChanged: true, getMeta: () => undefined, steps: [], mapping: { map: (p) => p } }, over || {});
+  const note = { plain: 'a', html: '<p>a</p>', at: Date.now() };
+  ok(I.trackPaste([fake({ docChanged: false })], { note, pending: null, batch: null }).note === note && I.trackPaste([fake({})], { note, pending: null, batch: null }).note === null, 'v1.9.0 trackPaste:只动选区的事务不影响剪贴板记录;改了文档却不是粘贴落地 → 记录作废');
+  X.editor.commands.setContent('<p>前</p><hr><p><strong>甲</strong></p><hr><hr><p>后</p>');
+  { const tr = X.editor.state.tr; const r = I.selectPastedRange(tr, 3, 9);
+    ok(tr.steps.length === 2 && tr.doc.textContent === '前甲后' && r.from === 4 && r.to === 5 && tr.selection.from === 4 && tr.selection.to === 5, 'v1.9.0 selectPastedRange:两端整块的节点删掉、选区落在中间的文字上 ' + JSON.stringify([tr.steps.length, tr.doc.textContent, r])); }
+  { const tr = X.editor.state.tr; const r = I.selectPastedRange(tr, 5, 6);
+    ok(tr.steps.length === 0 && !tr.docChanged && r.from === 5 && r.to === 6, 'v1.9.0 selectPastedRange:两端本来就在文字里 → 只设选区、不动文档'); }
+  { const tr = X.editor.state.tr; const r = I.selectPastedRange(tr, 7, 9);
+    ok(tr.steps.length === 1 && tr.doc.textContent === '前甲后' && r.from === r.to, 'v1.9.0 selectPastedRange:整段都是没有文字的块 → 全删'); }
+  X.destroy();
+
+  /* 创建失败的回滚要撤干净 + 正常销毁后 document / window 上没有漏摘的监听 */
+  const residual = (() => {
+    const ET = w.EventTarget.prototype, add = ET.addEventListener, rm = ET.removeEventListener, live = new Map();
+    const key = (t, type, o) => (t === doc ? 'document' : t === w ? 'window' : '?') + ':' + type + ':' + (o === true || (o && o.capture) ? '捕获' : '冒泡');
+    ET.addEventListener = function (type, fn, o) { if (this === doc || this === w) { const k = key(this, type, o); live.set(k, (live.get(k) || 0) + 1); } return add.call(this, type, fn, o); };
+    ET.removeEventListener = function (type, fn, o) { if (this === doc || this === w) { const k = key(this, type, o); live.set(k, (live.get(k) || 0) - 1); } return rm.call(this, type, fn, o); };
+    return () => [...live.entries()].filter(([, n]) => n > 0).map(([k, n]) => k + '×' + n);
+  })();
+  for (const [lite, where] of [[false, '实例还没建'], [true, '实例还没建'], [false, '实例建了一半']]) {
+    const tag = (lite ? '(lite)' : '(full)') + where;
+    const ED = lite ? w.LRYEditorLite : w.LRYEditor;
+    const form = doc.createElement('form'); const hA = doc.createElement('div'); const taA = doc.createElement('textarea');
+    taA.name = 'rbx'; taA.value = '原稿'; form.appendChild(hA); form.appendChild(taA); doc.body.appendChild(form);
+    let on = 0;
+    const A = form.addEventListener.bind(form), R = form.removeEventListener.bind(form);
+    form.addEventListener = function (type, fn, o) { if (type === 'submit') on++; return A(type, fn, o); };
+    form.removeEventListener = function (type, fn, o) { if (type === 'submit') on--; return R(type, fn, o); };
+    const RealAC = w.AbortController;
+    let proto = null, origReg = null, calls2 = 0;
+    if (where === '实例还没建') {
+      w.AbortController = function () { throw new Error('装配到一半出错'); };
+    } else {
+      const warm = ED.create({ mount: host, textarea: 'warmx', autosave: false });
+      proto = warm.editor.constructor.prototype; warm.destroy(); await tick(40);
+      origReg = proto.registerPlugin;
+      proto.registerPlugin = function () { if (++calls2 === 2) throw new Error('装配到一半出错'); return origReg.apply(this, arguments); };
+    }
+    let errX = null;
+    try { ED.create({ mount: hA, textarea: 'rbx' }); } catch (e) { errX = e; }
+    w.AbortController = RealAC;
+    if (proto) proto.registerPlugin = origReg;
+    ok(!!errX && /装配到一半出错/.test(errX.message) && (where === '实例还没建' || calls2 === 2), 'v1.9.0 回滚 ' + tag + ':失败向外抛 ' + (errX && errX.message));
+    ok(!hA.querySelector(lite ? '.lry-lite' : '.lry-editor') && !doc.querySelector(lite ? '.lry-lite .ProseMirror' : '.lry-editor .ProseMirror') && taA.style.display === '' && taA.value === '原稿' && ED.get('rbx') === null, 'v1.9.0 回滚 ' + tag + ':外框不残留、正文域还原且原内容没被改写');
+    ok(on === 0 && form.submit === w.HTMLFormElement.prototype.submit, 'v1.9.0 回滚 ' + tag + ':表单上的 submit 监听已摘、原生 form.submit() 包装层已撤(此前留在页面上,之后表单每次提交都抛异常) ' + on);
+    ok(residual().length === 0, 'v1.9.0 回滚 ' + tag + ':document / window 上没有漏摘的监听 ' + JSON.stringify(residual()));
+    form.remove();
+  }
+  for (const lite of [false, true]) {
+    const ED = lite ? w.LRYEditorLite : w.LRYEditor;
+    const hB = doc.createElement('div'); doc.body.appendChild(hB);
+    const B = ED.create({ mount: hB, textarea: lite ? 'bal_l' : 'bal_f', value: '<p>甲</p>' });
+    await tick(60);
+    B.destroy();
+    await tick(60);
+    ok(residual().length === 0, 'v1.9.0 ' + (lite ? 'lite' : 'full') + ' 正常销毁(开着自动保存)后 document / window 上没有漏摘的监听 ' + JSON.stringify(residual()));
+    hB.remove();
+  }
+  /* lite:原生 form.submit() 也写回(full 版 12-09 已修) */
+  {
+    const form = doc.createElement('form'); const hL = doc.createElement('div'); form.appendChild(hL); doc.body.appendChild(form);
+    let nativeCalls = 0; const spy = () => { nativeCalls++; };
+    const protoSubmit = w.HTMLFormElement.prototype.submit;
+    w.HTMLFormElement.prototype.submit = spy;
+    const L = w.LRYEditorLite.create({ mount: hL, textarea: 'lsub', value: '<p>旧</p>' });
+    await tick();
+    L.editor.commands.insertContent('新');
+    form.submit();
+    ok(nativeCalls === 1 && /新/.test(L.textarea.value), 'v1.9.0 lite 原生 form.submit() 先写回再提交 ' + JSON.stringify(L.textarea.value));
+    L.destroy();
+    ok(!Object.prototype.hasOwnProperty.call(form, 'submit') && form.submit === spy, 'v1.9.0 lite 销毁后摘掉包装,回到原型方法');
+    w.HTMLFormElement.prototype.submit = protoSubmit;
+    form.remove();
+  }
+  /* 宿主页面没有任何提示组件(开源包 / 演示页就是):兜底提示条 */
+  {
+    const hadLayer = w.layer;
+    w.layer = undefined;
+    I.toast('上传失败:<b>文件名</b>.txt', 'error');
+    const box = doc.querySelector('.lry-toast-box');
+    const el = box && box.querySelector('.lry-toast');
+    ok(!!el && el.textContent === '上传失败:<b>文件名</b>.txt' && !el.querySelector('b') && el.classList.contains('lry-toast-error') && box.parentNode === doc.body, 'v1.9.0 兜底提示条:按纯文本显示(不解析标签)、挂在 body 上 ' + JSON.stringify(el && el.textContent));
+    I.toast('已复制', 'success');
+    ok(doc.querySelectorAll('.lry-toast-box .lry-toast').length === 2 && doc.querySelectorAll('.lry-toast-box').length === 1, 'v1.9.0 兜底提示条:多条提示落在同一个容器里纵向堆叠');
+    await tick(2600);
+    const left = [...doc.querySelectorAll('.lry-toast-box .lry-toast')].map((x) => x.textContent);
+    ok(JSON.stringify(left) === JSON.stringify(['上传失败:<b>文件名</b>.txt']), 'v1.9.0 兜底提示条:普通提示 2.2 秒后消失,错误提示留到 3.5 秒 ' + JSON.stringify(left));
+    await tick(1300);
+    ok(!doc.querySelector('.lry-toast-box'), 'v1.9.0 兜底提示条:全部消失后容器一并撤掉');
+    w.layer = hadLayer;
+  }
 }
 
 console.log('PASS ' + pass + ' / FAIL ' + fail);

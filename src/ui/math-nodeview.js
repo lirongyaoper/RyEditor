@@ -36,8 +36,9 @@ export function mathNodeView(block) {
         return;
       }
       try {
-        /* output:'html'——不带 MathML:浏览器会把 <math> 当可编辑节点,光标可能钻进公式内部 */
-        dom.innerHTML = window.katex.renderToString(tex, { throwOnError: false, displayMode: block, output: 'html' });
+        /* output:'html'——不带 MathML:浏览器会把 <math> 当可编辑节点,光标可能钻进公式内部。
+           maxSize/maxExpand(2026-12-09 审计):\rule{99999999em} 这类公式可把页面撑到数千万像素 */
+        dom.innerHTML = window.katex.renderToString(tex, { throwOnError: false, displayMode: block, output: 'html', maxSize: 50, maxExpand: 500 });
       } catch (e) {
         dom.textContent = rawOf(node);
         dom.classList.add('lry-math-error');

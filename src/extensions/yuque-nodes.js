@@ -14,6 +14,7 @@ import { Node } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { mermaidNodeView } from '../ui/mermaid-view.js';
 import { STARTER } from '../diagram/kind.js';
+import { existingUrlError } from '../ui/url.js';
 
 /* ---------- 画板:Mermaid 块 ---------- */
 export const LryMermaid = Node.create({
@@ -293,7 +294,10 @@ export const LryFileCard = Node.create({
       tag: 'div.lry-filecard',
       getAttrs: (el) => {
         const a = el.querySelector('a');
-        return { href: a ? a.getAttribute('href') : (el.getAttribute('data-href') || null), title: a ? a.textContent : el.textContent };
+        const href = a ? a.getAttribute('href') : (el.getAttribute('data-href') || null);
+        /* 协议白名单(2026-12-09 审计):javascript:/data: 的文件卡不解析 */
+        if (href && existingUrlError(href)) return false; /* 载入已有内容:地址里的空格不算错,只看协议 */
+        return { href, title: a ? a.textContent : el.textContent };
       }
     }];
   },

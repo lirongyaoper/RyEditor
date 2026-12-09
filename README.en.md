@@ -16,16 +16,20 @@ An open-source multi-document rich text editor — Tiptap core, Yuque-style expe
 - **Local history**: keeps the last 5 snapshots (one per ≥ 200 characters changed or every 10 minutes); preview / restore / delete from the status bar
 - **Next-line preview**: when the document ends with a code block, table or diagram, a waiting line with an always-visible "+" appears below it — click and keep writing; leaving a code block is always possible (Enter on an empty line / `Esc` / `↓`)
 - **Row-handle "+" menu**: 37 block operations (H1-H6 / callouts / quote / lists / tasks / code / fold / tabs / bookmark / footnote / diagrams / formulas / block moves…)
-- **Slash menu**: type `/` or full-width `／` on an empty line (54 cards in 6 groups), with `←/→/Tab` group switching and a recent-items bar
+- **Slash menu**: type `/` or full-width `／` on an empty line (56 cards in 6 groups, including "Date & time" / "ISO date"), with `←/→/Tab` group switching and a recent-items bar
 - **Context toolbars**: appears for links, callouts (4-color switch), inline status pills (5-state switch), images, bookmark cards, formulas, tables (drag-resizable columns), tabs and footnotes
-- **Selection toolbar**: floats above selected text with a "Turn into" block switcher dropdown and direct AI panel entry
+- **Selection toolbar**: floats above selected text with "Copy selection", a "Turn into" block switcher dropdown and direct AI panel entry
 - **Silky typing & auto-typesetting**: smart empty-line placeholder, smart pair wrapping on selection (`` ` ``, `(`, `[`, `"`, CJK brackets), Yuque shortcuts (`:::info`, `:::fold`, `:::tabs`, arrows), Pangu CJK-Latin spacing / Chinese punctuation normalization, and live active-heading outline highlight
 - **AI panel**: translate / continue / summarize / polish / outline / flowchart / mindmap (via adapter to any model)
 - **Toolbar**: 91 buttons (plus two small "list style" arrows); full display on desktop, 3-row adaptive with "more" on mobile
 - **Heading Section Folding (H1–H6)**: hover any heading with body content to reveal a left collapse arrow (zero-width gutter layout on desktop, 18px inline on mobile/clipped hosts), folding everything up to the next same-or-higher heading behind a summary bar; supports `Ctrl+Alt+Shift+F`, outline "Collapse/Expand All", row-handle menu, and per-path/field `localStorage` persistence. Pure view-only state (stored HTML untouched) with guards against deleting or stepping into hidden blocks
+- **Paste options bar** (Word / WPS / Feishu style): after pasted content lands, a small row of buttons floats just below its end — rich text offers "Keep text only" / "Clear character styles", Markdown-detected paste offers "Insert as original", a table converted from tab-separated text offers "Paste as text"; one click re-pastes that range the other way, undoable with `Ctrl+Z` (`pasteOptions: false` disables)
+- **Tab-separated text → table** (Feishu / Notion style): tabular data copied from Excel, database clients or terminals (one row per line, tab between columns) is inserted as a table with the first row as header whenever the rows are regular; the check is strict on purpose — tab-indented code and ordinary prose are left alone (`tsvTable: false` disables)
+- **Local image compression before upload** (Feishu / Yuque style): raster images over 2MB are scaled down proportionally to a 2560px longest side in the browser before uploading, usually cutting the payload to under a tenth; GIF, SVG and small images go up untouched, transparent PNG / WebP prefer WebP, and the result is only used if it actually got smaller (`compressImage: false` disables, or `{ minBytes, maxSide, quality }` tunes it)
+- **Keyboard shortcut panel `Ctrl+Shift+/`** (Feishu / Notion style): the help dialog is a searchable, grouped shortcut reference (Editing / Format / Insert / Navigate / Other) that can be searched by feature name
 - **Auto outline, autosave, format painter, floating find & replace, fullscreen, export (Markdown / HTML / Word / plain text), multi-theme code highlighting**; dialogs and toolbar carry `role` / `aria-*` and are keyboard operable
 
-> For guestbook / comment / reply scenarios see the **[lite edition](#lite-edition-comments--guestbook)**: text-only formatting, a single 440KB file, same-shape API as the full editor. Release notes: [CHANGELOG.md](CHANGELOG.md) (Chinese).
+> For guestbook / comment / reply scenarios see the **[lite edition](#lite-edition-comments--guestbook)**: text-only formatting, a single 447KB file, same-shape API as the full editor. Release notes: [CHANGELOG.md](CHANGELOG.md) (Chinese).
 
 ## Quick Start (no backend)
 
@@ -97,7 +101,9 @@ inst.historyApi.open() // local history; saveNow(note) snapshots immediately, li
 LRYEditor.get('content')
 ```
 
-Further `create()` options: `adapter` (an adapter used only by this instance, taking precedence over the global one), `dropFiles: false` (disables upload on drop/paste of video, audio and attachments; on by default), `autoTypeset: { emptyParas, trimSpaces, mergeBlank, paste }` (auto-typeset defaults; with `paste: true` it is applied after every paste).
+Further `create()` options: `adapter` (an adapter used only by this instance, taking precedence over the global one), `dropFiles: false` (disables upload on drop/paste of video, audio and attachments; on by default), `autoTypeset: { emptyParas, trimSpaces, mergeBlank, paste }` (auto-typeset defaults; with `paste: true` it is applied after every paste), `pasteOptions: false` (disables the paste options bar; on by default, never shown on read-only instances) and `tsvTable: false` (disables "tab-separated text → table") — these two are full-edition only — and `compressImage: false` (disables local image compression before upload, in both the full and lite editions) or `compressImage: { minBytes: 2097152, maxSide: 2560, quality: 0.86 }` (byte threshold / longest side in px / encoding quality 0.3–1).
+
+**Toasts**: the editor's operation feedback (upload failed, copied, invalid URL…) goes through `toast()` — it uses the host page's `layer.msg` or `LRY.toast` when present, otherwise a built-in fallback toast (centered at the top of the viewport, plain text, fades out; `.lry-toast-box`). To take over the display, define `window.LRY = { toast(msg, type) }` before loading the editor (`type` is `'error'` / `'success'` / empty).
 
 ## Storage HTML Contract
 
@@ -128,11 +134,11 @@ Output HTML is library-agnostic and database-ready; every custom block uses sema
 
 ## lite edition (comments / guestbook)
 
-A standalone build for lightweight input scenarios — guestbooks, article comments, forum replies: `dist/lry-editor-lite.js` (**428KB / 137KB gzip** vs 964KB full), global `window.LRYEditorLite`, **API identical in shape** to the full editor.
+A standalone build for lightweight input scenarios — guestbooks, article comments, forum replies: `dist/lry-editor-lite.js` (**447KB / 143KB gzip** vs 1052KB full), global `window.LRYEditorLite`, **API identical in shape** to the full editor.
 
 - **Text-only formatting**: bold / italic / underline / strike / inline code · link (Ctrl+K, opens in a new tab by default) / unlink · quote / ordered & bullet lists · to-do list · Unicode emoji · clear formatting
 - **Selection toolbar** (6 buttons): a format bar pops up above selected text
-- **No** image upload, tables, headings, code blocks, diagrams, Markdown or AI by default — a minimal surface that only needs a narrow server-side whitelist filter; for guestbooks/comments that need images pass `images: true` (adds one image button; **pasting a screenshot or dropping an image file into the comment box uploads it too**, while a clipboard that also carries text pastes as plain text; uploads go through the adapter)
+- **No** image upload, tables, headings, code blocks, diagrams, Markdown or AI by default — a minimal surface that only needs a narrow server-side whitelist filter; for guestbooks/comments that need images pass `images: true` (adds one image button; **pasting a screenshot or dropping an image file into the comment box uploads it too**, while a clipboard that also carries text pastes as plain text; uploads go through the adapter, and images over 2MB are compressed locally first just like in the full editor — `compressImage: false` turns that off)
 - Word limit (`maximumWords` hard-blocks typing), placeholder, read-only mode, live character counter
 - Form sync identical to the full editor: 200ms debounced write-back + forced flush on blur/submit; when mounted on an existing `<textarea>` the hidden field keeps its name/id, so existing page validators keep working
 - Built-in input sanitizing (strips `script` / `on*` / `javascript:`); the server should still whitelist-filter (defense in depth)

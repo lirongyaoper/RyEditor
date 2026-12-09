@@ -172,13 +172,16 @@ export const PageBreak = Node.create({
   atom: true,
   selectable: true,
   parseHTML() {
+    /* priority 压过 LryParagraph 的裸 p 规则(PM 不按 CSS 特异性排序,2026-12-09 审计):
+       否则自身序列化产物 <p data-lry-pagebreak> 载入即退化成普通段落,分页标记变可编辑文本 */
     return [
-      { tag: 'p[data-lry-pagebreak]' },
+      { tag: 'p[data-lry-pagebreak]', priority: 200 },
       {
         tag: 'p',
+        priority: 190,
         getAttrs: (el) => ((el.textContent || '').trim() === '_lry_content_page_' ? {} : false)
       },
-      { tag: 'hr[class*=pagebreak]' }
+      { tag: 'hr[class*=pagebreak]', priority: 180 }
     ];
   },
   renderHTML() {

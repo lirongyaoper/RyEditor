@@ -9,15 +9,36 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import Image from '@tiptap/extension-image';
 
+/* 地址里不能出现的字符:控制字符(含制表与换行——浏览器解析地址时会直接剥掉它们,
+   java\tscript: 因此等于 javascript:)与引号、尖括号。空格不在内(2026-12-09 晚复审):上一轮拒 C0 时用了 \s,
+   把空格也一并拒了——文件名带空格的老图(https://x.com/my pic.png,浏览器自动做百分号编码、能正常显示)
+   载入即整张静默消失。与 ui/url.js 的 normalizeHref 同口径 */
+const BAD_URL_CHARS = /[\t\n\r\f\v\x00-\x1F\x7F<>"']/;
+
 /* 解析入口的协议白名单(2026-12-08 审计):对话框入口一直有校验,粘贴 / setContent / 恢复草稿这条解析路径没有——
    从网页复制来的 <iframe src="javascript:…"> 会原样渲染进编辑区(javascript: 的 iframe 在本页同源执行)。
    与对话框 safeSrcUrl、服务端 lry_safe_url 同口径:http(s)/ftp(s)/站内相对路径放行,图片另放行栅格 data: 地址。
+   attr:地址取自哪个属性(默认 src;<object> 的地址在 data 上)。
    返回 null = 放行,false = 不解析成这个节点 */
-function safeMediaSrc(el, httpOnly) {
-  const v = (el.getAttribute('src') || '').trim();
+function safeMediaSrc(el, httpOnly, attr) {
+  return safeMediaValue((el.getAttribute(attr || 'src') || '').trim(), httpOnly);
+}
+
+/* <video> / <audio>:地址优先取自身的 src,没有就取第一个 <source src> 的 */
+function mediaSrcOf(el, httpOnly) {
+  const own = (el.getAttribute('src') || '').trim();
+  const src = own || (el.querySelector && el.querySelector('source[src]') ? (el.querySelector('source[src]').getAttribute('src') || '').trim() : '');
+  const r = safeMediaValue(src, httpOnly);
+  /* 地址来自 <source>:作为属性值交回去(节点的 src 属性自己解析不出来) */
+  return r === null && !own ? { src } : r;
+}
+
+function safeMediaValue(v, httpOnly) {
   if (!v) return false;
   if (/^data:/i.test(v)) return !httpOnly && /^data:image\/(?:png|jpe?g|gif|webp|bmp)[;,]/i.test(v) ? null : false;
-  if (/[\s<>"']/.test(v)) return false;
+  /* C0 控制字符一并拒绝(2026-12-09 审计):前导 C0 + javascript: 的地址协议正则失配后曾被当相对路径放行,
+     浏览器按 URL 规范剥掉前导 C0 后 javascript: 复活。与服务端 remove_xss 同口径 */
+  if (BAD_URL_CHARS.test(v)) return false;
   const m = /^([a-z][a-z0-9+.\-]*):/i.exec(v);
   if (m) return httpOnly ? (/^https?$/i.test(m[1]) ? null : false) : (/^(?:https?|ftps?)$/i.test(m[1]) ? null : false);
   return null;
@@ -109,7 +130,10 @@ export const LryImage = Image.extend({
 
       const sync = (n) => {
         curNode = n;
-        img.setAttribute('src', n.attrs.src || '');
+        /* src 只在变化时写(2026-12-09 审计):选中图片等每次节点更新都无条件重设同值 src,
+           禁缓存环境下会发起重复请求并立即中止(ERR_ABORTED),也徒增加载抖动 */
+        const nextSrc = n.attrs.src || '';
+        if (img.getAttribute('src') !== nextSrc) img.setAttribute('src', nextSrc);
         if (n.attrs.alt != null) img.setAttribute('alt', n.attrs.alt); else img.removeAttribute('alt');
         if (n.attrs.title) img.setAttribute('title', n.attrs.title); else img.removeAttribute('title');
         if (n.attrs.width) img.setAttribute('width', n.attrs.width); else img.removeAttribute('width');
@@ -231,10 +255,19 @@ export const LryVideo = Node.create({
     };
   },
   parseHTML() {
+    /* 地址:自身的 src;没有就取第一个 <source> 的(2026-12-09 晚复审:<video><source src="…mp4"> 是现代站点的
+       通用写法,此前只读 <video> 自身的 src,整个视频静默消失)。embed / object 是旧 UEditor 产物,
+       <object> 的地址在 data 属性上(上一轮 README 写了"改读 data",代码其实没改,规则一直是死的) */
+    const objectSrc = (el) => {
+      const own = el.getAttribute('src') ? (el.getAttribute('src') || '').trim() : '';
+      const r = own ? safeMediaValue(own, false) : safeMediaSrc(el, false, 'data');
+      /* 地址在 data 属性上:作为属性值交回去(节点的 src 属性自己解析不出来) */
+      return r === null && !own ? { src: (el.getAttribute('data') || '').trim() } : r;
+    };
     return [
-      { tag: 'video', getAttrs: (el) => safeMediaSrc(el, false) },
+      { tag: 'video', getAttrs: (el) => mediaSrcOf(el, false) },
       { tag: 'embed[type*=video]', getAttrs: (el) => safeMediaSrc(el, false) },
-      { tag: 'object[type*=video]', getAttrs: (el) => safeMediaSrc(el, false) }
+      { tag: 'object[type*=video]', getAttrs: objectSrc }
     ];
   },
   renderHTML({ node }) {
@@ -268,7 +301,8 @@ export const LryAudio = Node.create({
     return { src: { default: null } };
   },
   parseHTML() {
-    return [{ tag: 'audio', getAttrs: (el) => safeMediaSrc(el, false) }, { tag: 'embed[type*=audio]', getAttrs: (el) => safeMediaSrc(el, false) }];
+    /* <audio><source src> 同 <video>(2026-12-09 晚复审) */
+    return [{ tag: 'audio', getAttrs: (el) => mediaSrcOf(el, false) }, { tag: 'embed[type*=audio]', getAttrs: (el) => safeMediaSrc(el, false) }];
   },
   renderHTML({ node }) {
     return ['audio', { src: node.attrs.src, controls: 'controls', preload: 'none' }];
@@ -293,7 +327,12 @@ export const LryIframe = Node.create({
       width: { default: 420, parseHTML: (el) => el.getAttribute('width') || 420 },
       height: { default: 300, parseHTML: (el) => el.getAttribute('height') || 300 },
       frameborder: { default: '0' },
-      scrolling: { default: null }
+      scrolling: { default: null },
+      /* 第三方嵌入(YouTube / B站 等的分享代码)带的三个属性(2026-12-09 晚复审):此前载入即丢——
+         allow 丢了自动播放等能力被浏览器禁掉,sandbox 丢了反而放宽了权限。属性值原样保留,输出由编辑器转义 */
+      allow: { default: null, parseHTML: (el) => el.getAttribute('allow') || null },
+      sandbox: { default: null, parseHTML: (el) => el.getAttribute('sandbox') || null },
+      referrerpolicy: { default: null, parseHTML: (el) => el.getAttribute('referrerpolicy') || null }
     };
   },
   parseHTML() {
@@ -306,6 +345,9 @@ export const LryIframe = Node.create({
       frameborder: node.attrs.frameborder, allowfullscreen: 'allowfullscreen'
     };
     if (node.attrs.scrolling) attrs.scrolling = node.attrs.scrolling;
+    if (node.attrs.allow) attrs.allow = node.attrs.allow;
+    if (node.attrs.sandbox) attrs.sandbox = node.attrs.sandbox;
+    if (node.attrs.referrerpolicy) attrs.referrerpolicy = node.attrs.referrerpolicy;
     return ['iframe', attrs];
   },
   addCommands() {
@@ -336,7 +378,7 @@ export const LryAttachment = Node.create({
        getAttrs 从元素文本提取文件名(旧形态无 title 属性) */
     const take = (el) => {
       const href = (el.getAttribute('href') || '').trim();
-      if (!href || /[\s<>"']/.test(href)) return false;
+      if (!href || BAD_URL_CHARS.test(href)) return false;
       const m = /^([a-z][a-z0-9+.\-]*):/i.exec(href);
       if (m && !/^(?:https?|ftps?)$/i.test(m[1])) return false; /* javascript: / data: 的附件卡不解析,回落成普通链接(由 Link 自己拦) */
       return { href, title: (el.textContent || '').trim() || el.getAttribute('title') || null };

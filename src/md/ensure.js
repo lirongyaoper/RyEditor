@@ -59,10 +59,15 @@ export function safeHtmlToMd(html, opts) {
  */
 import { normalizeTaskLists } from '../legacy/task-list-html.js';
 
+/* 去掉图源末尾的空白。不用 /\s+$/(2026-12-09 审计):它从每个空白起点扫到串尾再逐个回退,
+   深缩进的思维导图源码(千层、每层多 4 个空格)因此立方级耗时——载入一篇 1000 层的图要 4 秒多;
+   trimEnd 是原生线性实现,认的字符与 \s 相同 */
+const rtrim = (s) => String(s).trimEnd();
+
 export function normalizeYuqueHtml(html) {
   let out = String(html)
     /* 围栏代码块的末尾自带一个换行:它不是图源的一部分,去掉,粘贴进来的源码才逐字进入画板 */
-    .replace(/<pre>\s*<code class="[^"]*mermaid[^"]*">([\s\S]*?)<\/code>\s*<\/pre>/gi, (m, c) => '<pre class="lry-mermaid">' + c.replace(/\s+$/, '') + '</pre>')
-    .replace(/<pre class="[^"]*(?:brush:mermaid|language-mermaid|\bmermaid)[^"]*">([\s\S]*?)<\/pre>/gi, (m, c) => '<pre class="lry-mermaid">' + c.replace(/\s+$/, '') + '</pre>');
+    .replace(/<pre>\s*<code class="[^"]*mermaid[^"]*">([\s\S]*?)<\/code>\s*<\/pre>/gi, (m, c) => '<pre class="lry-mermaid">' + rtrim(c) + '</pre>')
+    .replace(/<pre class="[^"]*(?:brush:mermaid|language-mermaid|\bmermaid)[^"]*">([\s\S]*?)<\/pre>/gi, (m, c) => '<pre class="lry-mermaid">' + rtrim(c) + '</pre>');
   return normalizeTaskLists(out);
 }

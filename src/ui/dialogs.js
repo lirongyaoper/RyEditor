@@ -8,7 +8,7 @@ import { uploadFile, listAttachments, isRemoteImage, replaceImageSrc, catchRemot
 import { CODE_LANGS, TEMPLATES, SPECIAL_CHARS, COLORS } from '../config.js';
 import { ICONS } from './icons.js';
 import { mergeCellStyle, cellBackgroundAt } from './table-ops.js';
-import { normalizeHref, safeSrcUrl } from './url.js';
+import { normalizeHref, safeSrcUrl, existingUrlError } from './url.js';
 import { editorBase } from '../md/base.js';
 import { leaveCodeBlock } from './insert-slot.js';
 
@@ -43,14 +43,35 @@ function pickFile(inst, attrs, onChange) {
 /* 粘贴到输入框的统一复制回执 */
 export { copyText };
 
+/* 图片 / 视频 / iframe 对话框的宽高(2026-12-09 晚复审):只收 1~20000 的整数像素,留空表示不指定。
+   输入框只设了 type=number,手输负数 / 小数 / 带单位的值不拦,width="-50" 原样进了文档。
+   非法输入提示并让对话框保持打开;返回 { ok, value } */
+function pxValue(input, label, fallback) {
+  const v = String(input.value || '').trim();
+  if (!v) return { ok: true, value: fallback === undefined ? null : fallback };
+  if (!/^\d{1,5}$/.test(v) || +v < 1 || +v > 20000) {
+    toast(label + '请填 1~20000 的整数像素(留空表示不指定)', 'error');
+    input.focus();
+    return { ok: false };
+  }
+  return { ok: true, value: String(+v) };
+}
+
 /* ---------- 链接 ---------- */
 D.link = (inst) => {
   const ed = inst.editor;
+  /* 代码块内不能加链接(2026-12-09 晚复审):代码块的 marks 是空的,setLink 静默无效,而对话框照样关掉——
+     用户看到的是"填完点确定什么都没发生"。与其它对话框的口径一致:先提示 */
+  if (ed.state.selection.$from.parent.type.spec.code === true) {
+    toast('代码块内不能添加链接,请先把文字移出代码块', 'error');
+    return;
+  }
   const existing = ed.getAttributes('link');
   const sel = ed.state.selection;
-  /* 整块选中的是原子节点(图片、公式、画板…)时没有"文字"可挂链接:以前落到下面的 insertContent 分支,
-     用填的文字把选中的节点整个换掉——选中图片按 Ctrl+K 填完地址点确定,图片没了(2026-12-08 审计) */
-  if (sel instanceof NodeSelection && sel.node.isInline) {
+  /* 整块选中的是原子节点(图片、公式、画板、书签…)时没有"文字"可挂链接:以前落到下面的 insertContent 分支,
+     用填的文字把选中的节点整个换掉——选中图片按 Ctrl+K 填完地址点确定,图片没了(2026-12-08 审计)。
+     2026-12-09 补全:块级原子(块公式/书签/画板/iframe)同样拦下,此前只拦了行内的 */
+  if (sel instanceof NodeSelection && (sel.node.isAtom || sel.node.isLeaf)) {
     toast('请先选中要变成链接的文字(或把光标放在要插入链接的位置)', 'error');
     return;
   }
@@ -207,12 +228,20 @@ function openImageDialog(inst, opts) {
     onOk() {
       const raw = (urlIn.value || '').trim() || pickedUrl;
       if (!raw) { toast('请上传或填写图片地址', 'error'); return false; }
-      const src = safeSrcUrl(raw);
+      /* 新填的地址按输入规则校验(带空格会被提示);编辑的是已有图片、地址又没改,地址里的空格不算错——
+         文件名带空格的老图双击进来,不改地址点「确定」不该被拦住(2026-12-10 复审) */
+      const untouched = editing && raw === (editing.attrs.src || '');
+      const bad = untouched ? existingUrlError(raw) : '';
+      const src = untouched ? (bad ? { href: '', error: bad } : { href: raw }) : safeSrcUrl(raw);
       if (!src.href) { toast(src.error, 'error'); return false; }
+      const wv = pxValue(wIn, '宽度');
+      if (!wv.ok) return false;
+      const hv = pxValue(hIn, '高度');
+      if (!hv.ok) return false;
       const alt = altIn.value.trim() || null;
       let attrs = editing
-        ? { src: src.href, alt, title: titleIn.value.trim() || null, width: wIn.value || null, height: hIn.value || null }
-        : { src: src.href, alt, title: titleIn.value.trim() || alt, width: wIn.value || null, height: hIn.value || null };
+        ? { src: src.href, alt, title: titleIn.value.trim() || null, width: wv.value, height: hv.value }
+        : { src: src.href, alt, title: titleIn.value.trim() || alt, width: wv.value, height: hv.value };
       if (pick) pick(attrs.src);
       else if (editing) {
         /* 地址框没改过就沿用节点现在的地址:对话框开着的那几秒里,粘贴进来的外链图可能刚被转存成本地地址,
@@ -259,7 +288,11 @@ D.insertvideo = (inst) => {
     onOk() {
       const r = safeSrcUrl(urlIn.value);
       if (!r.href) { toast(r.error || '请填写视频地址', 'error'); return false; }
-      inst.editor.chain().focus().command(leaveCodeBlock).insertVideo({ src: r.href, width: wIn.value || null, height: hIn.value || null }).run();
+      const wv = pxValue(wIn, '宽度');
+      if (!wv.ok) return false;
+      const hv = pxValue(hIn, '高度');
+      if (!hv.ok) return false;
+      inst.editor.chain().focus().command(leaveCodeBlock).insertVideo({ src: r.href, width: wv.value, height: hv.value }).run();
     }
   });
 };
@@ -310,7 +343,11 @@ D.insertframe = (inst) => {
     onOk() {
       const r = safeSrcUrl(urlIn.value);
       if (!r.href || !/^https?:\/\//i.test(r.href)) { toast('请填写 http(s) 地址', 'error'); return false; }
-      inst.editor.chain().focus().command(leaveCodeBlock).insertIframe({ src: r.href, width: wIn.value || 600, height: hIn.value || 400 }).run();
+      const wv = pxValue(wIn, '宽度', 600);
+      if (!wv.ok) return false;
+      const hv = pxValue(hIn, '高度', 400);
+      if (!hv.ok) return false;
+      inst.editor.chain().focus().command(leaveCodeBlock).insertIframe({ src: r.href, width: wv.value, height: hv.value }).run();
     } });
 };
 
@@ -342,19 +379,85 @@ D.template = (inst) => {
 };
 
 /* ---------- 帮助 ---------- */
+/* 快捷键一览(2026-12-10 v1.9.0;飞书 / Notion 的快捷键面板同款:可搜索、按用途分组)。
+   键名以本编辑器实际登记的为准(改了键位要同步改这里);macOS 上 Ctrl 对应 ⌘ */
+export const SHORTCUT_GROUPS = [
+  { name: '文字格式', keys: [
+    ['Ctrl+B', '加粗'], ['Ctrl+I', '斜体'], ['Ctrl+U', '下划线'], ['Ctrl+Shift+S', '删除线'],
+    ['Ctrl+Shift+H', '高亮'], ['Ctrl+E', '行内代码'], ['Ctrl+\\', '清除格式']
+  ] },
+  { name: '段落与块', keys: [
+    ['Ctrl+Alt+1 ~ 6', '标题 1 ~ 6'], ['Ctrl+Alt+0', '正文'], ['Ctrl+Shift+B', '引用'],
+    ['Ctrl+Shift+7', '有序列表'], ['Ctrl+Shift+8', '无序列表'], ['Ctrl+Shift+9', '任务清单'],
+    ['Ctrl+Alt+C', '代码块'], ['Shift+Enter', '段内换行'],
+    ['Tab / Shift+Tab', '列表升降级、切换单元格', 'table 表格 cell 缩进 indent']
+  ] },
+  { name: '插入', keys: [
+    ['Ctrl+K', '链接'], ['Ctrl+Alt+F', '脚注'],
+    ['/ 或 ／', '行首唤起插入面板', 'insert 插入 表格 table 图片 image 代码块 公式 分割线 画板 高亮块 状态卡 日期'],
+    ['+', '行首唤起插入面板', 'insert 插入 行柄']
+  ] },
+  { name: '编辑与查找', keys: [
+    ['Ctrl+Z', '撤销'], ['Ctrl+Y / Ctrl+Shift+Z', '重做'], ['Ctrl+F', '查找'], ['Ctrl+H', '替换'],
+    ['Ctrl+Shift+V', '粘贴为纯文本', 'paste 粘贴']
+  ] },
+  { name: '视图与移动', keys: [
+    ['Ctrl+/', 'Markdown 分栏'], ['Ctrl+Shift+Enter', '全屏'], ['F8', '专注模式'], ['F9', '打字机居中'],
+    ['Ctrl+Alt+Shift+F', '折叠 / 展开本节', 'fold 标题 大纲'], ['Alt+↑ / ↓', '上下移动当前块', 'move 移动'],
+    ['Ctrl+Shift+/', '本帮助面板', 'help 帮助 快捷键'], ['Esc', '关闭弹窗 / 面板']
+  ] }
+];
+const HELP_TIPS =
+  '<p><b>丝滑输入与包裹</b>:选中文字后按 <code>`</code> 一键转行内代码,按 <code>(</code> <code>（</code> <code>[</code> <code>【</code> <code>"</code> <code>“</code> <code>「</code> <code>《</code> 自动成对包裹;行首输入 <code>/</code> 或全角 <code>／</code> 唤起插入面板(支持 ←/→/Tab 切分组、记录最近常用);划词气泡条支持直接转换块类型与唤起 AI</p>' +
+  '<p><b>Markdown 与语雀块</b>:边写边转(# 标题、**加粗**、- 列表、&gt; / 》 引用、``` 代码、$公式$、==高亮==、[链接](地址)、![图](地址)、-&gt;/&lt;-/=&gt; 箭头、行首 <code>:::info</code> / <code>:::fold</code> / <code>:::tabs</code> + 空格);光标进高亮块或状态卡浮现专属切色条;支持 <code>:::fold</code> / <code>:::cols</code> / <code>:::tabs</code> 与 <code>[^1]</code> 脚注双向往返</p>' +
+  '<p><b>自动排版</b>:支持删除空段、清首尾空格、并空行、中英文与数字自动加空格(盘古之白)、中文标点规范与独立图片一键居中(均一步撤销,跳过代码与链接)</p>' +
+  '<p><b>表格</b>:点击「插入表格」用 10×10 网格直选行列;光标进表格浮现行/列操作条,拖动列边界调列宽(支持触屏);Tab 切换单元格;从 Excel、数据库客户端、终端复制的制表符文本直接粘贴即成表格,贴入内容下方选「粘贴为文本」可改回</p>' +
+  '<p><b>图片</b>:点击图片出现对齐/宽度/预览/说明操作条,拖右下角等比缩放(实时显示像素尺寸,支持触屏),双击进入编辑;超过 2MB 的图片上传前会在本地等比压缩(可在配置里关掉)</p>' +
+  '<p><b>粘贴</b>:贴入内容后,下方会浮出粘贴选项——网页 / Word 内容可选「仅保留文本」或「清除文字样式」;识别成 Markdown 的内容可「按原文插入」;随后一编辑或离开编辑器,浮条自动收起</p>' +
+  '<p><b>代码块</b>:顶栏可搜索切换语言、填写可选文件名标题、切换自动换行与一键复制;编辑时实时语法高亮;Tab / Shift+Tab 缩进与反缩进;空行回车、Esc 或末行按 ↓ 跳出代码块</p>' +
+  '<p><b>公式与画板</b>:行首「+」或输入 <code>/</code> 插入公式或流程图/思维导图/UML 类图;画板支持自由拖拽、自由元素与 PNG 导出</p>' +
+  '<p><b>写作与历史</b>:状态栏「历史版本」自动保留最近 5 份本地快照,恢复前自动备份当前内容;大纲支持按标题折叠/跳转</p>' +
+  '<p><b>标题板块折叠</b>:悬停标题,左侧出现箭头,点它把该标题到下一个同级/更高级标题之间的内容整段收起(留一行"已折叠 N 段 · M 字",点开即展开);<code>Ctrl+Alt+Shift+F</code> 折叠/展开光标所在节;大纲面板可「全部折叠 / 全部展开」;折叠只是编辑时的视图,不影响保存的内容</p>' +
+  '<p><b>大文件</b>:视频等超过 5MB 自动走分片上传,支持断点重试;拖入文件即可上传插入</p>';
+
+/* 按关键词过滤快捷键表(纯函数,回归直接断言):键名、说明、可选的第三项检索词里任一处命中即保留;返回 [{ name, keys }]
+   (筛空的分组不返回;空关键词原样返回全部) */
+export function filterShortcuts(groups, query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return groups.map((g) => ({ name: g.name, keys: g.keys.slice() }));
+  return groups.map((g) => ({
+    name: g.name,
+    keys: g.keys.filter((row) => row.join(' ').toLowerCase().includes(q))
+  })).filter((g) => g.keys.length);
+}
+
 D.help = () => {
-  dialog({ title: '帮助', width: '540px', noFooter: true, body: h('div', { class: 'lry-help' , html:
-    '<p><b>常用快捷键</b>:Ctrl+B 加粗 / Ctrl+I 斜体 / Ctrl+U 下划线 / Ctrl+K 链接 / Ctrl+Shift+H 高亮 / Ctrl+\\ 清除格式 / Ctrl+Alt+1~6 标题 / Ctrl+Alt+0 正文 / Ctrl+Alt+F 插入脚注 / Ctrl+F 查找 / Ctrl+H 替换 / Ctrl+Z 撤销 / Ctrl+Shift+Z 重做 / Ctrl+Shift+V 纯文本粘贴 / Ctrl+/ Markdown 分栏 / Ctrl+Shift+Enter 全屏 / Alt+↑↓ 上下移动当前块 / F8 专注模式 / F9 打字机居中 / Esc 关闭弹窗</p>' +
-    '<p><b>丝滑输入与包裹</b>:选中文字后按 <code>`</code> 一键转行内代码,按 <code>(</code> <code>（</code> <code>[</code> <code>【</code> <code>"</code> <code>“</code> <code>「</code> <code>《</code> 自动成对包裹;行首输入 <code>/</code> 或全角 <code>／</code> 唤起插入面板(支持 ←/→/Tab 切分组、记录最近常用);划词气泡条支持直接转换块类型与唤起 AI</p>' +
-    '<p><b>Markdown 与语雀块</b>:边写边转(# 标题、**加粗**、- 列表、&gt; / 》 引用、``` 代码、$公式$、==高亮==、[链接](地址)、![图](地址)、-&gt;/&lt;-/=&gt; 箭头、行首 <code>:::info</code> / <code>:::fold</code> / <code>:::tabs</code> + 空格);光标进高亮块或状态卡浮现专属切色条;支持 <code>:::fold</code> / <code>:::cols</code> / <code>:::tabs</code> 与 <code>[^1]</code> 脚注双向往返</p>' +
-    '<p><b>自动排版</b>:支持删除空段、清首尾空格、并空行、中英文与数字自动加空格(盘古之白)、中文标点规范与图片一键居中(均一步撤销,跳过代码与链接)</p>' +
-    '<p><b>表格</b>:点击「插入表格」用 10×10 网格直选行列;光标进表格浮现行/列操作条,拖动列边界调列宽(支持触屏);Tab 切换单元格</p>' +
-    '<p><b>图片</b>:点击图片出现对齐/宽度/预览/说明操作条,拖右下角等比缩放(实时显示像素尺寸,支持触屏),双击进入编辑</p>' +
-    '<p><b>代码块</b>:顶栏可搜索切换语言、填写可选文件名标题、切换自动换行与一键复制;编辑时实时语法高亮;Tab / Shift+Tab 缩进与反缩进;空行回车、Esc 或末行按 ↓ 跳出代码块</p>' +
-    '<p><b>公式与画板</b>:行首「+」或输入 <code>/</code> 插入公式或流程图/思维导图/UML 类图;画板支持自由拖拽、自由元素与 PNG 导出</p>' +
-    '<p><b>写作与历史</b>:状态栏「历史版本」自动保留最近 5 份本地快照,恢复前自动备份当前内容;大纲支持按标题折叠/跳转</p>' +
-    '<p><b>标题板块折叠</b>:悬停标题,左侧出现箭头,点它把该标题到下一个同级/更高级标题之间的内容整段收起(留一行"已折叠 N 段 · M 字",点开即展开);<code>Ctrl+Alt+Shift+F</code> 折叠/展开光标所在节;大纲面板可「全部折叠 / 全部展开」;折叠只是编辑时的视图,不影响保存的内容</p>' +
-    '<p><b>大文件</b>:视频等超过 5MB 自动走分片上传,支持断点重试;拖入文件即可上传插入</p>' }) });
+  const filter = textField('搜索快捷键,如"表格""加粗""Ctrl"', '');
+  const list = h('div', { class: 'lry-keys' });
+  const draw = () => {
+    list.textContent = '';
+    const groups = filterShortcuts(SHORTCUT_GROUPS, filter.value);
+    if (!groups.length) list.appendChild(h('div', { class: 'lry-keys-empty' }, '没有匹配的快捷键'));
+    groups.forEach((g) => {
+      list.appendChild(h('div', { class: 'lry-keys-group' },
+        h('div', { class: 'lry-keys-name' }, g.name),
+        h('div', { class: 'lry-keys-rows' }, g.keys.map(([k, label]) => h('div', { class: 'lry-keys-row' },
+          h('kbd', null, k), h('span', null, label))))));
+    });
+  };
+  filter.addEventListener('input', draw);
+  draw();
+  const api = dialog({
+    title: '帮助 · 快捷键', width: '640px', noFooter: true,
+    body: h('div', { class: 'lry-help-wrap' },
+      h('div', { class: 'lry-keys-head' }, filter, h('span', { class: 'lry-keys-count' }, SHORTCUT_GROUPS.reduce((n, g) => n + g.keys.length, 0) + ' 个快捷键 · macOS 上 Ctrl 即 ⌘')),
+      list,
+      h('div', { class: 'lry-keys-tips-title' }, '输入技巧与写作功能'),
+      h('div', { class: 'lry-help', html: HELP_TIPS }))
+  });
+  /* 打开后焦点落在搜索框:直接打字就能筛 */
+  setTimeout(() => { try { filter.focus(); } catch (e) { /* ignore */ } }, 80);
+  return api;
 };
 
 /* ---------- 预览 / 打印 ---------- */
@@ -507,7 +610,7 @@ D.wordimage = async (inst) => {
     } catch (e) { toast('远程图转存失败:' + e.message, 'error'); }
   }
   const moved = done.size ? replaceImageSrc(ed, done) : 0;
-  toast(moved ? '转存完成 ' + moved + ' 张' : '没有转存成功的图片(适配器未提供抓取,或图片抓取失败)', moved ? 'success' : 'error');
+  toast(moved ? '转存完成 ' + moved + ' 张' : '没有转存成功的图片(站点未开启远程图片本地化,或图片抓取失败)', moved ? 'success' : 'error');
 };
 
 /* ---------- 特殊字符(popover 形态由 toolbar 触发;此处提供对话框版) ---------- */

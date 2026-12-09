@@ -90,10 +90,21 @@ export function findCalloutAt($from) {
   return null;
 }
 
+/* 按位置取指定类型的节点;位置越界或类型不符返回 null(2026-12-09 晚复审:nodeAt 对越界位置直接抛 RangeError,
+   这两个函数挂在 _internals 上是给回归直接断言的,对坏位置应当返回 false) */
+function nodeOfTypeAt(ed, pos, typeName) {
+  if (typeof pos !== 'number' || !(pos >= 0) || pos > ed.state.doc.content.size) return null;
+  const n = ed.state.doc.nodeAt(pos);
+  return n && n.type.name === typeName ? n : null;
+}
+
 export function setCalloutType(ed, pos, kind) {
-  const node = ed.state.doc.nodeAt(pos);
-  if (!node || node.type.name !== 'blockquote') return false;
-  const cls = kind ? ('lry-card lry-card-' + kind) : null;
+  const node = nodeOfTypeAt(ed, pos, 'blockquote');
+  if (!node) return false;
+  /* 只换样式记号(lry-card-* / lry-alert-*),其余类原样保留(2026-12-09 晚复审):存量内容的高亮块上
+     常带着 theme-dark 之类的主题类,此前整串覆盖,在上下文条里切一下样式主题类就丢了 */
+  const kept = String(node.attrs.cls || '').split(/\s+/).filter((c) => c && !/^(?:lry-card|lry-alert)(?:-|$)/.test(c));
+  const cls = kind ? ['lry-card', 'lry-card-' + kind].concat(kept).join(' ') : (kept.join(' ') || null);
   ed.view.dispatch(ed.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, cls }));
   return true;
 }
@@ -122,8 +133,8 @@ export function findStatusAt($from) {
 export function setStatusType(ed, pos, newType) {
   const preset = STATUS_PRESETS.find((s) => s.key === newType);
   if (!preset) return false;
-  const node = ed.state.doc.nodeAt(pos);
-  if (!node || node.type.name !== 'lryStatus') return false;
+  const node = nodeOfTypeAt(ed, pos, 'lryStatus');
+  if (!node) return false;
   const tr = ed.state.tr;
   tr.setNodeMarkup(pos, undefined, { ...node.attrs, type: preset.key });
   /* 若文字仍是五个内置默认词之一,切色时同步更新文案;用户自定义过文案则原样保留 */
@@ -258,6 +269,11 @@ function imageTools(inst) {
   };
   const sizeActive = (pct) => Math.abs(displayedWidth() - sizeTarget(pct)) <= 2;
   const replace = () => {
+    /* 发起时记下位置与原地址(2026-12-09 审计):上传是异步的,期间光标可移走、文档可被编辑——
+       回包后再读实时选区,updateAttributes 会落空或改到别的图,setNodeSelection 在文本位置直接抛错 */
+    const startPos = ed.state.selection.from;
+    const startNode = node();
+    const startSrc = startNode ? startNode.attrs.src : null;
     const input = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' } });
     /* 取消选择不触发 change:窗口重新获得焦点时收尾,否则隐藏 input 永久留在编辑器里,点一次多一个(2026-12-08 审计) */
     let settled = false;
@@ -271,11 +287,25 @@ function imageTools(inst) {
       if (!f) return;
       toast('上传中…');
       try {
-        const r = await uploadFile(f, { filetype: 1, module: inst.options.module }, inst);
+        const r = await uploadFile(f, { filetype: 1, module: inst.options.module, signal: inst._uploadCtrl && inst._uploadCtrl.signal }, inst);
+        if (ed.isDestroyed) return;
+        /* 按原地址重新定位目标图(同 src 多张时取离发起位置最近的);原图已被删则不写回 */
+        let target = -1, best = Infinity;
+        ed.state.doc.descendants((n, p) => {
+          if (n.type.name === 'image' && n.attrs.src === startSrc) {
+            const d = Math.abs(p - startPos);
+            if (d < best) { best = d; target = p; }
+          }
+        });
+        if (target < 0) { toast('原图已不在文档中,未应用替换', 'error'); return; }
+        const attrs = ed.state.doc.nodeAt(target).attrs;
         /* 宽高清掉:旧尺寸是按原图比例量的,留给新图会变形 */
-        set({ src: r.url, width: null, height: null });
+        ed.chain().command(({ tr }) => {
+          tr.setNodeMarkup(target, null, { ...attrs, src: r.url, width: null, height: null });
+          return true;
+        }).setNodeSelection(target).run();
         toast('图片已替换', 'success');
-      } catch (e) { toast(e.message, 'error'); }
+      } catch (e) { if (!ed.isDestroyed) toast(e.message, 'error'); }
     });
     inst.wrapper.appendChild(input);
     input.click();
@@ -704,6 +734,12 @@ export function mountContextToolbar(inst) {
     isNodeBarSelected: () => {
       const c = resolveContext(ed);
       return !!(c && (c.type === 'image' || c.type === 'math' || c.type === 'bookmark' || (c.type === 'footnote' && c.kind === 'ref')) && ed.isFocused);
+    },
+    /* 表格上下文条可见时划词 bubble 让位(2026-12-09 审计):多格选区非空,
+       两条浮层同显、贴顶时同高重叠。无状态实时算,同 isNodeBarSelected */
+    isTableBarSelected: () => {
+      const c = resolveContext(ed);
+      return !!(c && c.type === 'table' && ed.isFocused);
     }
   };
   return () => {

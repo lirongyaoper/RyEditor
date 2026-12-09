@@ -167,6 +167,7 @@ export function installCanvasTools(DiagramCanvas) {
   };
 
   P.setTool = function (name) {
+    if (this.marquee || this.ghost || this.lineDraft || this.linePending) this.gestureCancelled = true;
     this.tool = name || 'select';
     this.marquee = null; this.ghost = null; this.lineDraft = null; this.linePending = null;
     closePopover();
@@ -284,7 +285,14 @@ export function installCanvasTools(DiagramCanvas) {
       up: (ev, moved) => {
         const r = this.marquee;
         this.marquee = null;
+        /* 这一次按住被 Esc / 切工具中途取消(框选矩形已收掉):按取消处理,不动选中(2026-12-09 审计:
+           此前对 null 取 .x 抛 TypeError)。单看 marquee 为空分不清"取消"和"没拖出矩形的单击",
+           要看 trackPointer 开头清零、取消时置位的标记 */
+        const cancelled = this.gestureCancelled;
+        this.gestureCancelled = false;
+        if (cancelled) { this.refresh(); return; }
         if (!moved) { this.select(null); return; }
+        if (!r) { this.refresh(); return; }
         const hit = this.selectableRefs().filter((ref) => { const b = this.refRect(ref); return !!b && b.x < r.x + r.w && r.x < b.x + b.w && b.y < r.y + r.h && r.y < b.y + b.h; });
         let all = hit;
         if (add) { all = this.selectedRefs(); hit.forEach((x) => { if (!all.some((y) => this.sameSel(x, y))) all.push(x); }); }
@@ -293,7 +301,8 @@ export function installCanvasTools(DiagramCanvas) {
         this.refresh();
         if (this.sel) this.showTools(); else this.hideTools();
         this.focus();
-      }
+      },
+      cancel: () => { this.marquee = null; this.refresh(); }
     });
   };
 
@@ -346,9 +355,12 @@ export function installCanvasTools(DiagramCanvas) {
       up: () => {
         const g = this.ghost;
         this.ghost = null;
+        /* 拖出大小的过程被 Esc / 切工具取消:不再按默认大小放一个元素 */
+        if (this.gestureCancelled) { this.refresh(); return; }
         this.placeAt(tool, p0, g && (g.w >= 12 || g.h >= 12) ? Math.max(40, g.w) : 0, g && (g.w >= 12 || g.h >= 12) ? Math.max(20, g.h) : 0);
         this.refresh();
-      }
+      },
+      cancel: () => { this.ghost = null; this.refresh(); }
     });
   };
 
@@ -369,11 +381,12 @@ export function installCanvasTools(DiagramCanvas) {
       },
       up: (ev, moved) => {
         this.lineDraft = null;
-        if (!moved) { this.refresh(); return; }
+        if (this.gestureCancelled || !moved) { this.refresh(); return; }
         const p = toCanvasPoint(this.svg, ev.clientX, ev.clientY);
         this.placeAt('line', a, draft.target ? this.boundPoint(draft.target, p) : [r2(p.x), r2(p.y)]);
         this.refresh();
-      }
+      },
+      cancel: () => { this.lineDraft = null; this.refresh(); }
     });
   };
 
@@ -415,7 +428,8 @@ export function installCanvasTools(DiagramCanvas) {
     s.classList.add('lry-panning');
     this.trackPointer(e, {
       move: (ev, moved) => { if (!moved) return; s.scrollLeft = sl - (ev.clientX - e.clientX); s.scrollTop = st - (ev.clientY - e.clientY); },
-      up: () => { s.classList.remove('lry-panning'); this.refresh(); }
+      up: () => { s.classList.remove('lry-panning'); this.refresh(); },
+      cancel: () => { s.classList.remove('lry-panning'); this.refresh(); }
     });
   };
 
@@ -629,7 +643,8 @@ export function installCanvasTools(DiagramCanvas) {
         if (toggle) this.select(ref, { add: true });
         else if (!this.isSelected(ref)) this.select(ref);
         else this.refresh();
-      }
+      },
+      cancel: () => { if (st) this.dragCancel(st); }
     });
   };
 
@@ -667,13 +682,21 @@ export function installCanvasTools(DiagramCanvas) {
           }
           this.repaintItems(false);
         },
-        up: (ev, moved) => { this.repaintItems(); if (moved) this.commitLayout('调整' + ITEM_LABELS[it.k] + '大小', { norender: true }); this.refresh(); }
+        up: (ev, moved) => { this.repaintItems(); if (moved) this.commitLayout('调整' + ITEM_LABELS[it.k] + '大小', { norender: true }); this.refresh(); },
+        cancel: () => {
+          /* 取消时还原拖前形状(2026-12-09 审计) */
+          it.x = start.x; it.y = start.y;
+          if (it.k === 'sticker') it.s = s0;
+          else { it.w = start.w; it.h = start.h; }
+          this.repaintItems(); this.refresh();
+        }
       });
       return;
     }
     /* 连线的端点 */
     const end = h.getAttribute('data-end');
     const other = end === 'a' ? 'b' : 'a';
+    const end0 = it[end] ? JSON.parse(JSON.stringify(it[end])) : null;
     this.trackPointer(e, {
       move: (ev, moved) => {
         if (!moved) return;
@@ -694,6 +717,11 @@ export function installCanvasTools(DiagramCanvas) {
         }
         this.repaintItems();
         this.refresh();
+      },
+      cancel: () => {
+        /* 取消时端点回到拖前(2026-12-09 审计) */
+        if (end0) it[end] = end0; else delete it[end];
+        this.repaintItems(); this.refresh();
       }
     });
   };
@@ -974,6 +1002,7 @@ export function installCanvasTools(DiagramCanvas) {
   /* Esc:正在框选 / 拉连线 / 用别的工具 → 退回选择工具(返回 true 表示吃掉了这一次 Esc) */
   P.cancelTransient = function () {
     if (this.marquee || this.ghost || this.lineDraft || this.linePending) {
+      this.gestureCancelled = true;
       this.marquee = null; this.ghost = null; this.lineDraft = null; this.linePending = null;
       if (this.tool !== 'select') this.setTool('select'); else this.refresh();
       return true;

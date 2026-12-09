@@ -49,12 +49,22 @@ export const LryTaskItem = BaseTaskItem.extend({
     };
   },
   parseHTML() {
+    /* contentElement 回退整个 li 时先剔掉勾选标记(2026-12-09 审计):
+       无 div.lry-task-body 的存量形态 <li class="lry-task-item">☐ text</li>,
+       标记字符会被当内容解析,保存后 span☐ 与正文 ☐ 双份 */
+    const contentOf = (el, bodySel) => {
+      const body = el.querySelector(bodySel);
+      if (body) return body;
+      const clone = el.cloneNode(true);
+      clone.querySelectorAll(':scope > span.lry-task-check, :scope > input[type="checkbox"]').forEach((n) => n.remove());
+      const first = clone.firstChild;
+      if (first && first.nodeType === 3) first.textContent = first.textContent.replace(/^[\s]*[☐☑][\s]?/, '');
+      return clone;
+    };
     return [
-      /* contentElement(函数形态,找不到时回退整个 li 防 null 崩):
-         解析只取内容容器 div,☑/☐ 标记字符不入内容(序列化标记非内容) */
-      { tag: 'li.lry-task-item', priority: 200, contentElement: (el) => el.querySelector(':scope > div.lry-task-body') || el },
-      { tag: 'li[data-type="taskItem"]', priority: 190, contentElement: (el) => el.querySelector(':scope > div') || el },
-      { tag: 'li.task-list-item', priority: 180, contentElement: (el) => el.querySelector(':scope > div') || el } /* showdown 形态(normalize 后带 div) */
+      { tag: 'li.lry-task-item', priority: 200, contentElement: (el) => contentOf(el, ':scope > div.lry-task-body') },
+      { tag: 'li[data-type="taskItem"]', priority: 190, contentElement: (el) => contentOf(el, ':scope > div') },
+      { tag: 'li.task-list-item', priority: 180, contentElement: (el) => contentOf(el, ':scope > div') } /* showdown 形态(normalize 后带 div) */
     ];
   },
   renderHTML({ node }) {

@@ -24,7 +24,7 @@ import { openFormulaDialog } from './formula.js';
 import { openBookmarkDialog } from './block-dialogs.js';
 import { insertFootnote } from './footnote.js';
 import { isBlankParagraph, slotRange, settleAfterBlock } from './insert-slot.js';
-import { headingFoldPlan, sectionHasBody, toggleHeadingFold, remapHeadingFolds, isHeading, FOLD_SHORTCUT_LABEL } from './outline.js';
+import { headingFoldPlan, sectionHasBody, sectionBlocks, toggleHeadingFold, remapHeadingFolds, isHeading, FOLD_SHORTCUT_LABEL } from './outline.js';
 import { focusDiagramAt } from './mermaid-view.js';
 import { STARTER } from '../diagram/kind.js';
 
@@ -39,7 +39,12 @@ function topBlockOffset(doc, idx) {
 
 /* 光标所在顶层块索引 */
 export function topBlockIndexAt($pos) {
-  if (!$pos || $pos.depth < 1) return -1;
+  if (!$pos) return -1;
+  if ($pos.depth < 1) {
+    /* 整块选中的顶层原子块(2026-12-09 审计):图片 / 画板 / 分割线的 NodeSelection 的 $from 落在块边界上
+       (depth 0),此前一律返回 -1,Alt+↑↓ 对它们没有反应(行柄菜单的上移下移倒可用)。此时 index(0) 就是它自己 */
+    return $pos.nodeAfter && $pos.nodeAfter.isAtom && $pos.index(0) < $pos.parent.childCount ? $pos.index(0) : -1;
+  }
   return $pos.index(0);
 }
 
@@ -140,13 +145,22 @@ export function moveTopRange(ed, fromIndex, count, toIndex) {
 }
 
 
-/** 复制当前顶层块并插入在其正下方(单事务可一次撤销) */
+/** 复制当前顶层块并插入在其正下方(单事务可一次撤销)。
+    标题连整个板块一起复制(2026-12-09 审计):只复制标题的话,同级副本插在标题正后方,
+    原板块正文被截走归到副本名下;折叠中的标题还会让隐藏正文突然显形 */
 export function duplicateTopBlock(ed, blockPos, node) {
   if (!node || typeof blockPos !== 'number') return false;
-  const endPos = blockPos + node.nodeSize;
-  const copy = node.copy(node.content);
-  const tr = ed.state.tr.insert(endPos, copy);
-  if (copy.isAtom || copy.isLeaf) {
+  let endPos = blockPos + node.nodeSize;
+  const copies = [node.copy(node.content)];
+  if (isHeading(node)) {
+    sectionBlocks(ed.state.doc, blockPos).forEach((b) => {
+      copies.push(b.node.copy(b.node.content));
+      endPos = b.pos + b.node.nodeSize;
+    });
+  }
+  const tr = ed.state.tr.insert(endPos, copies);
+  const first = copies[0];
+  if (first.isAtom || first.isLeaf) {
     try { tr.setSelection(NodeSelection.create(tr.doc, endPos)); } catch (e) { /* ignore */ }
   } else {
     tr.setSelection(TextSelection.near(tr.doc.resolve(endPos + 1)));
@@ -259,8 +273,13 @@ function watchHandleMode(editor) {
 export const RowHandle = Extension.create({
   name: 'lryRowHandle',
 
-  onCreate() { this._stopHandleWatch = watchHandleMode(this.editor); },
-  onDestroy() { if (this._stopHandleWatch) { this._stopHandleWatch(); this._stopHandleWatch = null; } },
+  /* 监听的摘除挂在 editor 的 destroy 事件上(2026-12-09 审计):此前写在 onDestroy 钩子里,
+     而扩展的 onCreate / onDestroy 两次调用拿到的不是同一个 this,清理函数落空——每建销毁一轮编辑器,
+     window 上就多一个 resize 监听永不摘除,闭包还钉着整个已销毁的编辑器 DOM */
+  onCreate() {
+    const stop = watchHandleMode(this.editor);
+    this.editor.on('destroy', stop);
+  },
 
   addKeyboardShortcuts() {
     const moveDir = (dir) => {
@@ -351,6 +370,9 @@ export const RowHandle = Extension.create({
     return [
       new Plugin({
         key: rowKey,
+        /* 编辑器销毁时收掉画在 body 上的拖拽落点线(2026-12-09 审计):拖拽进行中销毁实例
+           (弹层关闭、单页应用切页),dragend / drop 不会再触发,横线会永远留在页面上 */
+        view: () => ({ destroy: clearDrop }),
         props: {
           decorations(state) {
             /* 只读实例不出行柄、拖拽柄、待写行(2026-12-08 审计):以前只把拖拽柄包在 editable 里,
@@ -468,6 +490,23 @@ function openMenu(editor, anchor, pos, node, idx) {
 
   /* 选区置整块(命令链作用于选区),返回 chain */
   const selectBlock = () => ed.chain().focus().setTextSelection({ from: pos + 1, to: endPos - 1 });
+  /* 表格 / 原子块(分割线、画板等)不出依赖文本选区的转换项(2026-12-09 审计):
+     pos+1/endPos-1 落在表格内非行内位置,转换命令会把全部单元格段落改成标题;
+     原子块则得到非法反向选区。高亮块/折叠块走整块替换,不受影响 */
+  const convertible = !node.isAtom && !node.isLeaf && node.type.name !== 'table';
+  /* 折叠中的标题:删除/剪切连隐藏块一起带走(2026-12-09 审计),
+     只删标题会让隐藏正文成孤儿突然显形、归到下一个标题名下 */
+  const foldedSection = () => {
+    if (!isHeading(node)) return null;
+    const sec = headingFoldPlan(ed.state, ed).byPos.get(pos);
+    return sec && sec.folded && sec.blocks.length ? sec : null;
+  };
+  const unitEnd = () => {
+    const sec = foldedSection();
+    if (!sec) return endPos;
+    const last = sec.blocks[sec.blocks.length - 1];
+    return last.pos + last.node.nodeSize;
+  };
 
   /* 整块序列化(用于重组折叠/高亮块):序列化节点本身而非 children,
      保证产物是合法块级 HTML——空段落得 <p></p>(children 版返回空串,
@@ -512,13 +551,13 @@ function openMenu(editor, anchor, pos, node, idx) {
 
   const menu = h('div', { class: 'lry-menu lry-row-menu' },
     G('转换为'),
-    [1, 2, 3, 4, 5, 6].map((lv) => I('标题 H' + lv, () => {
+    convertible ? [1, 2, 3, 4, 5, 6].map((lv) => I('标题 H' + lv, () => {
       if (node.type.name === 'heading' && node.attrs.level === lv) {
         selectBlock().setParagraph().run();
       } else {
         selectBlock().toggleHeading({ level: lv }).run();
       }
-    })),
+    })) : null,
     CARDS.map(([tp, name]) => I('高亮块·' + name, () => {
       const cls = node.type.name === 'blockquote' ? (node.attrs.cls || '') : '';
       if (cls.includes('lry-card-' + tp)) {
@@ -531,14 +570,14 @@ function openMenu(editor, anchor, pos, node, idx) {
         ).run();
       }
     })),
-    I('引用', () => selectBlock().toggleBlockquote().run()),
-    I('有序列表', () => selectBlock().toggleOrderedList().run()),
-    I('无序列表', () => selectBlock().toggleBulletList().run()),
-    I('任务列表', () => {
+    convertible ? I('引用', () => selectBlock().toggleBlockquote().run()) : null,
+    convertible ? I('有序列表', () => selectBlock().toggleOrderedList().run()) : null,
+    convertible ? I('无序列表', () => selectBlock().toggleBulletList().run()) : null,
+    convertible ? I('任务列表', () => {
       /* 非任务列表 → 任务列表;已是 → 解除 */
       ed.chain().focus().setTextSelection({ from: pos, to: endPos }).toggleTaskList().run();
-    }),
-    I('代码块', () => selectBlock().toggleCodeBlock().run()),
+    }) : null,
+    convertible ? I('代码块', () => selectBlock().toggleCodeBlock().run()) : null,
     I('折叠块', () => {
       const headText = (nodeText() || '折叠标题').trim().slice(0, 60) || '折叠标题';
       const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -560,13 +599,15 @@ function openMenu(editor, anchor, pos, node, idx) {
       ed.chain().focus().setTextSelection(pos + 1).run();
     }),
     I('剪切行', () => {
-      copyText(nodeText()).catch(() => {});
-      const tr = ed.state.tr.delete(pos, endPos);
+      const sec = foldedSection();
+      const text = sec ? [nodeText()].concat(sec.blocks.map((b) => b.node.textContent)).join('\n') : nodeText();
+      copyText(text).catch(() => {});
+      const tr = ed.state.tr.delete(pos, unitEnd());
       ed.view.dispatch(tr);
       toast('已剪切', 'success');
     }),
     I('删除行', () => {
-      ed.view.dispatch(ed.state.tr.delete(pos, endPos));
+      ed.view.dispatch(ed.state.tr.delete(pos, unitEnd()));
     }),
     /* 标题板块折叠(与点标题左侧箭头等价;触屏 / 键盘用户的兜底入口)。下面没有内容的标题不出此项 */
     node.type.name === 'heading' && sectionHasBody(ed.state.doc, pos)

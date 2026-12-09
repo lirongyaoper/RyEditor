@@ -212,7 +212,9 @@ export function openFormulaDialog(target, opts) {
     try {
       preview.innerHTML = '';
       const span = document.createElement('span');
-      window.katex.render(tex, span, { throwOnError: true, displayMode: block, output: 'html' });
+      /* maxSize / maxExpand 与公式 NodeView、服务端渲染三处对齐(2026-12-09 晚复审):
+         对话框预览是同一份用户输入的第三个渲染口,此前唯独这里没封顶——\rule{99999999em} 把页面撑到数千万像素 */
+      window.katex.render(tex, span, { throwOnError: true, displayMode: block, output: 'html', maxSize: 50, maxExpand: 500 });
       preview.appendChild(span);
       preview.classList.remove('lry-formula-error');
     } catch (e) {

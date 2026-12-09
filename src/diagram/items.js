@@ -65,12 +65,16 @@ const cleanImgSrc = (v) => {
  * 不对的才换成 sanitizeItem 的收口结果——自己复制的内容解码回来必须与写进去的逐字相同,
  * 同时杜绝"类型对了但值是 javascript: / url(...) / 超大数"跳过消毒(2026-12-08 审计)
  */
+/* 自由元素的 id:只认这几种字符、最长 16(2026-12-09 审计)。id 会被拼进 querySelector 的属性选择器,
+   带引号的 id 让选择器变成非法的,画布上的加文字 / 改色 / 缩放逐一抛 DOMException */
+export const ITEM_ID_RE = /^[A-Za-z0-9_-]{1,16}$/;
+
 export function itemIsSound(it) {
   if (!it || typeof it !== 'object' || Array.isArray(it) || typeof it.k !== 'string') return false;
   const n = (v) => typeof v === 'number' && isFinite(v) && Math.abs(v) <= TOP;
   const s = (v, max) => v === undefined || (typeof v === 'string' && v.length <= max);
   const colOk = (v) => v === undefined || (typeof v === 'string' && v === cleanColor(v));
-  const idOk = it.id === undefined || (typeof it.id === 'string' && it.id.length <= 16);
+  const idOk = it.id === undefined || (typeof it.id === 'string' && ITEM_ID_RE.test(it.id));
   const optNum = (v) => v === undefined || n(v);
   const endOk = (p) => (Array.isArray(p) && p.length === 2 && n(p[0]) && n(p[1])) ||
     (!!p && typeof p === 'object' && !Array.isArray(p) && typeof p.n === 'string' && p.n.length > 0 && p.n.length <= 80 && (p.s === undefined || ['l', 'r', 't', 'b'].indexOf(p.s) >= 0));
@@ -97,7 +101,8 @@ export function sanitizeItem(it) {
     if (p && typeof p === 'object' && typeof p.n === 'string' && p.n) return { n: clipStr(p.n, 80), s: ['l', 'r', 't', 'b'].includes(p.s) ? p.s : 'r' };
     return [0, 0];
   };
-  const id = typeof it.id === 'string' ? it.id.slice(0, 16) : '';
+  /* 不合规的 id 清空(渲染时按 nextItemId 另发一个),不能只截长度 */
+  const id = typeof it.id === 'string' && ITEM_ID_RE.test(it.id) ? it.id : '';
   if (it.k === 'text') return { id, k: 'text', x: fin(+it.x, 0), y: fin(+it.y, 0), w: fin(+it.w, 0) || 120, h: fin(+it.h, 0) || 24, t: clipStr(it.t, 2000), s: fin(+it.s, 0) || 14, c: cleanColor(it.c) };
   if (it.k === 'shape') return { id, k: 'shape', x: fin(+it.x, 0), y: fin(+it.y, 0), w: fin(+it.w, 0) || 120, h: fin(+it.h, 0) || 56, f: FORM_LABELS[it.f] ? it.f : 'rounded', fc: cleanColor(it.fc), sc: cleanColor(it.sc), sw: fin(+it.sw, 0) || 1.5, t: clipStr(it.t, 2000) };
   if (it.k === 'line') return { id, k: 'line', a: end(it.a), b: end(it.b), c: cleanColor(it.c), sw: fin(+it.sw, 0) || 1.5, arrow: it.arrow !== false, dash: !!it.dash, t: clipStr(it.t, 500) };

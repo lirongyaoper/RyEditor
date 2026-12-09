@@ -15,7 +15,7 @@
  * 自动排版交给树形布局,自由摆放尊重点击位置。
  */
 import { DiagramCanvas, MINI } from './diagram-canvas.js';
-import { parseMind, serializeMind, flattenMind, sibling, detachMind, containsMind, MIND_LABELS } from './mind-syntax.js';
+import { parseMind, serializeMind, flattenMind, sibling, detachMind, containsMind, subtreeList, MIND_LABELS } from './mind-syntax.js';
 import { svgEl, nodeRect, labelRect, toCanvasPoint, mapMindSvg } from './svg-map.js';
 import { nodeRectOf, mindPlaceSubtree, mindSubtree, mindSwapSlots, mindCloseGap, groupRect, tidyLayout, setNodePos } from './layout-core.js';
 
@@ -127,8 +127,15 @@ export class MindEditor extends DiagramCanvas {
   /* 节点对象 → 路径键(与 layout-core 的 buildMind 同一套规则) */
   mindKeys() {
     const map = new Map();
-    const walk = (node, key) => { map.set(node, key); node.children.forEach((c, j) => walk(c, key + '/' + j)); };
-    if (this.model && this.model.root) walk(this.model.root, '0');
+    /* 显式栈(2026-12-09 审计):原递归在深树上栈溢出;键只由父节点推出,先后无所谓 */
+    if (this.model && this.model.root) {
+      const st = [[this.model.root, '0']];
+      while (st.length) {
+        const [node, key] = st.pop();
+        map.set(node, key);
+        for (let j = node.children.length - 1; j >= 0; j--) st.push([node.children[j], key + '/' + j]);
+      }
+    }
     return map;
   }
 
@@ -244,9 +251,14 @@ export class MindEditor extends DiagramCanvas {
     return i >= 0 ? this.flat()[i].node : null;
   }
 
-  /* 能否把 node 的子树放到 target 之下:不能放到自己或自己的后代里 */
+  /* 能否把 node 的子树放到 target 之下:不能放到自己或自己的后代里。
+     两头都还得在模型树里(2026-12-09 审计):点过「挂到其它节点下」之后把待挂的节点删掉、再点另一个节点,
+     悬空的待挂目标此前被原样 push 回树里——刚删掉的节点连同子树复活,还挂到了随便点中的那个节点下面 */
   canDrop(node, target) {
-    return !!target && target !== node && !containsMind(node, target);
+    if (!node || !target || node === target) return false;
+    const root = this.model && this.model.root;
+    if (!root || !containsMind(root, node) || !containsMind(root, target)) return false;
+    return !containsMind(node, target);
   }
 
   pointerDown(e) {
@@ -266,16 +278,20 @@ export class MindEditor extends DiagramCanvas {
     }
     const ng = e.target.closest('g.mindmap-node');
     const node = this.nodeAt(ng);
-    /* 「挂到其它节点下」的第二步:点一下目标节点 */
+    /* 「挂到其它节点下」的第二步:点一下目标节点。
+       待挂的节点已经不在树里(挂起期间被删掉、撤销掉了):这次点击就当普通点击处理 */
     if (this.reparentPick) {
       const pick = this.reparentPick;
+      const root = this.model && this.model.root;
       this.reparentPick = null;
-      if (node && node !== pick) {
-        if (this.canDrop(pick, node)) this.reparent(pick, node);
-        else this.ctx.toast('不能挂到它自己的子节点下面');
+      if (root && containsMind(root, pick)) {
+        if (node && node !== pick) {
+          if (this.canDrop(pick, node)) this.reparent(pick, node);
+          else this.ctx.toast('不能挂到它自己的子节点下面');
+        }
+        this.select(pick);
+        return;
       }
-      this.select(pick);
-      return;
     }
     if (!node) { this.select(null); return; }
     const r = nodeRect(ng);
@@ -308,7 +324,8 @@ export class MindEditor extends DiagramCanvas {
         if (!mode) { if (toggle) this.select(node, { add: true }); else if (!this.nodeSelected(nd)) this.select(node); this.refresh(); return; }
         if (d && d.targetEl) this.reparent(node, this.nodeAt(d.targetEl));
         this.refresh();
-      }
+      },
+      cancel: () => { this.drag = null; if (st) this.dragCancel(st); this.refresh(); }
     });
   }
 
@@ -485,6 +502,7 @@ export class MindEditor extends DiagramCanvas {
   }
 
   toolsFor(sel) {
+    if (!sel) return null; /* 多选后右键空白:ref=null(2026-12-09 审计) */
     if (sel.kind === 'item') return this.itemTools(sel);
     const node = sel;
     return [
@@ -529,8 +547,7 @@ export class MindEditor extends DiagramCanvas {
     return [{ label: '选中整棵子树', hint: '连同它的子节点', run: () => this.selectSubtree(node) }];
   }
   selectSubtree(node) {
-    const all = [];
-    (function walk(n) { all.push(n); n.children.forEach(walk); })(node);
+    const all = subtreeList(node);
     this.selExtra = all.slice(1);
     this.sel = all[0];
     this.refresh();
@@ -600,7 +617,7 @@ export class MindEditor extends DiagramCanvas {
       (payload.nodes || []).forEach((src) => {
         const n = build(src);
         parent.children.push(n);
-        (function walk(x) { made.push(x); x.children.forEach(walk); })(n);
+        made.push(...subtreeList(n));
       });
       items = this.pasteItems(payload, off, null, null);
     });

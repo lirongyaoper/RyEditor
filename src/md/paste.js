@@ -3,9 +3,11 @@
  * 评分逻辑逐行平移自旧 ueditor.all.js markdown-paste 插件(2026-11-15)。
  */
 /* 2026-11-23 v1.2.0:粘贴增强共用 */
-import { Slice } from '@tiptap/pm/model';
+import { Fragment, Slice } from '@tiptap/pm/model';
+import { Selection } from '@tiptap/pm/state';
 import { leaveCodeBlock } from '../ui/insert-slot.js';
 import { ensureShowdown, safeMdToHtml, normalizeYuqueHtml } from './ensure.js';
+import { PASTE_KIND } from './paste-meta.js';
 
 /* 以常见命令开头 / 像代码或配置的行(2026-12-08 审计新增,供下面两条判定用) */
 const CMD_LINE = /^\s*(?:\$\s*)?(?:sudo\s+)?(?:pip\d?|npm|npx|pnpm|yarn|python\d?|node|php|java|git|curl|wget|apt(?:-get)?|yum|dnf|brew|docker|systemctl|service|mysql|cd|ls|cp|mv|rm|mkdir|touch|chmod|chown|echo|export|cat|grep|sed|awk|tar|zip|unzip|ssh|scp|make|cmake|cargo|go|gcc|g\+\+|composer)\s/;
@@ -80,7 +82,11 @@ export async function insertMarkdownText(inst, text) {
     inst.editor.chain().command(leaveCodeBlock).insertContent(text).run();
     return false;
   }
-  inst.editor.chain().command(leaveCodeBlock).insertContent(normalizeYuqueHtml(out)).run();
+  /* 打上粘贴标记(2026-12-09 审计):斜杠面板据此不把贴进来的行首 / 当成用户敲的;
+     粘贴选项浮条据此给出「按原文插入」 */
+  inst.editor.chain().command(leaveCodeBlock)
+    .command(({ tr }) => { tr.setMeta('paste', true).setMeta('uiEvent', 'paste').setMeta(PASTE_KIND, 'md'); return true; })
+    .insertContent(normalizeYuqueHtml(out)).run();
   return true;
 }
 
@@ -102,9 +108,12 @@ export async function importMarkdownFile(inst, file) {
   try {
     text = await readMarkdownFile(file);
   } catch (e) {
+    if (inst.editor.isDestroyed) return false;
     inst.editor.chain().insertContent(file.name).run();
     return false;
   }
+  /* 读文件期间实例被销毁(2026-12-09 审计):不再往已销毁的编辑器里灌内容 */
+  if (inst.editor.isDestroyed) return false;
   return insertMarkdownText(inst, text);
 }
 
@@ -183,26 +192,62 @@ export function shiftPaste(inst, event) {
 
 /** 纯文本插入:逐行成段;代码块内原样保留换行 */
 export function insertPlainText(ed, text) {
-  const { $from } = ed.state.selection;
-  if ($from.parent.type.spec.code) {
-    /* 空行不能生成空的文本节点(ProseMirror 报 Empty text nodes are not allowed):只放换行符 */
-    const nodes = [];
+  const tr = ed.state.tr;
+  putPlainText(ed, tr, text);
+  if (tr.docChanged) ed.view.dispatch(tr.scrollIntoView());
+}
+
+/**
+ * 把纯文本写进事务的当前选区(上一函数的"事务版"):只改事务、不派发——
+ * 需要把它与别的步骤并成一笔事务的调用方用(粘贴选项浮条:先删掉贴入内容两端没有文字的块,再换文字;
+ * 分成两笔事务的话撤销要按两次)。
+ *  - 代码块里:原样保留换行(空行不能生成空的文本节点,只放换行符)
+ *  - 单行:作为行内文字插入,保留光标所在段落与前后文字。必须明确"不继承格式"(2026-12-10 复审):
+ *    insertText / insertContent 会带上选区起点处的加粗、颜色等——在加粗文字上"粘贴为纯文本"只是把字换了、
+ *    加粗原样留着,看上去就是"没生效"
+ *  - 多行:逐行成段。落点与落点后的光标位置沿用 Tiptap insertContent 的两条规则(见下)
+ */
+export function putPlainText(ed, tr, text) {
+  const sel = tr.selection;
+  if (sel.$from.parent.type.spec.code === true) {
+    const parts = [];
     text.split('\n').forEach((line, i) => {
-      if (i) nodes.push({ type: 'text', text: '\n' });
-      if (line) nodes.push({ type: 'text', text: line });
+      if (i) parts.push('\n');
+      if (line) parts.push(line);
     });
-    ed.chain().insertContent(nodes).run();
+    tr.insertText(parts.join(''), sel.from, sel.to);
     return;
   }
   const lines = text.split(/\r?\n/);
   if (lines.length === 1) {
-    /* 单行:作为行内文本插入,保留光标所在段落与前后文字 */
-    ed.chain().insertContent(lines[0] ? [{ type: 'text', text: lines[0] }] : []).run();
+    if (!lines[0]) {
+      if (!sel.empty) tr.deleteSelection();
+      return;
+    }
+    tr.replaceSelectionWith(ed.schema.text(lines[0]), false);
     return;
   }
-  ed.chain().insertContent(lines.map((line) => ({
-    type: 'paragraph', content: line ? [{ type: 'text', text: line }] : []
-  }))).run();
+  const para = ed.schema.nodes.paragraph;
+  if (!para) { /* 没有段落节点类型(极简 schema):退成单段文字 */
+    tr.replaceSelectionWith(ed.schema.text(lines.join('\n')), false);
+    return;
+  }
+  const nodes = Fragment.fromArray(lines.map((line) => para.create(null, line ? ed.schema.text(line) : [])));
+  let from = sel.from, to = sel.to;
+  /* 规则一:落在空段落里,把这个空段落本身换掉(否则新段落嵌在里面) */
+  if (from === to) {
+    const parent = tr.doc.resolve(from).parent;
+    if (parent.isTextblock && parent.type.spec.code !== true && !parent.childCount) { from -= 1; to += 1; }
+  }
+  const $from = tr.doc.resolve(from);
+  /* 规则二:落点在一个非空文字块的开头,连这个文字块一起换掉(否则第一段并进去) */
+  if ($from.parentOffset === 0 && ($from.node().isText || $from.node().isTextblock) && $from.node().content.size > 0) from = Math.max(0, from - 1);
+  tr.replaceWith(from, to, nodes);
+  /* 光标落到插入内容的末尾 */
+  const map = tr.mapping.maps[tr.steps.length - 1];
+  let end = 0;
+  map.forEach((_f, _t, _nf, newTo) => { if (end === 0) end = newTo; });
+  tr.setSelection(Selection.near(tr.doc.resolve(end), -1));
 }
 
 /** 记录修饰键状态(keydown/keyup/blur 时调用),供粘贴增强判断 Ctrl/⌘+Shift+V */

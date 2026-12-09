@@ -53,7 +53,7 @@ export function readMindNode(content) {
     const before = content.slice(0, sm.index);
     const quoteCount = (before.match(/"/g) || []).length;
     if (quoteCount % 2 === 0) {
-      const head = readMindNode(before.replace(/\s+$/, ''));
+      const head = readMindNode(before.trimEnd());
       if (head) return Object.assign(head, { suffix: (head.suffix || '') + sm[0] });
     }
   }
@@ -140,7 +140,9 @@ export function parseMind(src) {
      此前一律收进 post 挪到末尾——随手写在某几个节点旁边的说明,一编辑就全跑到了图的最下面(2026-12-08 审计) */
   let pending = [];
   for (let k = headIdx + 1; k < lines.length; k++) {
-    const line = lines[k].replace(/\s+$/, '');
+    /* trimEnd 线性(2026-12-09 审计):/\s+$/ 从每个缩进空格处回溯,深缩进长行立方级耗时,
+       8000 行递增缩进实测 49.6s 冻结页面 */
+    const line = lines[k].trimEnd();
     if (!line.trim()) continue;
     if (line.trim().indexOf('%%') === 0) { (sawNode ? pending : model.pre).push(sawNode ? line : line.trim()); continue; }
     const trimmed = line.trim();
@@ -177,13 +179,16 @@ export function parseMind(src) {
   return { ok: true, model };
 }
 
-/** 先序列表(= 渲染结果里的 node_序号 顺序) */
+/** 先序列表(= 渲染结果里的 node_序号 顺序)。
+    显式栈代替递归(2026-12-09 审计):约 4000 层节点递归即 RangeError,首次编辑就崩 */
 export function flattenMind(root) {
   const out = [];
-  (function walk(n, depth, parent) {
+  const stack = [{ n: root, depth: 0, parent: null }];
+  while (stack.length) {
+    const { n, depth, parent } = stack.pop();
     out.push({ node: n, depth, parent });
-    n.children.forEach((c) => walk(c, depth + 1, n));
-  })(root, 0, null);
+    for (let i = n.children.length - 1; i >= 0; i--) stack.push({ n: n.children[i], depth: depth + 1, parent: n });
+  }
   return out;
 }
 
@@ -199,34 +204,60 @@ export function serializeMind(model) {
   return out.join('\n');
 }
 
-/** 节点在父级中的上一个/下一个兄弟(没有返回 null) */
+/** 节点在父级中的上一个/下一个兄弟(没有返回 null)。
+    显式栈的先序遍历(2026-12-09 审计):千层深的思维导图递归即栈溢出;子节点倒序入栈,保持原先的左右顺序 */
 export function sibling(node, dir, root) {
-  let found = null;
-  (function walk(n, parent) {
-    if (found) return;
-    if (n === node) { found = { parent, list: parent ? parent.children : null }; return; }
-    n.children.forEach((c) => walk(c, n));
-  })(root, null);
-  if (!found || !found.list) return null;
-  const i = found.list.indexOf(node);
-  return found.list[i + dir] || null;
+  const stack = [{ n: root, parent: null }];
+  while (stack.length) {
+    const { n, parent } = stack.pop();
+    if (n === node) {
+      const list = parent ? parent.children : null;
+      if (!list) return null;
+      return list[list.indexOf(node) + dir] || null;
+    }
+    for (let i = n.children.length - 1; i >= 0; i--) stack.push({ n: n.children[i], parent: n });
+  }
+  return null;
 }
 
-/** 从树里摘除一个节点(连同子树);根节点不可摘 */
+/** 从树里摘除一个节点(连同子树);根节点不可摘。显式栈,同 sibling */
 export function detachMind(node, root) {
-  let done = false;
-  (function walk(n) {
-    if (done) return;
+  if (node === root) return false;
+  const stack = [root];
+  while (stack.length) {
+    const n = stack.pop();
     const i = n.children.indexOf(node);
-    if (i >= 0) { n.children.splice(i, 1); done = true; return; }
-    n.children.forEach(walk);
-  })(root);
-  return done;
+    if (i >= 0) { n.children.splice(i, 1); return true; }
+    for (let k = n.children.length - 1; k >= 0; k--) stack.push(n.children[k]);
+  }
+  return false;
 }
 
 export function containsMind(ancestor, node) {
   if (ancestor === node) return true;
-  return ancestor.children.some((c) => containsMind(c, node));
+  const stack = [ancestor];
+  while (stack.length) {
+    const n = stack.pop();
+    for (const c of n.children) {
+      if (c === node) return true;
+      stack.push(c);
+    }
+  }
+  return false;
+}
+
+/** 先序列出整棵子树(含根)。显式栈(2026-12-09 审计):mind-editor 里的路径键、选中子树、
+    粘贴登记此前各写一份递归,千层深的树一碰就栈溢出;本文件与 layout-core 一样不引依赖 */
+export function subtreeList(root) {
+  const out = [];
+  if (!root) return out;
+  const stack = [root];
+  while (stack.length) {
+    const n = stack.pop();
+    out.push(n);
+    for (let k = n.children.length - 1; k >= 0; k--) stack.push(n.children[k]);
+  }
+  return out;
 }
 
 export const MIND_LABELS = { shapes: SHAPE_LABELS };

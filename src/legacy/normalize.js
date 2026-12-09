@@ -44,7 +44,10 @@ function objToStyle(obj) {
 import { normalizeYuqueHtml } from '../md/ensure.js';
 
 export function normalizeLegacyHtml(html, doc) {
-  if (!html || !html.includes('<')) return html || '';
+  /* 非字符串入参按字符串处理(2026-12-09 审计):value / setContent 传了数字、true 时
+     "n.includes is not a function" 在装配中途抛错 */
+  html = String(html == null ? '' : html);
+  if (!html || !html.includes('<')) return html;
   /* 画板图源保护:mermaid 图源里的 <xxx> 是图形语法不是 HTML 标签,
      先整段转义防止 DOMParser 吃掉(如 A[含<b>标签]) */
   html = html.replace(/(<pre class="lry-mermaid"[^>]*>)([\s\S]*?)(<\/pre>)/gi, (m, open, body, close) =>

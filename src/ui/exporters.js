@@ -112,13 +112,17 @@ export function openExportMenu(anchor, inst) {
  */
 export function computeStats(doc) {
   /* 块与块之间、段内行内原子(换行 / 图片 / 公式)前后都用换行隔开再取文本(2026-12-08 审计):
-     Fragment.textContent 会把相邻块的文字无缝拼起来,<p>foo</p><p>bar</p> 数成 1 个西文单词 */
+     Fragment.textContent 会把相邻块的文字无缝拼起来,<p>foo</p><p>bar</p> 数成 1 个西文单词。
+     状态卡这类"带内容的行内节点"里的字也是正文(2026-12-09 晚复审):此前整个被当成一个原子、不计入字数;
+     前后同样用换行隔开,不和旁边的词粘成一个 */
+  const inlineText = (n) => (n.isText ? n.text
+    : (!n.isAtom && n.isInline && n.content.size ? '\n' + n.textContent + '\n' : '\n'));
   let text = '';
   if (doc) {
     doc.descendants((n) => {
       if (!n.isTextblock) return;
       if (text) text += '\n';
-      n.forEach((inline) => { text += inline.isText ? inline.text : '\n'; });
+      n.forEach((inline) => { text += inlineText(inline); });
     });
   }
   const cjk = (text.match(CJK) || []).length;

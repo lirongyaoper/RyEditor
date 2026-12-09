@@ -36,11 +36,13 @@ export function openTableGrid(anchor, inst) {
   };
 
   const commit = (rows, cols) => {
-    const r = Math.max(1, Math.min(30, parseInt(rows, 10) || 0));
-    const c = Math.max(1, Math.min(15, parseInt(cols, 10) || 0));
-    if (!r || !c) { toast('请填写有效的行列数', 'error'); return; }
+    /* 先校验再钳制(2026-12-09 审计):此前 parseInt||0 先被 Math.max(1,…) 钳成 1,
+       非法输入静默插 1×1,报错分支永不触发。合法数字超上限仍按旧契约钳到 30×15 */
+    const r = parseInt(rows, 10);
+    const c = parseInt(cols, 10);
+    if (!Number.isFinite(r) || !Number.isFinite(c) || r < 1 || c < 1) { toast('请填写有效的行列数', 'error'); return; }
     closePopover();
-    ed.chain().focus().insertTable({ rows: r, cols: c, withHeaderRow: withHeader }).run();
+    ed.chain().focus().insertTable({ rows: Math.min(30, r), cols: Math.min(15, c), withHeaderRow: withHeader }).run();
   };
 
   for (let r = 1; r <= GRID_ROWS; r++) {

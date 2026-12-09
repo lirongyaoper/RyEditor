@@ -63,7 +63,8 @@ const wrapKey = new PluginKey('lrySmartWrap');
 
 function isSafeImgSrc(raw) {
   const s = String(raw || '').trim();
-  if (!s || /[\s<>"']/.test(s)) return false;
+  /* C0 控制字符拒绝(2026-12-09 审计,与 media.js safeMediaSrc 同口径):防前导 C0 + javascript: 绕过 */
+  if (!s || /[\s<>"'\x00-\x1F\x7F]/.test(s)) return false;
   const m = /^([a-z][a-z0-9+.\-]*):/i.exec(s);
   if (!m) return true;
   if (/^https?$/i.test(m[1])) return true;
@@ -117,6 +118,9 @@ export const TyporaRules = Extension.create({
         handler({ state, range, match }) {
           const tex = match[1].trim();
           if (!tex) return false;
+          /* 链接文字 / 行内代码里不触发(2026-12-09 审计):与 $…$ 规则同款守卫,
+             否则链接里敲 $$y$$ 整个链接被公式节点替换消失 */
+          if (inLinkOrCode(state, range.to)) return false;
           const { tr } = state;
           const $from = state.doc.resolve(range.from);
           const para = $from.parent;
@@ -219,19 +223,29 @@ export const TyporaRules = Extension.create({
           const done = /x/i.test(match[1] || '');
           const ulPos = $from.before($from.depth - 2);
           const { tr } = state;
-          /* 整个顶层 bulletList 替换为 taskList(保持全部兄弟项) */
+          /* 整个顶层 bulletList 替换为 taskList(保持全部兄弟项)。
+             触发文本 "[ ] " 先从当前项首段剥掉(2026-12-09 审计):整 ul replaceWith 后
+             range.from/to 映射到同一边界,原先映射后的 tr.delete 是空操作,"[ ] " 残留在任务项里 */
           const items = [];
           ul.forEach((item) => {
             const curDone = item === li ? done : false;
-            items.push(state.schema.nodes.taskItem.createAndFill({ checked: curDone }, item.content));
+            let content = item.content;
+            if (item === li) {
+              const first = content.firstChild;
+              const $rf = state.doc.resolve(range.from);
+              if (first && first.isTextblock && $rf.parent === first) {
+                const off = $rf.parentOffset;
+                const len = match[0].length;
+                const kept = first.content.cut(0, off).append(first.content.cut(Math.min(off + len, first.content.size)));
+                const trimmed = first.type.createAndFill(first.attrs, kept);
+                if (trimmed) content = content.replaceChild(0, trimmed);
+              }
+            }
+            items.push(state.schema.nodes.taskItem.createAndFill({ checked: curDone }, content));
           });
           const taskList = state.schema.nodes.taskList.createAndFill(null, items.filter(Boolean));
           if (!taskList) return false;
           tr.replaceWith(ulPos, ulPos + ul.nodeSize, taskList);
-          /* 删除已输入的 "[ ]" 文本(range.from=匹配起点) */
-          const delFrom = tr.mapping.map(range.from);
-          const delTo = tr.mapping.map(range.to);
-          tr.delete(Math.min(delFrom, delTo), Math.max(delFrom, delTo));
           return true;
         }
       },

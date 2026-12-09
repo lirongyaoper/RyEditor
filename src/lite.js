@@ -18,13 +18,14 @@
  */
 import { Editor } from '@tiptap/core';
 import { Slice } from '@tiptap/pm/model';
+import { TextSelection } from '@tiptap/pm/state';
 import { normalizeTaskLists } from './legacy/task-list-html.js';
 import StarterKit from '@tiptap/starter-kit';
 import { CharacterCount, Placeholder } from '@tiptap/extensions';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
 
-import { h, toast, popover, closePopover } from './ui/dom.js';
+import { h, toast, popover, closePopover, copyText } from './ui/dom.js';
 import { normalizeHref, shouldAutoLinkUrl } from './ui/url.js';
 import { ICONS } from './ui/icons.js';
 import { openEmojiPicker } from './ui/emoji.js';
@@ -32,9 +33,12 @@ import { postprocessOutput } from './legacy/serialize.js';
 import { uploadFile, isImageFile, replaceImageSrc } from './upload.js';
 import { LryTaskList, LryTaskItem } from './extensions/task-list.js';
 import { mountBubbleMenu } from './ui/bubble.js';
+import { pickEl } from './ui/pick-el.js';
+import { hookNativeSubmit, unhookNativeSubmit } from './ui/native-submit.js';
+import { setImageCompressOptions, imageCompressOptions } from './ui/image-compress.js';
 import './styles/lry-editor-lite.css';
 
-export const VERSION = '1.8.1';
+export const VERSION = '1.9.0';
 
 /* 剪贴板里除了文件没有别的(没有文字、没有富文本) */
 function onlyFiles(cd) {
@@ -201,25 +205,20 @@ function wireCounter(inst) {
   sync();
 }
 
-function pickEl(target, doc) {
-  if (!target) return null;
-  if (typeof target === 'string') return doc.querySelector(target);
-  return target;
-}
-
 const instances = new Map();
 
 function create(options) {
   options = options || {};
+  /* 上传前图片压缩的阈值按实例配置刷新(full 版同款) */
+  setImageCompressOptions(options.compressImage);
+  /* 上传时按实例取(各实例各用各的 create 配置) */
+  options._compressCfg = imageCompressOptions();
   const doc = options.doc || document;
   const mount = pickEl(options.mount || options.element, doc);
   if (!mount) throw new Error('[lry-editor-lite] mount 元素不存在');
 
-  /* 隐藏表单域:优先复用页面既有的,否则自建(逻辑与 full 版一致) */
-  let textarea = pickEl(options.textarea, doc);
-  if (!textarea && typeof options.textarea === 'string') {
-    textarea = doc.querySelector('textarea[name="' + options.textarea + '"]');
-  }
+  /* 隐藏表单域:优先复用页面既有的,否则自建(逻辑与 full 版一致;pickEl 同款,字段名不再误中系统标签) */
+  let textarea = pickEl(options.textarea, doc, true);
   const readonly = options.readonly === true;
   const wrapper = doc.createElement('div');
   wrapper.className = 'lry-lite' + (readonly ? ' lry-lite-readonly' : '') + (options.className ? ' ' + options.className : '');
@@ -241,14 +240,45 @@ function create(options) {
     textarea.style.display = 'none';
     wrapper.parentNode.insertBefore(textarea, wrapper.nextSibling);
   }
+  /* 隐藏域带 required 会阻断原生表单提交(不可聚焦校验),编辑器自身负责空值提示;
+     data 标记供页面校验器识别该字段已由编辑器接管。
+     动过的三样(内联 display / lry-editor-field / required)destroy() 时原样撤回(2026-12-09 审计):
+     此前销毁后表单域仍是隐藏的,宿主退回普通 textarea 时用户看不到它 */
+  const taDisplay = textarea.style.display;
+  const taRequired = textarea.hasAttribute('required');
   textarea.style.display = 'none';
   textarea.classList.add('lry-editor-field');
-  /* 隐藏域带 required 会阻断原生表单提交(不可聚焦校验),编辑器自身负责空值提示;
-     data 标记供页面校验器识别该字段已由编辑器接管 */
   textarea.removeAttribute('required');
   textarea.setAttribute('data-lry-lite', '1');
 
-  const editor = new Editor({
+  /* 同名字段允许多个并存实例(与 full 版同契约);注册表按名取回最后创建的那个 */
+  const regKey = textarea.name || options.name;
+
+  /* 装配失败要回滚(full 版同款,2026-12-09 审计):外框已插进页面、正文域已藏起来之后任何一步抛错,
+     都把动过的页面还原再抛出,不留半成品 */
+  let editor = null;
+  let instance = null;
+  let teardown = null; /* assemble 里赋值:装配到一半抛错时,用它把已经挂上的监听一并撤掉(full 版同款) */
+  try {
+    return assemble();
+  } catch (e) {
+    /* 收尾函数还没建起来(编辑器本体构造就失败了)时手动还原;否则交给它——表单的 submit 监听、
+       原生 form.submit() 的包装层都是在 assemble 内部登记的,只删外框是撤不掉它们的(2026-12-10 复审) */
+    if (teardown) {
+      try { teardown(true); } catch (e2) { console.error('[lry-editor-lite] 装配失败回滚时出错', e2); }
+    } else {
+      try { if (editor && !editor.isDestroyed) editor.destroy(); } catch (e2) { /* ignore */ }
+      if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+      textarea.style.display = taDisplay || '';
+      textarea.classList.remove('lry-editor-field');
+      textarea.removeAttribute('data-lry-lite');
+      if (taRequired) textarea.setAttribute('required', '');
+    }
+    throw e;
+  }
+
+  function assemble() {
+  editor = new Editor({
     element: wrapper.querySelector('.lry-lite-content'),
     extensions: [
       StarterKit.configure({
@@ -315,10 +345,17 @@ function create(options) {
         const files = dt && dt.files ? [...dt.files].filter((f) => isImageFile(f)) : [];
         if (!files.length) return false;
         event.preventDefault();
-        /* 落点即插入点;取不到坐标时用当前选区 */
+        /* 落点即插入点;取不到坐标时用当前选区。拖到两个块之间时落点是块边界上的位置,文字选区的端点
+           不能落在那里(ProseMirror 会警告,选区也是无效的):用 between 挪进最近的文字位置(2026-12-10 复审) */
         try {
           const hit = view.posAtCoords({ left: event.clientX, top: event.clientY });
-          if (hit && typeof hit.pos === 'number') editor.chain().setTextSelection(hit.pos).run();
+          if (hit && typeof hit.pos === 'number') {
+            editor.chain().command(({ tr }) => {
+              const $p = tr.doc.resolve(Math.min(Math.max(hit.pos, 0), tr.doc.content.size));
+              tr.setSelection(TextSelection.between($p, $p));
+              return true;
+            }).run();
+          }
         } catch (err) { /* ignore */ }
         uploadImages(files);
         return true;
@@ -326,7 +363,9 @@ function create(options) {
     }
   });
 
-  /* 富文本粘贴里的 data: 图片 → 上传后按原地址定位替换(full 版同款;失败只是不替换,图还在) */
+  /* 富文本粘贴里的 data: 图片 → 上传后按原地址定位替换(full 版同款;失败只是不替换,图还在)。
+     转存中的地址实例级登记(2026-12-09 审计):上一张没传完又贴同一张时不重复上传 */
+  const dataInflight = new Set();
   function transferDataImages() {
     if (editor.isDestroyed) return;
     const pending = new Set();
@@ -334,14 +373,17 @@ function create(options) {
       if (node.type.name === 'image' && node.attrs.src && node.attrs.src.indexOf('data:') === 0) pending.add(node.attrs.src);
     });
     pending.forEach((dataSrc) => {
+      if (dataInflight.has(dataSrc)) return;
+      dataInflight.add(dataSrc);
       (async () => {
         try {
           const blob = await (await fetch(dataSrc)).blob();
           const f = new File([blob], 'paste-' + Date.now() + '.png', { type: blob.type || 'image/png' });
-          const r = await uploadFile(f, { filetype: 1, module: options.module || '' }, instance);
+          const r = await uploadFile(f, { filetype: 1, module: options.module || '', signal: instance._uploadCtrl.signal }, instance);
           if (editor.isDestroyed) return;
           replaceImageSrc(editor, new Map([[dataSrc, r.url]]));
         } catch (err) { console.warn('[lry-editor] 粘贴图转存失败', err); }
+        finally { dataInflight.delete(dataSrc); }
       })();
     });
   }
@@ -349,11 +391,15 @@ function create(options) {
   /* 逐个上传并插入(评论框里一次贴多张图的场景不多,串行足够) */
   async function uploadImages(files) {
     for (const f of files) {
+      if (editor.isDestroyed) return;
       try {
         toast('图片上传中…');
-        const r = await uploadFile(f, { filetype: 1, module: options.module || '' }, instance);
+        const r = await uploadFile(f, { filetype: 1, module: options.module || '', signal: instance._uploadCtrl.signal }, instance);
+        /* 上传期间实例被销毁(2026-12-09 审计):不得再插内容,也不把取消报成「上传失败」 */
+        if (editor.isDestroyed) return;
         editor.chain().focus().setImage({ src: r.url, alt: '图片' }).run();
       } catch (e) {
+        if (editor.isDestroyed) return;
         toast((e && e.message) || '图片上传失败', 'error');
       }
     }
@@ -378,7 +424,33 @@ function create(options) {
   if (form) {
     submitHandler = () => flush();
     form.addEventListener('submit', submitHandler, true);
+    /* 脚本直接调原生 form.submit()(2026-12-10 复审补齐,full 版 12-09 已修):它不派发 submit 事件,
+       上面的捕获监听碰不到——敲完字 200ms 防抖还没到就被脚本提交,表单里是旧内容。评论框同样是脚本提交的常客 */
+    hookNativeSubmit(form, submitHandler);
   }
+
+  /* 收尾:destroy() 与"装配失败回滚"共用(full 版同款)。定义在表单监听之后、instance 之前:
+     从这往后任何一步抛错,回滚都拿得到它 */
+  teardown = (rollback) => {
+    const I = instance || {};
+    const step = (fn) => { try { fn(); } catch (e) { console.error('[lry-editor-lite] 销毁时清理异常', e); } };
+    if (I._uploadCtrl) step(() => I._uploadCtrl.abort());
+    if (submitHandler && form) step(() => {
+      form.removeEventListener('submit', submitHandler, true);
+      unhookNativeSubmit(form, submitHandler);
+    });
+    step(() => I._bubbleDestroy && I._bubbleDestroy()); /* 划词迷你气泡条 */
+    if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    /* 回滚时正文域不能动:里面是页面原有的内容 */
+    if (!rollback) flush();
+    if (editor && !editor.isDestroyed) editor.destroy();
+    if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+    /* 正文域还原:页面原本就隐藏的保持隐藏,原本可见的重新可见;required 与 data-lry-lite 撤回 */
+    textarea.style.display = taDisplay || '';
+    textarea.classList.remove('lry-editor-field');
+    textarea.removeAttribute('data-lry-lite');
+    if (taRequired) textarea.setAttribute('required', '');
+  };
 
   /* ---------- 事件桥:contentChange(与 full 版兼容事件名) ---------- */
   const changeHandlers = [];
@@ -386,39 +458,46 @@ function create(options) {
     try { cb(); } catch (e) { console.error('[lry-editor-lite] contentChange 回调异常', e); }
   }));
 
-  const instance = {
+  instance = {
     editor,
     wrapper,
     textarea,
     form,
     options,
+    /* 在途上传随销毁取消(2026-12-09 审计,full 版同款) */
+    _uploadCtrl: new AbortController(),
+    /* 已销毁标记:destroy 可重入;销毁后读接口回落到正文域,不再抛错(full 版同款) */
+    _destroyed: false,
     version: VERSION,
     ready: Promise.resolve(),
-    getContent() { return flush(); },
-    getText() { return editor.getText(); },
-    getContentTxt() { return editor.getText(); },
+    getContent() { return instance._destroyed ? textarea.value : flush(); },
+    getText() { return instance._destroyed ? textarea.value.replace(/<[^>]+>/g, '') : editor.getText(); },
+    getContentTxt() { return this.getText(); },
     setContent(html) {
+      if (instance._destroyed) { textarea.value = postprocessOutput(sanitizeInput(String(html == null ? '' : html)), doc); return; }
       editor.commands.setContent(sanitizeInput(html || ''));
       flush();
     },
-    focus() { editor.commands.focus(); },
-    blur() { editor.commands.blur(); },
-    hasContents() { return !editor.isEmpty; },
+    focus() { if (!instance._destroyed) editor.commands.focus(); },
+    blur() { if (!instance._destroyed) editor.commands.blur(); },
+    hasContents() { return instance._destroyed ? !!String(textarea.value).replace(/<[^>]+>/g, '').trim() : !editor.isEmpty; },
     insertHtml(html) {
+      if (instance._destroyed) return false;
       editor.chain().focus().insertContent(html).run();
+      return true;
     },
     on(event, cb) {
       if (event === 'contentChange' || event === 'update') changeHandlers.push(cb);
       return this;
     },
-    sync() { flush(); return this; },
+    sync() { this.getContent(); return this; },
     destroy() {
-      if (submitHandler && form) form.removeEventListener('submit', submitHandler, true);
-      if (instance._bubbleDestroy) instance._bubbleDestroy();
-      flush();
-      editor.destroy();
-      if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
-      if (instances.get(textarea.name) === instance) instances.delete(textarea.name);
+      if (instance._destroyed) return; /* 重复销毁是空操作 */
+      instance._destroyed = true;
+      teardown(false);
+      /* 登记键可能是 options.name(textarea 元素自己没有 name):按同一个键摘(full 版 2026-12-08 已修,
+         lite 2026-12-09 同步),否则销毁后注册表残留死实例 */
+      if (regKey && instances.get(regKey) === instance) instances.delete(regKey);
     }
   };
 
@@ -442,15 +521,23 @@ function create(options) {
       { icon: 'underline', title: '下划线', run: (ed) => ed.chain().focus().toggleUnderline().run(), active: 'underline' },
       { icon: 'strikethrough', title: '删除线', run: (ed) => ed.chain().focus().toggleStrike().run(), active: 'strike' },
       { icon: 'code', title: '行内代码', run: (ed) => ed.chain().focus().toggleCode().run(), active: 'code' },
+      /* 划词复制(2026-12-10 v1.9.0;full 版同款) */
+      {
+        icon: 'copy', title: '复制选中内容',
+        run: (ed) => {
+          const { from, to } = ed.state.selection;
+          copyText(ed.state.doc.textBetween(from, to, '\n')).then(() => toast('已复制'), () => toast('复制失败,请长按选择「复制」', 'error'));
+        }
+      },
       '|',
       { icon: 'link', title: '链接', run: (ed, inst, btn) => openLinkPopover(btn, inst), active: 'link' }
     ]);
   }
   wireCounter(instance);
 
-  const key = textarea.name || options.name;
-  if (key) instances.set(key, instance);
+  if (regKey) instances.set(regKey, instance);
   return instance;
+  } /* assemble */
 }
 
 export const LRYEditorLiteAPI = {

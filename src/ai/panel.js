@@ -50,7 +50,13 @@ export function looksMarkdown(text) {
  * range 给定则替换该区间,否则插入到当前选区。
  */
 export async function insertAiResult(inst, text, range) {
-  const ed = inst.editor;
+  const ed = inst && inst.editor;
+  /* 只读实例不接受插入(2026-12-09 晚复审):Tiptap 命令本身不看 editable,只读态下 AI 面板的
+     「插入 / 替换」此前照样改写文档并写回表单 */
+  if (!ed || ed.isDestroyed || !ed.isEditable) {
+    if (ed && !ed.isDestroyed) toast('当前内容为只读,不能插入', 'error');
+    return false;
+  }
   const t = String(text || '').trim();
   if (!t) return false;
   const target = range || { from: ed.state.selection.from, to: ed.state.selection.to };
@@ -86,12 +92,14 @@ function openPanel(inst) {
   const actions = h('div', { class: 'lry-btn-row', style: { marginTop: 8, display: 'none' } });
   let resultText = '';
   let streamAbort = null;
+  /* 只读实例:可以生成、复制结果,但没有"插入 / 替换" */
+  const readonly = !ed.isEditable;
 
-  const insertBtn = h('button', { type: 'button', class: 'lry-btn lry-btn-primary', onclick: () => {
+  const insertBtn = h('button', { type: 'button', class: 'lry-btn lry-btn-primary', disabled: readonly, title: readonly ? '当前内容为只读' : '', onclick: () => {
     insertAiResult(inst, resultText).catch((e) => toast('插入失败:' + e.message, 'error'));
     api.close();
   } }, '插入到光标处');
-  const replaceBtn = h('button', { type: 'button', class: 'lry-btn', onclick: () => {
+  const replaceBtn = h('button', { type: 'button', class: 'lry-btn', disabled: readonly, title: readonly ? '当前内容为只读' : '', onclick: () => {
     const { from, to } = ed.state.selection;
     if (from === to) { toast('请先选中要替换的内容', 'error'); return; }
     insertAiResult(inst, resultText, { from, to }).catch((e) => toast('替换失败:' + e.message, 'error'));
