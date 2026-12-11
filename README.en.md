@@ -189,6 +189,7 @@ npm install
 npm run build         # dist/lry-editor.js (full, IIFE single file)
 npm run build:lite    # dist/lry-editor-lite.js (lite edition)
 npm run build:diagram # dist/lry-diagram-layout.js (shared published-page layout)
+npm run release       # release: run the three builds above, delete old *.tgz in the project root, then build RyEditor-<version>.tgz
 npm test              # jsdom regression (contract / adapter pass-through / feature entry points)
 npm run test:browser  # real-browser regression (needs a local Chromium: CHROME_PATH, else ~/.cache/ms-playwright)
 ```

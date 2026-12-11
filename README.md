@@ -214,6 +214,7 @@ npm install
 npm run build         # 产出 dist/lry-editor.js(full 版)
 npm run build:lite    # 产出 dist/lry-editor-lite.js(简约版)
 npm run build:diagram # 产出 dist/lry-diagram-layout.js(发布端共享布局层)
+npm run release       # 发版:依次跑上面三个构建,删掉根目录旧 tgz,再打包出 RyEditor-<版本>.tgz
 npm run watch         # 增量构建(full 版;lite 用 watch:lite)
 npm test              # jsdom 回归(契约 / 适配器贯穿 / 各功能入口)
 npm run test:browser  # 真实浏览器回归(需本机 Chromium:读 CHROME_PATH,否则找 ~/.cache/ms-playwright)

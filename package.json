@@ -33,6 +33,7 @@
     "build:lite": "vite build --config vite.lite.config.js",
     "build:diagram": "vite build --config vite.diagram.config.js",
     "watch:lite": "vite build --config vite.lite.config.js --watch",
+    "release": "node scripts/release.mjs",
     "test": "node test/os-test.mjs",
     "test:browser": "node test/os-browser.mjs",
     "demo": "node demo/_serve.mjs"
