@@ -1,7 +1,7 @@
 {
   "name": "lry-editor",
-  "version": "1.9.0",
-  "description": "开源多文稿富文本编辑器 — Tiptap 内核,语雀式体验:Markdown 双向分栏、可视化自由画板(mermaid)、公式编辑、折叠块、分栏布局、选项卡 / 书签卡 / 脚注、高亮块与状态卡上下文切色、成对符号智能包裹、盘古自动排版、块拖拽、表格网格选择器、专注与打字机模式、历史版本、任务列表、代码块(编辑态语法高亮/语言下拉/文件名/自动换行)、划词块转换与 AI 直达、大纲联动高亮、斜杠面板。附 lite 简约版(留言/评论场景)。零依赖引入,适配器可接任意后端。",
+  "version": "1.10.0",
+  "description": "开源多文稿富文本编辑器 — Tiptap 内核,语雀式体验:Markdown 双向分栏、可视化自由画板(mermaid)、公式编辑、折叠块、分栏布局、选项卡 / 书签卡 / 脚注、高亮块与状态卡上下文切色、成对符号智能包裹、盘古自动排版、块拖拽、表格网格选择器、专注与打字机模式、历史版本、任务列表、代码块(编辑态语法高亮/语言下拉/文件名/自动换行/十套配色主题切换)、划词块转换与 AI 直达、大纲联动高亮、斜杠面板。附 lite 简约版(留言/评论场景)。零依赖引入,适配器可接任意后端。。v1.10.0:目录块实时预览、源码栏 Tab / Ctrl+B 快捷键、本次写作统计、可选的可见性标记可视化(contentMarks)。",
   "main": "dist/lry-editor.js",
   "module": "src/index.js",
   "exports": {
@@ -28,7 +28,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "vite build",
+    "build": "node scripts/version-third-party-assets.mjs && vite build",
     "watch": "vite build --watch",
     "build:lite": "vite build --config vite.lite.config.js",
     "build:diagram": "vite build --config vite.diagram.config.js",
@@ -49,30 +49,30 @@
   ],
   "license": "MIT",
   "devDependencies": {
-    "jsdom": "^31.0.1",
-    "puppeteer-core": "^25.17.0",
-    "vite": "^6"
+    "jsdom": "31.0.1",
+    "puppeteer-core": "25.17.0",
+    "vite": "6.4.6"
   },
   "peerDependencies": {
     "@tiptap/core": ">=3"
   },
   "dependencies": {
-    "@tiptap/core": ">=3",
-    "@tiptap/extension-blockquote": "^3",
-    "@tiptap/extension-heading": "^3",
-    "@tiptap/extension-highlight": "^3",
-    "@tiptap/extension-image": "^3",
-    "@tiptap/extension-link": "^3",
-    "@tiptap/extension-list": "^3",
-    "@tiptap/extension-paragraph": "^3",
-    "@tiptap/extension-strike": "^3",
-    "@tiptap/extension-subscript": "^3",
-    "@tiptap/extension-superscript": "^3",
-    "@tiptap/extension-table": "^3",
-    "@tiptap/extension-text-style": "^3",
-    "@tiptap/extensions": "^3",
-    "@tiptap/pm": "^3",
-    "@tiptap/starter-kit": "^3",
-    "lowlight": "^3"
+    "@tiptap/core": "3.35.2",
+    "@tiptap/extension-blockquote": "3.35.2",
+    "@tiptap/extension-heading": "3.35.2",
+    "@tiptap/extension-image": "3.35.2",
+    "@tiptap/extension-link": "3.35.2",
+    "@tiptap/extension-list": "3.35.2",
+    "@tiptap/extension-paragraph": "3.35.2",
+    "@tiptap/extension-strike": "3.35.2",
+    "@tiptap/extension-subscript": "3.35.2",
+    "@tiptap/extension-superscript": "3.35.2",
+    "@tiptap/extension-table": "3.35.2",
+    "@tiptap/extension-text-align": "3.35.2",
+    "@tiptap/extension-text-style": "3.35.2",
+    "@tiptap/extension-underline": "3.35.2",
+    "@tiptap/extensions": "3.35.2",
+    "@tiptap/pm": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2"
   }
 }

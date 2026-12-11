@@ -150,10 +150,15 @@ export function computeStats(doc) {
   };
 }
 
-export function renderStatsPanel(doc) {
+/**
+ * 字数统计面板。session(可省略)= inst._writingSession { added, since }:本次写作新增的字数与起点时刻
+ * @param {Node} doc
+ * @param {{ added?: number, since?: number }} [session]
+ */
+export function renderStatsPanel(doc, session) {
   const s = computeStats(doc);
   const row = (label, value) => h('div', { class: 'lry-stats-row' }, h('span', null, label), h('b', null, String(value)));
-  return h('div', { class: 'lry-stats' },
+  const box = h('div', { class: 'lry-stats' },
     row('总字数', s.words),
     row('中文字符', s.cjk),
     row('西文单词', s.latin),
@@ -163,4 +168,21 @@ export function renderStatsPanel(doc) {
     row('标题', s.headings),
     row('预估阅读', s.minutes ? s.minutes + ' 分钟' : '—'),
     h('div', { class: 'lry-tip' }, '中文按字、西文按词计;阅读速度按中文 400 字/分钟、西文 200 词/分钟估算'));
+  /* 本次写作(2026-12-12):打开编辑器之后新写的字数与用时,面板打开着时每秒走一秒。
+     计时器挂在 box.stopClock 上,由调用方在面板关闭时调(popover 的 onClose)——面板关了还在每秒重画就是漏 */
+  if (session) {
+    const mine = h('div', { class: 'lry-stats-session' });
+    const draw = () => {
+      mine.textContent = '';
+      const sec = session.since ? Math.max(0, Math.round((Date.now() - session.since) / 1000)) : 0;
+      mine.appendChild(row('本次新写', '+' + session.added + ' 字'));
+      mine.appendChild(row('本次用时', session.since ? Math.floor(sec / 60) + ' 分 ' + (sec % 60) + ' 秒' : '—'));
+      mine.appendChild(h('div', { class: 'lry-tip' }, '从落下第一个字算起;删改不倒扣,粘贴进来的也算'));
+    };
+    draw();
+    const timer = setInterval(draw, 1000);
+    box.stopClock = () => { clearInterval(timer); box.stopClock = null; };
+    box.appendChild(mine);
+  }
+  return box;
 }

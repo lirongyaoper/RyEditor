@@ -6,12 +6,21 @@
 import { TextSelection } from '@tiptap/pm/state';
 import { toast } from './dom.js';
 
+/* 脚注编号解析:NaN 才回落 1(与 extensions/contract-nodes.js 的 fnNumber 同口径)。
+   本文件此前全是 parseInt(...) || 1——0 被当假值折成 1(2026-12-12 审计):存量内容里编号 0 的脚注,
+   载入端早已按原样保留,交互层却把它当 1 号——上下文条写「写定义 [1]」、点删除删掉的是真正的 1 号,
+   0 号自己怎么都删不掉 */
+export const fnN = (attrs) => {
+  const v = parseInt(attrs && attrs.n, 10);
+  return Number.isFinite(v) ? v : 1;
+};
+
 /** 计算下一个可用脚注编号(扫描全文引用与定义取最大 + 1) */
 export function nextFootnoteNumber(doc) {
   let max = 0;
   doc.descendants((node) => {
     if (node.type.name === 'lryFnSup' || node.type.name === 'lryFnLabel') {
-      const n = parseInt(node.attrs.n, 10) || 0;
+      const n = Math.max(fnN(node.attrs), 0);
       if (n > max) max = n;
     }
   });
@@ -35,7 +44,7 @@ export function findFootnoteDefPos(doc, n) {
     if (node.type.name === 'paragraph' && node.attrs.cls && /\blry-fn-def\b/.test(node.attrs.cls)) {
       let matched = false;
       node.forEach((c) => {
-        if (c.type.name === 'lryFnLabel' && parseInt(c.attrs.n, 10) === n) matched = true;
+        if (c.type.name === 'lryFnLabel' && fnN(c.attrs) === n) matched = true;
       });
       if (matched) { hit = pos; return false; }
     }
@@ -49,7 +58,7 @@ export function findFootnoteRefPos(doc, n) {
   let hit = null;
   doc.descendants((node, pos) => {
     if (hit !== null) return false;
-    if (node.type.name === 'lryFnSup' && parseInt(node.attrs.n, 10) === n) {
+    if (node.type.name === 'lryFnSup' && fnN(node.attrs) === n) {
       hit = pos;
       return false;
     }
@@ -116,11 +125,11 @@ export function jumpToFootnoteRef(ed, n) {
 /** 删除编号为 n 的脚注(引用与定义一并删除,空脚注容器自动清除),并将其余脚注按出现顺序重排 1..K */
 export function removeFootnoteAndRenumber(ed, n) {
   const target = parseInt(n, 10);
-  if (!target) return false;
+  if (!Number.isFinite(target)) return false;
   const tr = ed.state.tr;
   const drops = [];
   tr.doc.descendants((node, pos) => {
-    if (node.type.name === 'lryFnSup' && parseInt(node.attrs.n, 10) === target) {
+    if (node.type.name === 'lryFnSup' && fnN(node.attrs) === target) {
       drops.push({ from: pos, to: pos + node.nodeSize });
       return false;
     }
@@ -155,15 +164,15 @@ export function removeFootnoteAndRenumber(ed, n) {
     return map.get(oldN);
   };
   tr.doc.descendants((node) => {
-    if (node.type.name === 'lryFnSup') assign(parseInt(node.attrs.n, 10) || 1);
+    if (node.type.name === 'lryFnSup') assign(fnN(node.attrs));
   });
   tr.doc.descendants((node) => {
-    if (node.type.name === 'lryFnLabel') assign(parseInt(node.attrs.n, 10) || 1);
+    if (node.type.name === 'lryFnLabel') assign(fnN(node.attrs));
   });
   const updates = [];
   tr.doc.descendants((node, pos) => {
     if (node.type.name === 'lryFnSup' || node.type.name === 'lryFnLabel') {
-      const oldN = parseInt(node.attrs.n, 10) || 1;
+      const oldN = fnN(node.attrs);
       const newN = map.get(oldN);
       if (newN && newN !== oldN) updates.push({ pos, attrs: { ...node.attrs, n: newN } });
     }
@@ -177,12 +186,12 @@ export function removeFootnoteAndRenumber(ed, n) {
 export function footnoteContextAt(state) {
   const { selection } = state;
   if (selection.node && selection.node.type.name === 'lryFnSup') {
-    return { kind: 'ref', n: parseInt(selection.node.attrs.n, 10) || 1, pos: selection.from };
+    return { kind: 'ref', n: fnN(selection.node.attrs), pos: selection.from };
   }
   const $from = selection.$from;
   if ($from.parent.type.name === 'paragraph' && $from.parent.attrs.cls && /\blry-fn-def\b/.test($from.parent.attrs.cls)) {
     let n = null;
-    $from.parent.forEach((c) => { if (n === null && c.type.name === 'lryFnLabel') n = parseInt(c.attrs.n, 10) || 1; });
+    $from.parent.forEach((c) => { if (n === null && c.type.name === 'lryFnLabel') n = fnN(c.attrs); });
     if (n !== null) return { kind: 'def', n, pos: $from.before($from.depth) };
   }
   return null;

@@ -294,7 +294,9 @@ export const LryFileCard = Node.create({
       tag: 'div.lry-filecard',
       getAttrs: (el) => {
         const a = el.querySelector('a');
-        const href = a ? a.getAttribute('href') : (el.getAttribute('data-href') || null);
+        /* 地址去掉首尾空白(2026-12-12 审计):书签卡 / 附件卡都 trim,文件卡没有——前导空格让 " javascript:"
+         * 躲过协议校验被当成相对路径,输出成活链接进了编辑区与本地草稿(浏览器读地址时先剥首尾空白) */
+        const href = (a ? a.getAttribute('href') : el.getAttribute('data-href') || '').trim() || null;
         /* 协议白名单(2026-12-09 审计):javascript:/data: 的文件卡不解析 */
         if (href && existingUrlError(href)) return false; /* 载入已有内容:地址里的空格不算错,只看协议 */
         return { href, title: a ? a.textContent : el.textContent };
@@ -311,7 +313,7 @@ export const LryFileCard = Node.create({
     return {
       insertFileCard: (options) => ({ commands }) => commands.insertContent({
         type: this.name,
-        attrs: { href: options.href, title: options.title || '附件' }
+        attrs: { href: String(options.href == null ? '' : options.href).trim(), title: options.title || '附件' }
       })
     };
   }

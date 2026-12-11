@@ -5,7 +5,7 @@
 - **Markdown 双向分栏**:左侧源码(每行「+」行柄)/ 右侧所见即所得,防抖互转、编辑不抢焦点、退出零损失;支持直接导入 `.md` / `.markdown` 文件
 - **画板**:mermaid 流程图 / 思维导图 / 时序 / 甘特 / UML,编辑器内实时渲染
 - **可视化自由画板**:流程图 / 思维导图 / UML 类图可直接拖拽编辑,支持多选、框选、文字/图形/连线/贴纸/图片、右键菜单、复制粘贴、缩放与 PNG/SVG 导出;布局随图源保存,编辑与发布共用同一布局层
-- **语雀式块**:折叠块、多栏布局、选项卡、任务列表、状态卡、文件卡、链接书签卡、脚注、高亮块(四色)、代码块(**编辑态语法高亮** + 行号 + 语言下拉 + 文件名 + 自动换行开关 + 复制)、LaTeX 公式(**KaTeX 实时预览与编辑**)
+- **语雀式块**:折叠块、多栏布局、选项卡、任务列表、状态卡、文件卡、链接书签卡、脚注、高亮块(四色)、代码块(**编辑态语法高亮** + 行号 + 语言下拉 + 文件名 + **十套配色主题切换** + 自动换行开关 + 复制)、目录块(`[TOC]` 编辑器内实时预览)、LaTeX 公式(**KaTeX 实时预览与编辑**,含化学式 `\ce{…}`)、LaTeX 公式(**KaTeX 实时预览与编辑**)
 - **列表样式**:有序列表的序号样式(数字 / 小写字母 / 大写字母 / 小写罗马 / 大写罗马)与起始编号、无序列表的项目符号(实心圆 / 空心圆 / 方块 / 短横线)——列表按钮旁的「样式」小箭头
 - **预览所见即所得**:预览对话框里公式、代码高亮、表格框线与编辑时一致(只读实例排版,不需要前台渲染器);`Ctrl/⌘ + 点击`链接在新窗口打开
 - **粘贴外链图自动转存**:贴进来的图片在别的站点上时经适配器转存到自己这边(适配器声明 `autoCatchRemote: true` 时启用,只转这次粘贴新带进来的)
@@ -27,9 +27,14 @@
 - **制表符文本 → 表格**（飞书 / Notion 同款）：从 Excel、数据库客户端、终端复制出的表格数据（一行一条、列间制表符）行列规整时直接插成表格，首行为表头；判定从严，Tab 缩进的代码、普通文本不转（`tsvTable: false` 关闭）
 - **上传前本地图片压缩**（飞书 / 语雀同款）：超过 2MB 的栅格图先在浏览器里等比缩到最长边 2560 再传，体积通常降到十分之一以下；GIF、SVG、小图不动，带透明的 PNG / WebP 优先转 WebP，压完没变小就不换（`compressImage: false` 关闭，或 `{ minBytes, maxSide, quality }` 调参）
 - **快捷键面板 `Ctrl+Shift+/`**（飞书 / Notion 同款）：帮助对话框是可搜索的分组快捷键表（编辑 / 格式 / 插入 / 导航 / 其它），可以按功能名检索
+- **代码块配色主题**：代码块顶栏的「主题」下拉在十套配色（GitHub 浅色 / GitHub 深色 / One Light / One Dark / Monokai / Dracula / Nord / Tokyo Night / VS Code Dark+ / Solarized Light）之间切换，选中的主题写进 `brush` class 的 `theme:xxx`、随内容保存；选「站点默认」则跟随宿主页面给的默认主题（`window.LRY_EDITOR_DEFAULT_CODE_THEME`，没有就用样式表里的 one-dark）
+- **目录块实时预览**：斜杠面板「目录」插入的 `[TOC]` 块，编辑器里直接列出全文标题（按层级缩进），增删改标题、调层级即时同步；点一条把光标带到那个标题。纯视图，存库内容仍是 `[TOC]`，由渲染端生成目录
+- **源码栏里的写作快捷键**：Markdown 分栏的源码栏里 `Tab` / `Shift+Tab` 整行缩进 / 反缩进，`Ctrl/⌘ + B / I / K` 加粗 / 斜体 / 成链接（与富文本侧同一套按键）
+- **本次写作统计**：点状态栏字数，统计面板多了「本次新写 N 字」「本次用时」（从落下第一个字起算，删改不倒扣）
+- **可见性标记可视化**（`contentMarks: true`，默认关）：论坛 / 付费阅读那类 `[hide]…[/hide]`、`[login]…[/login]`、`[points=N]…[/points]` 标记，编辑器里画成「回复后可见 / 登录后可见 / N 积分解锁」徽标并给圈住的文字铺浅底，没配对的标签标红提示；标记怎么解析由宿主系统决定，编辑器只负责显示、不改正文
 - **自动大纲、自动保存、格式刷、查找替换浮动条、全屏、导出(Markdown / 网页 / Word / 纯文本)、多主题代码高亮**;对话框与工具栏带 `role` / `aria-*`,可键盘操作
 
-> 留言/评论场景请看 **[lite 简约版](#lite-简约版留言评论)**:纯文字排版、447KB 单文件,API 与 full 版同形。版本变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 留言/评论场景请看 **[lite 简约版](#lite-简约版留言评论)**:纯文字排版、451KB 单文件,API 与 full 版同形。版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 快速开始(零后端)
 
@@ -55,6 +60,8 @@ node demo/_serve.mjs        # → http://localhost:8123/demo/
 ```
 
 > `dist/` 须与 `third-party/` 一同部署:showdown / mermaid / KaTeX / highlight.js 都在运行时按需加载,基址由上面 `<script src>` 的路径推断(`…/dist/` 的上一级)。目录结构不同时,在引入编辑器脚本前设置 `window.LRY_EDITOR_BASE = '/static/lry-editor/'`;代码高亮资源可单独用 `window.LRY_EDITOR_HIGHLIGHT_BASE` 覆写。发布端需要还原画板布局时,再按需加载 `dist/lry-diagram-layout.js`(全局 `window.LryDiagramLayout`)。
+>
+> **缓存**:这些运行时加载的库,地址都带缓存串——取引入编辑器脚本时的 `?v=`(如 `dist/lry-editor.js?v=1.10.0` → `third-party/highlight/highlight.min.js?v=1.10.0`),没有 `?v=` 时用包版本号;升级编辑器后请同步升这个 `?v=`,浏览器才不会继续用旧的三方库。需要单独控制时设 `window.LRY_EDITOR_ASSET_VER`。
 
 默认 **memory 适配器**:图片存 dataURI(开箱即用)、AI 为演示 mock —— 适合 Demo 与评估。
 
@@ -111,7 +118,9 @@ inst.historyApi.open()  // 本地历史版本;saveNow(note) 立即保存一版,l
 LRYEditor.get('content')  // 按字段名取实例
 ```
 
-`create()` 的其余选项:`adapter`(仅本实例使用的适配器,优先于全局)、`dropFiles: false`(关闭视频/音频/附件的拖入与粘贴上传,默认开)、`autoTypeset: { emptyParas, trimSpaces, mergeBlank, paste }`(自动排版的默认项;`paste: true` 时粘贴后自动应用)、`pasteOptions: false`(关闭粘贴选项浮条,默认开;只读实例不出)、`tsvTable: false`(关闭「制表符文本 → 表格」,默认开)——这两项只有 full 版有;`compressImage: false`(关闭上传前的本地图片压缩,full 与 lite 都生效)或 `compressImage: { minBytes: 2097152, maxSide: 2560, quality: 0.86 }`(阈值字节数 / 最长边像素 / 编码质量 0.3~1)。
+`create()` 的其余选项:`adapter`(仅本实例使用的适配器,优先于全局)、`dropFiles: false`(关闭视频/音频/附件的拖入与粘贴上传,默认开)、`autoTypeset: { emptyParas, trimSpaces, mergeBlank, paste }`(自动排版的默认项;`paste: true` 时粘贴后自动应用)、`pasteOptions: false`(关闭粘贴选项浮条,默认开;只读实例不出)、`tsvTable: false`(关闭「制表符文本 → 表格」,默认开)——这两项只有 full 版有;`compressImage: false`(关闭上传前的本地图片压缩,full 与 lite 都生效)或 `compressImage: { minBytes: 2097152, maxSide: 2560, quality: 0.86 }`(阈值字节数 / 最长边像素 / 编码质量 0.3~1);`contentMarks: true`(把 `[hide]` / `[login]` / `[points=N]` 可见性标记画成徽标,纯视图、不改正文,默认关)。
+>
+> **页面默认项**:不方便逐个传参的页面(例如编辑器由服务端模板统一输出),可以在引入实例前声明 `window.LRY_EDITOR_DEFAULTS = { contentMarks: true }`,本页之后创建的实例都以它为默认;逐次 `create()` 传入的配置优先。
 
 **提示条**:编辑器的操作反馈(上传失败、已复制、地址不合法…)走 `toast()`——宿主页面有 `layer.msg` 或 `LRY.toast` 时用它们的,否则用内置的兜底提示条(视口顶部居中、纯文本、到点淡出,`.lry-toast-box`)。要接管显示,在引入编辑器前定义 `window.LRY = { toast(msg, type) }`(`type` 为 `'error'` / `'success'` / 空)。
 

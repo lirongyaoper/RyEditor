@@ -96,9 +96,11 @@ export const LryOrderedList = OrderedList.extend({
       ...parent,
       start: {
         ...parent.start,
+        /* 与服务端同一约束(0~99999 的整数,2026-12-12 审计):此前只看"是不是数字",start="-5"、start="99999999"
+           在编辑器里原样往返、看着没事,存库时被服务端剥掉——列表序号从 1 重新开始。现在载入时就归一 */
         parseHTML: (el) => {
-          const v = parseInt(el.getAttribute('start'), 10);
-          return Number.isFinite(v) ? v : 1;
+          const v = normalizeStart(el.getAttribute('start'));
+          return v === null ? 1 : v;
         }
       },
       type: {

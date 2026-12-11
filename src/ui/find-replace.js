@@ -18,6 +18,69 @@ import { h, toast, fixedTopInset } from './dom.js';
 const MAX_MATCHES = 5000;
 const WORD = /[\p{L}\p{N}_]/u;
 const key = new PluginKey('lryFindReplace');
+/* 一次查找的正则执行预算(毫秒):超了就停,给出提示(2026-12-12 审计) */
+const REGEX_BUDGET_MS = 400;
+const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+
+/* 嵌套量词检测(纯函数,回归直接断言;2026-12-12 审计)。
+   JavaScript 的正则不限回溯,(a+)+、(\w+\s?)* 这类"里面带量词的分组、自身又被不限长度的量词修饰"的写法,
+   遇上接近匹配的长文本会指数级回溯——单次 exec 就能把页面冻住,循环里的次数 / 计时护栏都来不及生效,
+   所以在编译之前拦下。外层量词是有界的({3} 这种)不算:IPv4 的 (…{1,3}…){3} 是常见写法,不会爆炸 */
+export function riskyRegex(source) {
+  const src = String(source == null ? '' : source);
+  const n = src.length;
+  const stack = [];
+  /* 从 j 起是不是量词;返回 { len, unbounded },不是量词返回 null */
+  const quantAt = (j) => {
+    const c = src[j];
+    if (c === '*' || c === '+') return { len: 1, unbounded: true };
+    const m = /^\{(\d+)(,(\d*))?\}/.exec(src.slice(j, j + 10));
+    if (!m) return null;
+    return { len: m[0].length, unbounded: m[2] === ',' && m[3] === '' };
+  };
+  const mark = () => { const top = stack[stack.length - 1]; if (top) top.q = true; };
+  let i = 0;
+  while (i < n) {
+    const c = src[i];
+    if (c === '\\') { i += 2; continue; } /* 转义:\d 是原子,\+ 是字面量 */
+    if (c === '[') { /* 字符类:里面出现的量词字符是字面量 */
+      i++;
+      if (src[i] === '^') i++;
+      if (src[i] === ']') i++;
+      while (i < n && src[i] !== ']') i += src[i] === '\\' ? 2 : 1;
+      i++;
+      continue;
+    }
+    if (c === '(') {
+      let group = true;
+      if (src[i + 1] === '?') {
+        const d = src[i + 2];
+        /* (?: 非捕获组、(?<名> 命名组仍是分组;(?= (?! (?<= (?<! 是环视,不能被量词修饰 */
+        group = d === ':' || d === 'P' || (d === '<' && src[i + 3] !== '=' && src[i + 3] !== '!');
+      }
+      stack.push(group ? { q: false } : null);
+      i++;
+      continue;
+    }
+    if (c === ')') {
+      const frame = stack.pop();
+      i++;
+      if (!frame) continue;
+      const q = quantAt(i);
+      if (q) {
+        i += q.len;
+        if (src[i] === '?') i++; /* 惰性修饰 */
+        if (q.unbounded && frame.q) return true; /* 分组里有量词,分组自身又被不限长度的量词修饰 */
+        if (q.unbounded || frame.q) mark();
+      } else if (frame.q) mark();
+      continue;
+    }
+    const q = quantAt(i);
+    if (q) { if (q.unbounded) mark(); i += q.len; if (src[i] === '?') i++; continue; }
+    i++;
+  }
+  return false;
+}
 
 /**
  * 收集全部匹配。
@@ -33,9 +96,14 @@ export function collectMatches(doc, query, opts) {
   if (!q) return res;
   let re = null;
   if (opts.regex) {
+    if (riskyRegex(q)) {
+      res.error = '正则里有嵌套的量词(如 (a+)+),长文本上会让页面卡死,已停止查找';
+      return res;
+    }
     try { re = new RegExp(q, 'g' + (opts.caseSensitive ? '' : 'i')); }
     catch (e) { res.error = '正则表达式有误:' + e.message; return res; }
   }
+  const t0 = now();
   const caseSensitive = !!opts.caseSensitive;
   const scanRun = (text, starts) => {
     if (!text) return;
@@ -54,6 +122,12 @@ export function collectMatches(doc, query, opts) {
       re.lastIndex = 0;
       let m, guard = 0;
       while ((m = re.exec(text)) && guard++ < 50000) {
+        /* 时间预算:每次 exec 之间看一眼(单次 exec 内部无法打断,所以上面还有嵌套量词的预检) */
+        if ((guard & 31) === 0 && now() - t0 > REGEX_BUDGET_MS) {
+          res.error = '正则执行超时,已停止查找(请简化表达式)';
+          res.matches = [];
+          return;
+        }
         if (!m[0].length) { re.lastIndex++; continue; }
         add(m.index, m[0].length);
         if (res.matches.length >= MAX_MATCHES) break;
@@ -114,19 +188,25 @@ function refresh(st, doc, ref) {
   st.active = idx;
 }
 
+/* 文档变化后隔多久重新全文查找(2026-12-12 审计):查找条开着时此前每敲一个字都全文重扫一遍、
+   把全部匹配的装饰重建一遍(长文里一个常见字有几千处匹配)。现在文档一变,已有的高亮先跟着位置映射走,
+   停笔这么久之后才重扫 */
+const RESCAN_DELAY = 300;
+
 function findPlugin(st) {
   return new Plugin({
     key,
-    /* pos:当前匹配起点,优先响应显式 meta(如 replaceOne 推进到替换文本后),其余按文档变更映射 */
+    /* pos:当前匹配起点,优先响应显式 meta(如 replaceOne 推进到替换文本后),其余按文档变更映射。
+       decoSet:上一次算好的高亮集,文档变化时跟着映射(见 decorations) */
     state: {
-      init: () => ({ pos: null }),
+      init: () => ({ pos: null, decoSet: DecorationSet.empty }),
       apply(tr, value) {
         const meta = tr.getMeta(key);
         if (meta && Object.prototype.hasOwnProperty.call(meta, 'pos')) {
-          return { pos: meta.pos == null ? null : meta.pos };
+          return { pos: meta.pos == null ? null : meta.pos, decoSet: value.decoSet };
         }
-        if (!tr.docChanged || value.pos == null) return value;
-        return { pos: tr.mapping.map(value.pos, 1) };
+        if (!tr.docChanged) return value;
+        return { pos: value.pos == null ? null : tr.mapping.map(value.pos, 1), decoSet: value.decoSet.map(tr.mapping, tr.doc) };
       }
     },
     props: {
@@ -134,7 +214,24 @@ function findPlugin(st) {
         if (!st.open || !st.query) return null;
         if (st.doc !== state.doc) {
           const ps = key.getState(state);
-          refresh(st, state.doc, ps && ps.pos != null ? ps.pos : state.selection.from);
+          /* 文档变了:先不重扫。已有高亮按映射后的位置照常显示,停笔后重扫 */
+          if (!st.rescanTimer) {
+            st.rescanTimer = setTimeout(() => {
+              st.rescanTimer = 0;
+              const ed = st.editor;
+              if (!ed || ed.isDestroyed || !st.open || !st.query) return;
+              const cur = key.getState(ed.state);
+              const ref = cur && cur.pos != null ? cur.pos : ed.state.selection.from;
+              /* 真正重扫(2026-12-12 复核补):匹配清单、当前项、计数都要在这里更新。此前这一步只发了一笔带 meta 的
+                 空事务——装饰 getter 再进来时文档还是"变过"的状态,既不重扫、又再排一个定时器:匹配数永远不更新,
+                 还每 300ms 空转一笔事务。重扫完 st.doc 与当前文档一致,下面这笔事务进来就会重建高亮 */
+              refresh(st, ed.state.doc, ref);
+              if (st.syncCount) st.syncCount(); /* 插件在模块级,计数条的刷新挂在 st 上 */
+              const tr = ed.state.tr.setMeta(key, { pos: st.active >= 0 ? st.matches[st.active].from : null });
+              ed.view.dispatch(tr);
+            }, RESCAN_DELAY);
+          }
+          return ps && ps.decoSet && ps.decoSet !== DecorationSet.empty ? ps.decoSet : null;
         }
         const sig = st.active + ':' + st.matches.length + ':' + st.query;
         if (st.decoKey !== sig || st.decoDoc !== state.doc) {
@@ -145,6 +242,9 @@ function findPlugin(st) {
           st.decos = decos.length ? DecorationSet.create(state.doc, decos) : DecorationSet.empty;
           st.decoKey = sig;
           st.decoDoc = state.doc;
+          /* 记进插件状态:下一次文档变化时从这份最新结果出发做位置映射 */
+          const ps0 = key.getState(state);
+          if (ps0) ps0.decoSet = st.decos;
         }
         return st.decos;
       }
@@ -154,10 +254,13 @@ function findPlugin(st) {
 
 export function mountFindReplace(inst) {
   const ed = inst.editor;
+  /* 只读实例只能查找(2026-12-12 审计):预览 / 查看场景里 Ctrl+F 此前完全静默——不弹查找条、
+     也不放行浏览器原生查找。现在照常弹出,但没有替换入口 */
+  const readOnly = inst.options.readonly === true;
   const st = {
     open: false, query: '', caseSensitive: false, wholeWord: false, regex: false,
     matches: [], active: -1, error: null, doc: null, decoKey: null, decoDoc: null,
-    decos: DecorationSet.empty
+    decos: DecorationSet.empty, rescanTimer: 0, editor: ed
   };
   ed.registerPlugin(findPlugin(st));
 
@@ -185,7 +288,7 @@ export function mountFindReplace(inst) {
       tg('regex', '.*', '正则表达式'),
       nav('↑', '上一个 (Shift+Enter)', () => go(-1)),
       nav('↓', '下一个 (Enter)', () => go(1)),
-      h('button', {
+      readOnly ? null : h('button', {
         type: 'button', class: 'lry-find-tg', title: '展开/收起替换',
         onclick: () => { rowRep.hidden = !rowRep.hidden; if (!rowRep.hidden) rIn.focus(); }
       }, '替换'),
@@ -235,6 +338,7 @@ export function mountFindReplace(inst) {
     countEl.classList.toggle('lry-find-err', !!st.error);
     bar.classList.toggle('lry-find-bad', !st.error && !!st.query && !st.matches.length);
   };
+  st.syncCount = syncCount; /* 停笔重扫的回调在模块级的插件里,经 st 取 */
 
   const reveal = (from) => {
     try {
@@ -267,6 +371,7 @@ export function mountFindReplace(inst) {
   };
 
   const search = () => {
+    if (st.rescanTimer) { clearTimeout(st.rescanTimer); st.rescanTimer = 0; }
     st.query = qIn.value;
     st.doc = ed.state.doc;
     const r = collectMatches(st.doc, st.query, st);
@@ -295,6 +400,7 @@ export function mountFindReplace(inst) {
   };
 
   const replaceOne = () => {
+    if (readOnly) { toast('当前内容为只读,不能替换'); return; }
     ensure();
     const m = st.matches[st.active];
     if (!m) { toast('没有可替换的匹配', 'error'); return; }
@@ -303,11 +409,15 @@ export function mountFindReplace(inst) {
     /* 下一个匹配从替换文本之后找:替换结果本身命中查询时不会原地打转 */
     tr.setMeta(key, { pos: m.from + rep.length });
     ed.view.dispatch(tr);
-    if (st.matches.length) selectMatch(st.active, false);
-    else syncCount();
+    /* 替换后立刻重扫(文档变化后的高亮平时是停笔 300ms 才重扫的;替换是用户的明确动作,被替换掉的那处
+       高亮不能还亮着) */
+    refresh(st, ed.state.doc, m.from + rep.length);
+    if (st.matches.length) { bump(st.matches[st.active].from); selectMatch(st.active, false); }
+    else { bump(null); syncCount(); }
   };
 
   const replaceAll = () => {
+    if (readOnly) { toast('当前内容为只读,不能替换'); return; }
     ensure();
     if (!st.matches.length) { toast('无匹配', 'error'); return; }
     const tr = ed.state.tr;
@@ -331,7 +441,9 @@ export function mountFindReplace(inst) {
     }
     tr.setMeta(key, { pos: null });
     ed.view.dispatch(tr);
+    refresh(st, ed.state.doc, ed.state.selection.from);
     toast('已替换 ' + n + ' 处', 'success');
+    bump(null); /* 触发装饰重建:旧高亮随即清除,不等停笔重扫 */
     syncCount();
   };
 
@@ -340,7 +452,7 @@ export function mountFindReplace(inst) {
     st.open = true;
     position(); /* 置于 st.open 之后:position 以 open 为前置条件 */
     bar.style.display = '';
-    if (opts.replace) rowRep.hidden = false;
+    if (opts.replace && !readOnly) rowRep.hidden = false;
     const sel = ed.state.selection;
     /* 选区 seeding(2026-12-09 审计):≤200 字的选区作查询词,当前项取"所选位置起的第一个匹配"——
        此前一律 selectMatch(0) 跳到全文首处,所选文字在文中靠后时选区被塌缩到别处;
@@ -360,6 +472,7 @@ export function mountFindReplace(inst) {
 
   const close = (takeFocus) => {
     if (!st.open) return;
+    if (st.rescanTimer) { clearTimeout(st.rescanTimer); st.rescanTimer = 0; }
     st.open = false;
     lastQuery = st.query;
     if (revealTimer) clearTimeout(revealTimer);
@@ -368,17 +481,31 @@ export function mountFindReplace(inst) {
     if (takeFocus) ed.commands.focus();
   };
 
+  /* 输入即查;正则模式停下 180ms 再查(2026-12-12 审计):正则比字符串查找贵得多,
+     边敲边跑等于每个字符都全文执行一遍 */
+  let searchTimer = 0;
   qIn.addEventListener('input', () => {
-    search();
+    if (searchTimer) clearTimeout(searchTimer);
     /* 输入停顿后把首个匹配滚入视野(不抢焦点) */
     if (revealTimer) clearTimeout(revealTimer);
-    revealTimer = setTimeout(() => { if (st.open && st.active >= 0) selectMatch(st.active, false); }, 250);
+    const settle = () => {
+      searchTimer = 0;
+      search();
+      revealTimer = setTimeout(() => { if (st.open && st.active >= 0) selectMatch(st.active, false); }, 250);
+    };
+    /* 长文(正文超过 20 万字符)里常见字的匹配成千上万,同样停下再查 */
+    if ((st.regex && qIn.value) || ed.state.doc.content.size > 200000) searchTimer = setTimeout(settle, 180);
+    else settle();
   });
   const onKey = (e) => {
     /* 输入法合成期间的回车是"上屏候选词",不是"下一个匹配"(2026-12-08 审计;对话框框架早有此守卫) */
     if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
-    if (e.key === 'Enter' && e.target === qIn) { e.preventDefault(); go(e.shiftKey ? -1 : 1); }
+    if (e.key === 'Enter' && e.target === qIn) {
+      e.preventDefault();
+      if (searchTimer) { clearTimeout(searchTimer); searchTimer = 0; search(); } /* 防抖还没到点就按了回车:先查 */
+      go(e.shiftKey ? -1 : 1);
+    }
     else if (e.key === 'Enter' && e.target === rIn) { e.preventDefault(); replaceOne(); }
   };
   bar.addEventListener('keydown', onKey);
@@ -389,6 +516,8 @@ export function mountFindReplace(inst) {
     state: st
   };
   inst._findCleanup = () => {
+    if (searchTimer) { clearTimeout(searchTimer); searchTimer = 0; }
+    if (st.rescanTimer) { clearTimeout(st.rescanTimer); st.rescanTimer = 0; }
     close(false);
     window.removeEventListener('resize', onRz);
     window.removeEventListener('scroll', onRz, true);

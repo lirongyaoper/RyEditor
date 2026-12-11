@@ -50,6 +50,13 @@ if (!chrome) {
 
 const server = http.createServer((req, res) => {
   const route = req.url.split('?')[0];
+  if (route === '/demo/__code.html') { /* 合成的空白页:一打开文档里就带着代码块(v1.10.0:创建即加载高亮) */
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../dist/lry-editor.css"></head>'
+      + '<body><div id="editor"></div><script src="../dist/lry-editor.js"></script>'
+      + '<script>window.__code = LRYEditor.create({ mount: "#editor", textarea: "c", autosave: false, value: "<p>甲</p><pre class=\\"brush:js;\\">const a = 1;</pre>" });</script></body></html>');
+    return;
+  }
   if (route === '/demo/__blank.html') { /* 合成的空白页:只有编辑器脚本,文档里没有代码块 */
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../dist/lry-editor.css"></head>'
@@ -80,8 +87,8 @@ try {
   ok(lazy0.has && !lazy0.hljs && !lazy0.hlReq, '按需懒加载:文档里没有代码块时不请求 highlight.js');
   await page.evaluate(() => window.__blank.setContent('<p>说明</p><pre class="brush:js;toolbar:false;">function hi(name) {\n  return "hi " + name;\n}</pre>'));
   await sleep(1500);
-  const lazy1 = await page.evaluate(() => ({ hljs: !!window.hljs, url: (performance.getEntriesByType('resource').map((e) => e.name).find((u) => /highlight\.min\.js$/.test(u)) || '').replace(/^https?:\/\/[^/]+/, '') }));
-  ok(lazy1.hljs && /\/third-party\/highlight\/highlight\.min\.js$/.test(lazy1.url), '出现代码块后才从包内 third-party/highlight/ 加载(' + lazy1.url + ')');
+  const lazy1 = await page.evaluate(() => ({ hljs: !!window.hljs, url: (performance.getEntriesByType('resource').map((e) => e.name).find((u) => /highlight\.min\.js(\?|$)/.test(u)) || '').replace(/^https?:\/\/[^/]+/, '') }));
+  ok(lazy1.hljs && /\/third-party\/highlight\/highlight\.min\.js\?v=/.test(lazy1.url), '出现代码块后才从包内 third-party/highlight/ 加载,地址带缓存串(' + lazy1.url + ')');
 
   /* ================= demo/index.html(full 版) ================= */
   await page.goto(base + '/demo/index.html', { waitUntil: 'networkidle0', timeout: 60000 });
@@ -157,7 +164,8 @@ try {
     const res = performance.getEntriesByType('resource').map((e) => e.name);
     return {
       hljs: !!window.hljs, themes: !!window.LryCodeThemes,
-      hljsUrl: res.find((u) => /highlight\.min\.js$/.test(u)) || '', themesUrl: res.find((u) => /lry-code-themes\.js$/.test(u)) || '',
+      hljsUrl: res.find((u) => /highlight\.min\.js(\?|$)/.test(u)) || '', themesUrl: res.find((u) => /lry-code-themes\.js(\?|$)/.test(u)) || '',
+      thirdParty: res.filter((u) => /\/third-party\//.test(u)),
       style: !!document.querySelector('style[data-lry-code-themes="editor"]'), themeClass: box.className,
       kw: kw ? { text: kw.textContent, color: getComputedStyle(kw).color } : null,
       str: str ? { text: str.textContent, color: getComputedStyle(str).color } : null,
@@ -166,8 +174,9 @@ try {
     };
   });
   ok(hl.hljs && hl.themes, 'highlight.js 与调色板就绪');
-  ok(/\/third-party\/highlight\/highlight\.min\.js$/.test(hl.hljsUrl) && /\/third-party\/highlight\/lry-code-themes\.js$/.test(hl.themesUrl),
+  ok(/\/third-party\/highlight\/highlight\.min\.js\?v=/.test(hl.hljsUrl) && /\/third-party\/highlight\/lry-code-themes\.js\?v=/.test(hl.themesUrl),
     '高亮资源取自包内 third-party/highlight/(' + hl.hljsUrl.replace(/^https?:\/\/[^/]+/, '') + ')');
+  ok(hl.thirdParty.length > 0 && hl.thirdParty.every((u) => /\?v=/.test(u)), 'v1.10.0 三方库地址都带缓存串(原地升级三方库后,浏览器不会再拿旧文件)' + JSON.stringify(hl.thirdParty.map((u) => u.replace(/^https?:\/\/[^/]+/, ''))));
   ok(hl.style && /theme-monokai/.test(hl.themeClass) && hl.label === 'JavaScript', '主题类与顶栏语言名');
   ok(hl.kw && hl.kw.text === 'function' && hl.str && hl.str.text === '"hi "', '编辑区令牌装饰(关键字/字符串)');
   const want = await page.evaluate(() => {
@@ -1053,6 +1062,166 @@ try {
     await page.evaluate(() => { window.__toastInst.destroy(); document.getElementById('toast_host').remove(); });
     await sleep(2700);
     ok(await page.evaluate(() => !document.querySelector('.lry-toast-box')), 'v1.9.0 兜底提示条:到点自动消失、容器一并撤掉');
+  }
+
+
+  /* ================= v1.10.0 ================= */
+  {
+    /* 一打开就带着代码块的页面:不用动它,高亮就该出来。此前懒加载只在"事务改到代码块"时触发,实例创建时没有事务,
+       这一页永远不着色——jsdom 不加载子资源,Node 套件测不出来,就是在这里复核时才发现的 */
+    const p2 = await browser.newPage();
+    const errs2 = [];
+    p2.on('pageerror', (e) => errs2.push(e.message));
+    await p2.setViewport({ width: 1280, height: 900 });
+    await p2.goto(base + '/demo/__code.html', { waitUntil: 'networkidle0', timeout: 60000 });
+    const colored = await p2.waitForFunction(() => document.querySelectorAll('#editor .hljs-keyword').length > 0, { timeout: 20000 }).then(() => true).catch(() => false);
+    const c0 = await p2.evaluate(() => {
+      const box = document.querySelector('#editor .lry-codebox');
+      return {
+        kw: document.querySelectorAll('#editor .hljs-keyword').length,
+        themeBtn: !!box.querySelector('.lry-codebar-theme'), wrap: !!box.querySelector('button[aria-label="自动换行"]'),
+        reqs: performance.getEntriesByType('resource').map((e) => e.name).filter((u) => /third-party/.test(u)).map((u) => u.replace(/^https?:\/\/[^/]+/, ''))
+      };
+    });
+    ok(colored && c0.kw >= 1, 'v1.10.0 打开就带代码块的文档:创建即语法着色(' + c0.kw + ' 处关键字;此前要等用户改了代码块才加载)');
+    ok(c0.reqs.length >= 2 && c0.reqs.every((u) => /\?v=/.test(u)), 'v1.10.0 懒加载的高亮库地址带缓存串 ' + JSON.stringify(c0.reqs));
+    ok(c0.themeBtn && c0.wrap, 'v1.10.0 代码块顶栏有主题按钮与换行开关');
+    ok(errs2.length === 0, 'v1.10.0 带代码块的空白页零 pageerror ' + JSON.stringify(errs2.slice(0, 2)));
+    await p2.close();
+
+    const mk110 = async (id, value, extra) => {
+      await page.evaluate((id, value, extra) => {
+        document.body.insertAdjacentHTML('beforeend', '<div id="' + id + '" style="margin:20px"></div>');
+        window[id] = LRYEditor.create(Object.assign({ mount: '#' + id, textarea: id + '_t', value, autosave: false, wordCount: true, elementPath: false }, extra || {}));
+      }, id, value, extra || {});
+      await sleep(350);
+    };
+    const rm110 = async (id) => { await page.evaluate((id) => { window[id].destroy(); document.getElementById(id).remove(); }, id); await sleep(80); };
+    const click110 = async (sel, nth) => {
+      const has = await page.evaluate((sel, nth) => { const el = document.querySelectorAll(sel)[nth || 0]; if (!el) return false; el.scrollIntoView({ block: 'center' }); return true; }, sel, nth || 0);
+      if (!has) return false;
+      await sleep(120); /* 页面滚动后弹层要等下一帧才跟着重新落位,坐标必须在这之后量 */
+      const pt = await page.evaluate((sel, nth) => { const r = document.querySelectorAll(sel)[nth || 0].getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel, nth || 0);
+      await page.mouse.click(pt.x, pt.y);
+      return true;
+    };
+
+    /* 代码块主题选择器(真实点击)与换行开关 */
+    await mk110('t110', '<p>上文</p><pre class="brush:js;">const a = 1;</pre><p>下文</p>');
+    ok(await click110('#t110 .lry-codebar-theme'), 'v1.10.0 真实鼠标点主题按钮');
+    await sleep(300);
+    const pop0 = await page.evaluate(() => {
+      const pop = document.querySelector('.lry-codetheme-pop');
+      if (!pop) return null;
+      const items = [...pop.querySelectorAll('.lry-menu-item')];
+      const r = pop.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(30, r.height / 2));
+      /* 十一项都有说明文字(首项是「跟随前台」):说明文字的下标 = 项的下标 */
+      return { n: items.length, first: items[0].textContent, hit: !!hit && pop.contains(hit), ids: [...pop.querySelectorAll('.lry-menu-hint')].map((h) => h.textContent) };
+    });
+    ok(!!pop0 && pop0.n === 11 && /^站点默认/.test(pop0.first) && pop0.hit, 'v1.10.0 主题下拉:站点默认 + 十套主题,点得到 ' + JSON.stringify(pop0 && [pop0.n, pop0.first]));
+    const iDracula = pop0 ? pop0.ids.indexOf('dracula') : -1;
+    ok(iDracula >= 1 && await click110('.lry-codetheme-pop .lry-menu-item', iDracula), 'v1.10.0 真实鼠标选 dracula');
+    await sleep(300);
+    const dr = await page.evaluate(() => { const box = document.querySelector('#t110 .lry-codebox'); return { cls: box.className, pre: box.querySelector('pre').className, bg: getComputedStyle(box.querySelector('.lry-codebody')).backgroundColor, out: window.t110.getContent(), pop: !!document.querySelector('.lry-codetheme-pop') }; });
+    const wantBg = await page.evaluate(() => { const p = document.createElement('span'); document.body.appendChild(p); p.style.background = LryCodeThemes.palette('dracula').bg; const c = p.style.background; p.remove(); return c; });
+    ok(!dr.pop && /theme:dracula/.test(dr.pre) && /\btheme-dracula\b/.test(dr.cls) && /theme:dracula/.test(dr.out), 'v1.10.0 选中的主题进存库内容的 class、外壳着色 ' + dr.pre);
+    ok(dr.bg === wantBg, 'v1.10.0 代码区底色 = 调色板里 dracula 的底色(' + dr.bg + ')');
+    ok(await click110('#t110 .lry-codebar-theme') && await click110('.lry-codetheme-pop .lry-menu-item', 0), 'v1.10.0 选回「站点默认」');
+    await sleep(300);
+    ok(!/theme:/.test(await page.evaluate(() => window.t110.getContent())), 'v1.10.0 选回站点默认:主题从内容里摘掉');
+    const ws0 = await page.evaluate(() => getComputedStyle(document.querySelector('#t110 pre')).whiteSpace);
+    ok(ws0 === 'pre' && await click110('#t110 button[aria-label="自动换行"]'), 'v1.10.0 默认不换行(' + ws0 + ');真实鼠标点「换行」');
+    await sleep(250);
+    const ws1 = await page.evaluate(() => ({ ws: getComputedStyle(document.querySelector('#t110 pre')).whiteSpace, out: window.t110.getContent() }));
+    ok(ws1.ws === 'pre-wrap' && /lry-code-wrap/.test(ws1.out), 'v1.10.0 打开后自动换行(' + ws1.ws + '),状态进内容');
+    await rm110('t110');
+
+    /* 目录块实时预览(真实点击条目) */
+    await mk110('k110', '<p class="lry-toc">[TOC]</p><h1>第一章</h1><p>正文甲</p><h2>小节一</h2><h3>细节</h3>');
+    const kt = await page.evaluate(() => {
+      const box = document.querySelector('#k110 .lry-toc-box');
+      const items = [...document.querySelectorAll('#k110 .lry-toc-item')];
+      const r = box.getBoundingClientRect();
+      return { n: items.length, text: items.map((i) => i.textContent), w: Math.round(r.width), h: Math.round(r.height), pad: items.map((i) => getComputedStyle(i).paddingLeft) };
+    });
+    ok(kt.n === 3 && kt.text.join('|') === '第一章|小节一|细节' && kt.w > 300 && kt.h > 50 && parseFloat(kt.pad[0]) < parseFloat(kt.pad[1]) && parseFloat(kt.pad[1]) < parseFloat(kt.pad[2]), 'v1.10.0 目录块实时预览:列出标题、按层级缩进 ' + JSON.stringify([kt.n, kt.w, kt.h, kt.pad]));
+    /* 先在目录块里打字([TOC] 之后),把后面的标题整体往后推,再点条目:位置要现取 */
+    await page.evaluate(() => { const inst = window.k110; inst.editor.view.dispatch(inst.editor.state.tr.insertText('插在前面', 6, 6)); });
+    await sleep(200);
+    ok(await click110('#k110 .lry-toc-item', 2), 'v1.10.0 真实鼠标点目录第三条');
+    await sleep(250);
+    const kj = await page.evaluate(() => { const ed = window.k110.editor; return { parent: ed.state.selection.$from.parent.type.name, text: ed.state.selection.$from.parent.textContent, out: window.k110.getContent() }; });
+    ok(kj.parent === 'heading' && kj.text === '细节', 'v1.10.0 目录预览:前面加过字之后再点,光标仍到「细节」 ' + JSON.stringify([kj.parent, kj.text]));
+    ok(/<p class="lry-toc">\[TOC\]插在前面<\/p>/.test(kj.out), 'v1.10.0 目录预览:标记文字照常可编辑 ' + kj.out.slice(0, 40));
+    await rm110('k110');
+
+    /* 可见性标记:真实键盘一个字一个字敲 */
+    await mk110('m110', '<p>开头</p>', { contentMarks: true });
+    await page.evaluate(() => { const inst = window.m110; inst.editor.commands.setTextSelection(3); inst.editor.view.focus(); });
+    await sleep(150);
+    await page.keyboard.type(' [hide]秘密');
+    await sleep(250);
+    const mo = await page.evaluate(() => ({ orphan: [...document.querySelectorAll('#m110 .lry-mark-orphan')].map((e) => e.textContent + '|' + e.title), labels: document.querySelectorAll('#m110 .lry-mark-label').length }));
+    ok(mo.labels === 0 && mo.orphan.length === 1 && /^\[hide\]\|/.test(mo.orphan[0]), 'v1.10.0 可见性标记:只敲了开始标签 → 标红并提示 ' + JSON.stringify(mo));
+    await page.keyboard.type('[/hide]');
+    await sleep(300);
+    const mf = await page.evaluate(() => {
+      const r = document.querySelector('#m110 .lry-mark-range');
+      const l = document.querySelector('#m110 .lry-mark-label');
+      return { range: r ? r.textContent : null, bg: r ? getComputedStyle(r).backgroundColor : '', label: l ? l.textContent : '', orphan: document.querySelectorAll('#m110 .lry-mark-orphan').length, out: window.m110.getContent() };
+    });
+    ok(mf.label === '🔒 回复后可见' && mf.range === '秘密' && mf.bg !== 'rgba(0, 0, 0, 0)' && mf.orphan === 0 && mf.out === '<p>开头 [hide]秘密[/hide]</p>', 'v1.10.0 可见性标记:敲完结束标签 → 徽标 + 浅底,正文一字不改 ' + JSON.stringify(mf));
+    await rm110('m110');
+
+    /* 只读实例:真实键盘改不了内容;代码块顶栏没有编辑入口 */
+    await mk110('r110', '<p>第一段文字</p><pre class="brush:js;">const a = 1;</pre>', { readonly: true });
+    const rp = await page.evaluate(() => {
+      const inst = window.r110;
+      inst.wrapper.scrollIntoView({ block: 'center' });
+      const c = inst.editor.view.coordsAtPos(3);
+      return { x: c.left + 4, y: (c.top + c.bottom) / 2, bar: [...inst.wrapper.querySelectorAll('.lry-codebar > *')].map((e) => e.className).join('|') };
+    });
+    await sleep(120);
+    await page.mouse.click(rp.x, rp.y);
+    for (const k of ['Enter', 'Backspace', 'Delete']) await page.keyboard.press(k);
+    await page.keyboard.type('XYZ');
+    await sleep(250);
+    const ra = await page.evaluate(() => ({ out: window.r110.getContent(), dialog: !!document.querySelector('.lry-dialog') }));
+    ok(ra.out === '<p>第一段文字</p><pre class="brush:js;">const a = 1;</pre>' && !ra.dialog, 'v1.10.0 只读实例:真实键盘按 Enter / Backspace、打字,内容一字不变 ' + ra.out);
+    ok(rp.bar === 'lry-codebar-lang lry-codebar-readonly|lry-codebar-spacer|lry-codebar-copy', 'v1.10.0 只读实例的代码块顶栏只留语言名与复制 ' + rp.bar);
+    ok(await click110('#r110 .lry-codebar-lang'), 'v1.10.0 只读实例:真实鼠标点语言按钮');
+    await sleep(250);
+    ok(!(await page.evaluate(() => !!document.querySelector('.lry-codelang-pop'))), 'v1.10.0 只读实例:点语言按钮不弹下拉');
+    await rm110('r110');
+
+    /* 源码栏:真实键盘 Tab / Shift+Tab / Ctrl+B */
+    await mk110('s110', '<h1>标题</h1><p>正文甲</p><ul><li>列表项</li></ul>');
+    await page.evaluate(async () => { await window.s110.mdApi.toggle(); });
+    await sleep(700);
+    await page.evaluate(() => { const ta = document.querySelector('#s110 .lry-md-src'); const i = ta.value.indexOf('正文甲'); ta.scrollIntoView({ block: 'center' }); ta.focus(); ta.setSelectionRange(i, i); });
+    await sleep(100);
+    await page.keyboard.press('Tab');
+    await sleep(150);
+    const s1 = await page.evaluate(() => document.querySelector('#s110 .lry-md-src').value);
+    await page.keyboard.down('Shift');
+    await page.keyboard.press('Tab');
+    await page.keyboard.up('Shift');
+    await sleep(150);
+    const s2 = await page.evaluate(() => document.querySelector('#s110 .lry-md-src').value);
+    ok(/^ {4}正文甲$/m.test(s1), 'v1.10.0 源码栏 Tab:整行缩进 ' + JSON.stringify(s1));
+    ok(!/^ {4}正文甲/m.test(s2) && /正文甲/.test(s2), 'v1.10.0 源码栏 Shift+Tab:退回缩进(此前反而再缩进一层) ' + JSON.stringify(s2));
+    await page.evaluate(() => { const ta = document.querySelector('#s110 .lry-md-src'); const i = ta.value.indexOf('正文甲'); ta.focus(); ta.setSelectionRange(i, i + 3); });
+    await page.keyboard.down('Control');
+    await page.keyboard.press('b');
+    await page.keyboard.up('Control');
+    await sleep(150);
+    const s3 = await page.evaluate(() => document.querySelector('#s110 .lry-md-src').value);
+    ok(/\*\*正文甲\*\*/.test(s3), 'v1.10.0 源码栏 Ctrl+B ' + JSON.stringify(s3));
+    await page.evaluate(async () => { await window.s110.mdApi.toggle(); });
+    await sleep(700);
+    ok(/<strong>正文甲<\/strong>/.test(await page.evaluate(() => window.s110.getContent())), 'v1.10.0 源码栏的加粗并回正文');
+    await rm110('s110');
   }
 
   ok(pageErrors.length === 0, '全程零 pageerror(' + pageErrors.slice(0, 3).join(' | ') + ')');

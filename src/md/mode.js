@@ -22,7 +22,7 @@ function normalizeMermaidHtml(html) {
 import { DOMParser as PMParser, DOMSerializer } from '@tiptap/pm/model';
 import { h, popover, closePopover, toast, copyText } from '../ui/dom.js';
 import { insertMarkdownText, readMarkdownFile } from './paste.js';
-import { normalizeLegacyHtml } from '../legacy/normalize.js';
+import { normalizeLegacyHtml, padListLead, padListLeadHtml } from '../legacy/normalize.js';
 
 const VIEW_KEY = 'lry-editor-md-view';
 /* 源码栏用的转换选项:段首 &nbsp; 缩进原样保留(分栏是同一份文稿的另一个视图,见 enter) */
@@ -40,9 +40,18 @@ export function mountMarkdownMode(inst) {
   let entering = false;
   /* 源码栏上一次被程序写入 / 确认过的文本(字符差分的基准) */
   let lastSrc = null;
+  /* 上一次"源码 ↔ 预览"同步点上的源码文本(2026-12-12):lastSrc 每次源码栏输入都会跟着走,代表的是"源码栏此刻的文字";
+     这里记的是它对应的编辑器文档那一版的源码——预览侧异步插入要并进源码栏时,差分的基准必须是它 */
+  let syncSrc = null;
 
   async function enter() {
     if (active || entering) return true;
+    /* 只读实例不进分栏(2026-12-12 审计):工具栏按钮与 Ctrl+/ 早就不给只读实例用,可 mdApi.toggle() 是公开接口——
+       宿主页的"预览态"实例一旦被脚本触发,源码栏照样能改写只读文档 */
+    if (!inst.editor.isEditable) {
+      toast('当前内容为只读,不能进入 Markdown 分栏');
+      return false;
+    }
     /* 并发守卫(2026-12-09 晚复审):showdown 首次加载要等一会儿,用户觉得"没反应"再按一次 Ctrl+/,
        两次 enter 都通过了上面那句检查、各自建一套分栏;第二次在插 DOM 时抛错,之后退出只收走第二套,
        第一套的栏 / 面板 / 源码框永久留在页面上。等待期间上锁;后面的装配是同步的,不会被打断 */
@@ -89,6 +98,7 @@ export function mountMarkdownMode(inst) {
     ta.spellcheck = false;
     ta.value = md;
     lastSrc = md;
+    syncSrc = md;
     ta.placeholder = '# 标题\n\n**加粗**、`代码`、- 列表、> 引用、```代码块```、$公式$、==高亮==';
     srcwrap.appendChild(gutter);
     srcwrap.appendChild(ta);
@@ -143,6 +153,70 @@ export function mountMarkdownMode(inst) {
     };
     ta.addEventListener('input', syncGutter);
     ta.addEventListener('scroll', () => { gutter.scrollTop = ta.scrollTop; });
+    /* 源码栏里的写作快捷键(2026-12-12 审计):此前 Tab 直接把焦点移出源码栏、Ctrl+B / I / K 全无反应,
+       行首语法只能靠每行的「+」菜单用鼠标点。现在与富文本侧是同一套按键:
+         Tab / Shift+Tab  整行缩进 / 反缩进 4 格(与导出的嵌套列表步进一致);光标在行中且没有选区时在光标处插入缩进
+         Ctrl/⌘+B / I     选中文字加粗 / 斜体(Markdown 写法);没有选区时放下一对定界符,光标落在中间
+         Ctrl/⌘+K         选中文字成链接 */
+    const changed = () => { syncGutter(); ta.dispatchEvent(new Event('input', { bubbles: true })); };
+    /* 选区 / 光标所在的那几行(选区末端正好落在行首时,那一行不算被选中——与别的编辑器一致) */
+    const lineSpan = () => {
+      const v = ta.value;
+      const a = ta.selectionStart, b = ta.selectionEnd;
+      const lineStart = a === 0 ? 0 : v.lastIndexOf('\n', a - 1) + 1;
+      const probe = b > a ? (b > 0 && v[b - 1] === '\n' ? b - 1 : b) : a;
+      const nl = v.indexOf('\n', probe);
+      return { a, b, lineStart, end: nl < 0 ? v.length : nl };
+    };
+    ta.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+      /* Shift+Tab 必须先判:单看 e.key === 'Tab' 会把带 Shift 的那一下也当成缩进(真实键盘实测:反缩进变成了再缩进一层) */
+      if (plain && e.shiftKey && e.key === 'Tab') { sourceIndent(true); e.preventDefault(); return; }
+      if (plain && !e.shiftKey && e.key === 'Tab') { sourceIndent(false); e.preventDefault(); return; }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      const k = e.key.toLowerCase();
+      if (k !== 'b' && k !== 'i' && k !== 'k') return;
+      e.preventDefault();
+      const a = ta.selectionStart, b = ta.selectionEnd;
+      const picked = a === b ? '' : ta.value.slice(a, b);
+      let text, caret, pickFrom = -1, pickTo = -1;
+      if (k === 'k') {
+        text = '[' + picked + '](https://)';
+        /* 地址占位符整段选中:接着打字就是输入地址(原先光标停在它前面,打出来的地址会接在 https:// 前面) */
+        const u = text.indexOf('](https://)');
+        pickFrom = a + u + 2; pickTo = pickFrom + 'https://'.length;
+      } else { const m = k === 'b' ? '**' : '*'; text = m + picked + m; caret = a + m.length; }
+      ta.setRangeText(text, a, b, 'end');
+      try {
+        if (pickFrom >= 0) ta.setSelectionRange(pickFrom, pickTo);
+        else ta.setSelectionRange(caret, caret);
+      } catch (err) { /* ignore */ }
+      changed();
+    });
+    const sourceIndent = (outdent) => {
+      const v = ta.value;
+      const { a, b, lineStart, end } = lineSpan();
+      const block = v.slice(lineStart, end);
+      /* 光标在行中间、没有选区:按普通编辑器的做法在光标处插入缩进 */
+      if (a === b && a > lineStart && !outdent) {
+        ta.setRangeText('    ', a, a, 'end');
+        changed();
+        return;
+      }
+      const lines = block.split('\n');
+      /* 空行不动:整段缩进时别给选区里的空行塞上一串空格(Markdown 里它是段与段之间的间隔) */
+      const next = lines.map((ln) => (outdent ? ln.replace(/^(?: {1,4}|\t)/, '') : (ln.trim() ? '    ' + ln : ln))).join('\n');
+      if (next === block) return;
+      ta.setRangeText(next, lineStart, end, 'end');
+      /* 选了多行:选中整段;只是光标:留在原来那一行的同一列(跟随缩进增减) */
+      const first = lines[0];
+      const off = a - lineStart;
+      const delta = outdent ? -Math.min(off, (first.match(/^(?: {1,4}|\t)/) || [''])[0].length) : 4;
+      if (b > a) ta.setSelectionRange(lineStart, lineStart + next.length);
+      else ta.setSelectionRange(lineStart + off + delta, lineStart + off + delta);
+      changed();
+    };
     syncGutter();
 
     wrap.classList.add('lry-md-mode');
@@ -207,7 +281,16 @@ export function mountMarkdownMode(inst) {
 
     /* 预览 → 源码(源码侧脏时预览不回写) */
     previewHandler = () => {
-      if (suppressPreviewSync || !active || srcDirty) return;
+      if (suppressPreviewSync || !active) return;
+      if (srcDirty) {
+        /* 源码栏里还有没转换的改动(250ms 防抖窗口内),预览侧却变了——图片上传完成回插、外链图转存回填、
+           AI 结果插入、书签卡信息回填都是异步落地的(2026-12-12 审计)。此前这里直接不管:随后 renderToPreview
+           按旧源码整篇回灌,刚插进来的那一块从编辑器和源码栏里同时消失。现在先把它并进源码栏 */
+        if (!mergeIntoSource(syncSrc, true)) {
+          toast('预览侧刚插入的内容与源码栏正在修改的位置重叠,未能并入源码栏(可按 Ctrl+Z 撤销源码栏的修改后重试)', 'error');
+        }
+        return;
+      }
       if (timerPrev) clearTimeout(timerPrev);
       timerPrev = setTimeout(previewToSource, 400);
     };
@@ -225,10 +308,18 @@ export function mountMarkdownMode(inst) {
     if (!timerPrev || !els || srcDirty) return;
     clearTimeout(timerPrev);
     timerPrev = null;
+    mergeIntoSource(lastSrc, false);
+  }
+
+  /* 把"预览侧的改动"(基准文本 before → 编辑器当前导出 fresh)叠到源码栏里已敲的改动之上。
+     两个方向各按字符差分定位,两处改的不是同一区域才合并(改在同一区域以源码栏为准,返回 false)。
+     typing:用户此刻正在源码栏里打字(异步插入的合并)——光标留在原地,插入处若在光标前面才跟着后移,不打断输入;
+            否则(预览侧积压的改动并进源码栏,用户刚落笔)光标放到刚敲的文字之后 */
+  function mergeIntoSource(before, typing) {
+    if (!els) return false;
     const typed = els.ta.value;
-    const before = lastSrc;
     const fresh = safeHtmlToMd(inst.editor.getHTML(), MD_SOURCE_OPTS);
-    if (fresh === null || typeof before !== 'string') return;
+    if (fresh === null || typeof before !== 'string') return false;
     let a = 0;
     const min1 = Math.min(before.length, typed.length);
     while (a < min1 && before.charAt(a) === typed.charAt(a)) a++;
@@ -245,13 +336,22 @@ export function mountMarkdownMode(inst) {
     else if (a >= before.length - s) {                 // 改在之后:整体平移预览改动的长度差
       pos = a + (fresh.length - before.length);
       end = typedEnd + (fresh.length - before.length);
-    } else return; /* 改在同一处:无法合并,源码栏为准 */
+    } else return false; /* 改在同一处:无法合并,源码栏为准 */
     const inserted = typed.slice(a, typed.length - b);
+    const caret0 = ta_caret();
     els.ta.value = fresh.slice(0, pos) + inserted + fresh.slice(end);
     lastSrc = els.ta.value;
+    /* 合并后的源码 = 编辑器当前文档的导出 + 源码栏里还没转换的改动:再来的异步插入以它为基准 */
+    if (typing) syncSrc = fresh;
     const caret = pos + inserted.length;
-    try { els.ta.setSelectionRange(caret, caret); } catch (e) { /* 无选区 API 的环境忽略 */ }
+    if (!typing) setCaret(caret);
+    else if (caret0 >= 0 && caret0 >= pos && els.ta.ownerDocument.activeElement === els.ta) setCaret(caret0 + (fresh.length - before.length));
     els.syncGutter();
+    return true;
+  }
+  function ta_caret() { return els && els.ta.selectionStart === els.ta.selectionEnd ? els.ta.selectionStart : -1; }
+  function setCaret(p) {
+    try { els.ta.setSelectionRange(p, p); } catch (e) { /* 无选区 API 的环境忽略 */ }
   }
 
   function renderToPreview() {
@@ -266,6 +366,7 @@ export function mountMarkdownMode(inst) {
     }
     applyBlockDiff(normalizeMermaidHtml(html));
     srcDirty = false;
+    syncSrc = els.ta.value;
     inst.sync();
   }
 
@@ -277,6 +378,7 @@ export function mountMarkdownMode(inst) {
     const atEnd = pos >= els.ta.value.length;
     els.ta.value = md;
     lastSrc = md;
+    syncSrc = md;
     timerPrev = null;
     if (atEnd) els.ta.selectionStart = els.ta.selectionEnd = els.ta.value.length;
     els.syncGutter();
@@ -309,6 +411,9 @@ export function mountMarkdownMode(inst) {
   function applyBlockDiff(newHtml) {
     const ed = inst.editor;
     const dom = new DOMParser().parseFromString('<body>' + newHtml + '</body>', 'text/html');
+    /* 以代码块 / 表格等打头的列表项(Markdown 源码里的常见写法)先补上占位段落,否则解析时这些块会逃出列表项
+       (2026-12-12 审计;与 normalize.js 的 padListLead 同一个函数) */
+    padListLead(dom.body, dom);
     const parser = PMParser.fromSchema(ed.schema);
     let newDoc;
     try {
@@ -333,6 +438,7 @@ export function mountMarkdownMode(inst) {
       suppressPreviewSync = false;
     };
     if (!newDoc || !newDoc.childCount) { fallback(); return; }
+    newDoc = keepFootnotePos(base, newDoc, ed.schema);
     const oldLen = base.childCount, newLen = newDoc.childCount;
     let p = 0;
     while (p < oldLen && p < newLen && sameNode(base.child(p), newDoc.child(p))) p++;
@@ -364,6 +470,24 @@ export function mountMarkdownMode(inst) {
     }
     suppressPreviewSync = false;
   }
+  /* 脚注定义区留在原位(2026-12-12 审计):导出时脚注定义被抽成 [^n]: 行,源码转换回来只会统一接在文末——
+     存量文章里定义区在文档中部时,不改一个字同步一次它就搬到了全文最后,后面的正文顺序跟着变。
+     定义区内容没变、只是位置变了(文末 → 原来的地方)时把它放回上一个块之后 */
+  function keepFootnotePos(oldDoc, next, schema) {
+    const isFn = (n) => n.type.name === 'lryFootnotes';
+    let o = -1, n2 = -1;
+    for (let i = oldDoc.childCount - 1; i >= 0; i--) if (isFn(oldDoc.child(i))) { o = i; break; }
+    if (o < 0 || o === oldDoc.childCount - 1) return next; /* 原本就在文末(或没有) */
+    for (let i = next.childCount - 1; i >= 0; i--) if (isFn(next.child(i))) { n2 = i; break; }
+    if (n2 < 0 || n2 === o || !next.child(n2).eq(oldDoc.child(o))) return next; /* 内容变了或位置本来没变:不管 */
+    const kids = [];
+    for (let i = 0; i < next.childCount; i++) if (i !== n2) kids.push(next.child(i));
+    const prev = o > 0 ? oldDoc.child(o - 1) : null;
+    let at = Math.min(o, kids.length);
+    if (prev) for (let i = 0; i < kids.length; i++) if (kids[i].eq(prev)) { at = i + 1; break; }
+    kids.splice(at, 0, next.child(n2));
+    return schema.nodes.doc.create(null, kids);
+  }
   function posOfTopBlock(ed, idx) {
     let pos = 0, i = 0, ok = true;
     ed.state.doc.forEach((node, offset) => {
@@ -390,7 +514,7 @@ export function mountMarkdownMode(inst) {
       return false;
     }
     suppressPreviewSync = true;
-    inst.editor.commands.setContent(normalizeMermaidHtml(html));
+    inst.editor.commands.setContent(padListLeadHtml(normalizeMermaidHtml(html)));
     suppressPreviewSync = false;
     srcDirty = false;
     return true;
@@ -459,6 +583,11 @@ export function mountMarkdownMode(inst) {
 
 /* ---------- 导入(选择/拖入 .md → 转换插入) ---------- */
 export async function importMdDialog(inst) {
+  /* 只读实例不提供导入(导入会往文档里插内容;2026-12-12 审计) */
+  if (!inst || !inst.editor || inst.editor.isEditable === false) {
+    toast('当前内容为只读,不能导入 Markdown');
+    return;
+  }
   const { dialog } = await import('../ui/dom.js');
   try { await ensureShowdown(); } catch (e) { toast('Markdown 组件不可用:' + e.message, 'error'); return; }
   const fileInput = h('input', { type: 'file', class: 'lry-input', accept: '.md,.markdown,text/markdown' });
@@ -473,6 +602,7 @@ export async function importMdDialog(inst) {
     h('div', { class: 'lry-tip' }, '选择文件后将直接导入编辑器；也可以粘贴或拖入 Markdown 文本。'),
     ta);
   const api = dialog({
+    owner: inst,
     title: '导入 Markdown', width: '620px',
     body,
     okText: '转换插入',
@@ -528,6 +658,7 @@ export async function exportMdDialog(inst) {
   ta.value = md;
   ta.readOnly = true;
   dialog({
+    owner: inst,
     title: '导出 Markdown', width: '620px', okText: '下载 .md',
     body: ta,
     onOk() {

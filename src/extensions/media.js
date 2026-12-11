@@ -44,6 +44,13 @@ function safeMediaValue(v, httpOnly) {
   return null;
 }
 
+/* 宽高属性只认纯数字像素(与服务端白名单同一口径;2026-12-12 审计):width="onerror"、width="-50" 这类值
+   以前原样进文档,存库时被服务端剥掉——编辑器里设了尺寸、发布后没有 */
+function numAttr(v) {
+  const s = String(v == null ? '' : v).trim();
+  return /^\d{1,5}$/.test(s) && +s > 0 ? s : null;
+}
+
 /* 行内样式里的像素宽高(2026-12-08 审计):网页 / 其它编辑器产物写尺寸常用 style="width:300px;height:200px",
    此前只认 width / height 属性——这类图片一载入尺寸就丢,回到原始大小。这里把整数像素换算成属性;
    百分比 / auto / max-width 不建模(属性放不下,交给前台样式表的 max-width 约束) */
@@ -58,13 +65,19 @@ export const LryImage = Image.extend({
      保持一致避免 [points=10]<img>[/points] 这类文本标记被拆块 */
   inline: true,
   group: 'inline',
+  /* 关掉官方自带的 ![alt](src) 输入规则(2026-12-12 审计):它不校验地址。TyporaRules 里有同款规则且过了地址白名单;
+     输入规则是逐条尝试的,自研规则拒绝(javascript: / data: 图)后循环并不停,落到官方这一条——
+     键入 ![图](javascript:alert(1)) 得到 <img src="javascript:alert(1">,存库时被服务端剥掉 src,成一张破图 */
+  addInputRules() {
+    return [];
+  },
   addAttributes() {
     return {
       src: { default: null },
       alt: { default: null },
       title: { default: null },
-      width: { default: null, parseHTML: (el) => { const w = el.getAttribute('width'); return (w && w !== 'auto' ? w : null) || pxLength(el, 'width'); } },
-      height: { default: null, parseHTML: (el) => { const h = el.getAttribute('height'); return (h && h !== 'auto' ? h : null) || pxLength(el, 'height'); } },
+      width: { default: null, parseHTML: (el) => numAttr(el.getAttribute('width')) || pxLength(el, 'width') },
+      height: { default: null, parseHTML: (el) => numAttr(el.getAttribute('height')) || pxLength(el, 'height') },
       /* UEditor 图片对齐:float:left/right;center → display:block;margin:0 auto */
       float: {
         default: null,
@@ -247,11 +260,20 @@ export const LryVideo = Node.create({
   addAttributes() {
     return {
       src: { default: null },
-      width: { default: null, parseHTML: (el) => el.getAttribute('width') },
-      height: { default: null, parseHTML: (el) => el.getAttribute('height') },
+      width: { default: null, parseHTML: (el) => numAttr(el.getAttribute('width')) },
+      height: { default: null, parseHTML: (el) => numAttr(el.getAttribute('height')) },
       /* 兼容存量 <embed> 旧产物 */
-      poster: { default: null },
-      cls: { default: 'edui-faked-video', parseHTML: (el) => el.getAttribute('class') || 'edui-faked-video' }
+      /* 封面图地址与 src 同一口径校验(2026-12-12 审计):此前原样透传,不过白名单 */
+      poster: {
+        default: null,
+        parseHTML: (el) => {
+          const v = (el.getAttribute('poster') || '').trim();
+          return v && safeMediaValue(v, true) === null ? v : null;
+        }
+      },
+      /* class 只认契约标记 edui-faked-video(2026-12-12 审计):此前原样取元素上的 class,
+         <video class="myvideo"> 把契约标记挤掉,存库后前台认不出这是编辑器插入的视频 */
+      cls: { default: 'edui-faked-video', parseHTML: (el) => (/\bedui-faked-video\b/.test(el.getAttribute('class') || '') ? 'edui-faked-video' : 'edui-faked-video') }
     };
   },
   parseHTML() {
@@ -413,7 +435,13 @@ export const LryAnchor = Node.create({
   parseHTML() {
     return [{
       tag: 'a[name]',
-      getAttrs: (el) => (el.getAttribute('href') ? false : { name: el.getAttribute('name') })
+      /* 锚点名与服务端同一约束(字母开头,字母数字 _ -,最长 64;2026-12-12 审计):不合规的锚点服务端存库时会剥掉 name,
+         前台就成了空链接——编辑器里看着好好的,发布后"返回顶部"失效。不合规的不解析成锚点 */
+      getAttrs: (el) => {
+        if (el.getAttribute('href')) return false;
+        const name = (el.getAttribute('name') || '').trim();
+        return /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(name) ? { name } : false;
+      }
     }];
   },
   renderHTML({ node }) {

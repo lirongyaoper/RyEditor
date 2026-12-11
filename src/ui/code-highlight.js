@@ -1,21 +1,29 @@
 /**
- * 代码块编辑态语法高亮。
+ * 代码块编辑态语法高亮(2026-11-24 补齐)。
  *
- * 把 highlight.js 的分词结果做成内联装饰,编辑时与发布后同色;调色板与令牌规则见
- * lry-editor.css(.hljs-* 仅按首个类名着色)。
- * - 懒加载:文档里出现非空代码块时才拉取脚本,打包体积零增长;页面已自带
- *   window.hljs 时直接复用。资源目录见 highlightBase();加载失败只是不高亮,不影响编辑
+ * 背景:11-15 以 Tiptap 重建编辑器时只移植了行号/语言标签/复制,编辑态高亮一直缺失。
+ * 这里复用站点前台渲染器的同一份 highlight.js(58 语言)与主题调色板
+ * (包内 third-party/highlight/,与 showdown/mermaid/katex 同法按包根取址),把分词结果做成内联装饰——编辑时看到的颜色与
+ * 发布后前台一致。
+ *
+ * - 懒加载:文档里出现非空代码块时才拉取两个脚本(与 showdown/mermaid/katex 同策略),
+ *   打包体积零增长;加载失败只是不高亮,不影响编辑
  * - 缓存:以代码块节点(不可变对象)为键,未改动的块不重复分词
- * - 主题:brush class 里的 theme:xxx 决定调色板(需 lry-code-themes.js);未指定时为
- *   样式表里的默认值 one-dark
- * - 粘贴自动识别语言:向"纯文本"代码块粘贴多行内容时按确定性特征识别,
+ * - 资源目录(开源包约定,与 showdown / mermaid / katex 一致):
+ *     window.LRY_EDITOR_HIGHLIGHT_BASE 显式指定(须含 highlight.min.js,可选 lry-code-themes.js);
+ *     否则 <包根>/third-party/highlight/,包根取址见 md/base.js(按自身 script src 推断,
+ *     window.LRY_EDITOR_BASE 可覆写;npm 引入无 script 标签时退回 ./)。建议宿主页自行先加载 highlight.js
+ * - 主题:brush class 里的 theme:xxx 决定调色板;未指定时不加主题类(或跟宿主给的默认主题,见 defaultThemeClass),
+ *   样式表里的默认值即 one-dark(其底色/前景色与编辑器代码块既有配色完全一致)
+ * - 粘贴自动识别语言:向"纯文本"代码块粘贴多行内容时按确定性特征识别(见 detectLanguage),
  *   认不出就保持纯文本,不猜(明确选过其它语言的块不动)
  */
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { BRUSH_TO_HLJS } from '../config.js';
-import { editorBase } from '../md/base.js';
+import { editorBase, loadScript } from '../md/base.js';
 import { parseBrushClass, buildBrushClass } from '../extensions/brush.js';
+import { changedRanges } from './pm-ranges.js';
 
 const MAX_HIGHLIGHT_CHARS = 30000; /* 超长代码块不做编辑态分词(逐键重算会卡) */
 const key = new PluginKey('lryCodeHighlight');
@@ -24,16 +32,6 @@ const MAX_DETECT_CHARS = 6000;
 
 export function highlightReady() {
   return typeof window !== 'undefined' && !!window.hljs;
-}
-
-function loadScript(src) {
-  return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = src;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error('加载失败:' + src));
-    document.head.appendChild(s);
-  });
 }
 
 /* 把全部主题的调色板注入成一份样式(作用域 .lry-codebox.theme-xxx),只注入一次 */
@@ -55,38 +53,29 @@ function injectThemeCss() {
   document.head.appendChild(style);
 }
 
-let loading = null;
-
-/**
- * 高亮资源目录(开源包约定,与 showdown/mermaid/katex 一致):
- * - window.LRY_EDITOR_HIGHLIGHT_BASE:显式指定目录(须含 highlight.min.js,可选 lry-code-themes.js)
- * - 否则 <包根>/third-party/highlight/,包根取址见 md/base.js(按自身 script src 推断,
- *   window.LRY_EDITOR_BASE 可覆写;npm 引入无 script 标签时退回 ./)
- * 建议宿主页自行先加载 highlight.js,或显式指定目录
- */
 function highlightBase() {
   const fix = (u) => String(u).replace(/\/?$/, '/');
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined') return null; /* SSR */
   if (window.LRY_EDITOR_HIGHLIGHT_BASE) return fix(window.LRY_EDITOR_HIGHLIGHT_BASE);
   return editorBase() + 'third-party/highlight/';
 }
 
+let loading = null;
 /** 确保 highlight.js 与主题调色板就绪; resolves false 表示不可用(不高亮,不影响编辑) */
 export function ensureCodeHighlight() {
   if (highlightReady()) return Promise.resolve(true);
   if (loading) return loading;
   const base = highlightBase();
+  if (!base) return Promise.resolve(false);
   loading = (async () => {
     /* 主题缺失不致命:令牌色退回样式表默认值(one-dark) */
     try {
-      if (!window.LryCodeThemes && base) await loadScript(base + 'lry-code-themes.js');
+      if (!window.LryCodeThemes) await loadScript(base + 'lry-code-themes.js', 20000);
     } catch (e) {
       console.warn('[lry-editor] 代码主题调色板加载失败,使用默认配色', e);
     }
-    if (!window.hljs) {
-      if (!base) throw new Error('highlight.js 未加载');
-      await loadScript(base + 'highlight.min.js');
-    }
+    /* 20 秒没加载完按失败处理并允许下次重试(2026-12-12 审计:此前请求挂住时"加载中"永不结束,这一页再也着不了色) */
+    await loadScript(base + 'highlight.min.js', 20000);
     if (!window.hljs) throw new Error('highlight.js 未就绪');
     injectThemeCss();
     return true;
@@ -99,6 +88,36 @@ export function ensureCodeHighlight() {
 export function themeClass(theme) {
   const t = String(theme || '').toLowerCase();
   return /^[a-z0-9_-]{1,32}$/.test(t) ? 'theme-' + t : '';
+}
+
+/** 全部主题 [{id, name, dark}](调色板脚本还没加载时返回空数组) */
+export function themeList() {
+  try {
+    const themes = typeof window !== 'undefined' && window.LryCodeThemes;
+    return themes && typeof themes.list === 'function' ? themes.list() : [];
+  } catch (e) { return []; }
+}
+
+/** 某个主题的调色板 {bg, border, fg, token};没有返回 null */
+export function themePalette(id) {
+  try {
+    const themes = typeof window !== 'undefined' && window.LryCodeThemes;
+    return id && themes && typeof themes.palette === 'function' ? themes.palette(id) : null;
+  } catch (e) { return null; }
+}
+
+/**
+ * 未指定主题的代码块用什么配色(2026-12-12 审计)。此前编辑器一律是 one-dark,而前台是另一套:
+ * 论坛帖按论坛前台的默认主题(github 浅色)、主站文章按文章页的默认主题(github-dark)——同一个代码块,
+ * 写的时候和发出去的颜色不一样。宿主页面可以这样指定:
+ *   window.LRY_EDITOR_DEFAULT_CODE_THEME                      编辑器专用(优先)
+ *   window.LryContentRenderOptions.defaultTheme               前台渲染器的默认主题(页面加载了渲染器时就在)
+ * 都没有时返回空串 = 样式表里的 one-dark 默认值
+ */
+export function defaultThemeClass() {
+  if (typeof window === 'undefined') return '';
+  const o = window.LRY_EDITOR_DEFAULT_CODE_THEME || (window.LryContentRenderOptions && window.LryContentRenderOptions.defaultTheme) || '';
+  return themeClass(o);
 }
 
 function resolveLanguage(brush) {
@@ -167,7 +186,7 @@ function isJson(t) {
 function isCss(t) {
   const body = t.replace(/\/\*[\s\S]*?\*\//g, '');
   if (/<\w/.test(body)) return false;
-  /* 没有花括号就不判 css(v1.7.0 审计):"key: value" 形态的 nginx / yaml / properties 片段
+  /* 没有花括号就不判 css(2026-12-08 审计):"key: value" 形态的 nginx / yaml / properties 片段
      每行都像一条声明,此前整段被标成 css——错误的语言标签比纯文本更糟 */
   if (!/[{}]/.test(body)) return false;
   const lines = body.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -224,55 +243,122 @@ export function detectLanguage(text) {
 }
 
 const isCode = (node) => node.type.spec.code === true;
+const NO_DECOS = DecorationSet.empty;
 
 /**
- * 高亮插件:装饰由文档直接推导(无插件状态);懒加载在 view 钩子里触发,
- * 就绪后发一笔仅带 meta 的事务让视图重算装饰。appendTransaction 负责粘贴后的语言识别。
+ * 高亮插件(2026-12-12 重写为增量)。以前装饰是"每次事务从文档全量推导":光标在正文里每敲一个字,
+ * 全文每个代码块都要取一遍文字、把全部令牌装饰重新建一遍(带高亮的 300 行代码块每键约 +110ms,
+ * 两千多块的长文每键多出几十毫秒;两万块的极限稿直接卡到秒级)。
+ * 现在装饰集存在插件状态里:
+ *   - 事务只改了选区 / 没碰代码块 → 原样带过(位置跟着映射走)
+ *   - 事务改动区间里的代码块 → 只重算这几块(块内令牌依赖整块文字,所以按块整换)
+ *   - 高亮组件刚加载完 → 全量算一次
+ * 懒加载触发也从"每次更新全文扫一遍"改成"只看这次事务改动的区间里有没有非空代码块"。
  */
 export function codeHighlightPlugin() {
   const cache = new WeakMap(); /* codeBlock 节点 → 令牌区间 */
+  const tokensOf = (node) => {
+    let toks = cache.get(node);
+    if (!toks) {
+      toks = tokenize(node.textContent, parseBrushClass(node.attrs.cls).brush);
+      cache.set(node, toks);
+    }
+    return toks;
+  };
+  const decosOf = (node, base) => {
+    const toks = tokensOf(node);
+    const out = [];
+    for (let i = 0; i < toks.length; i++) out.push(Decoration.inline(base + toks[i].from, base + toks[i].to, { class: toks[i].cls }));
+    return out;
+  };
+  const computeAll = (doc) => {
+    const decos = [];
+    doc.descendants((node, pos) => {
+      if (!isCode(node)) return true;
+      if (node.textContent) decos.push(...decosOf(node, pos + 1));
+      return false;
+    });
+    return decos.length ? DecorationSet.create(doc, decos) : NO_DECOS;
+  };
+  let pendingLoad = false; /* state.apply 里只记个记号,加载在 view.update 里发起(apply 可能被试探性调用) */
+  let nextTry = 0; /* 加载失败后的退避:30 秒内不再重试,免得断网时每敲一下都发一个请求 */
+  const docHasCode = (doc) => {
+    let has = false;
+    doc.descendants((node) => {
+      if (has) return false;
+      if (isCode(node)) { has = !!node.textContent; return false; }
+      return true;
+    });
+    return has;
+  };
+  const kick = (view) => {
+    /* 只读实例也着色(2026-12-08 审计):预览对话框 = 只读实例,只读回显同理 */
+    if (!pendingLoad || highlightReady() || loading || Date.now() < nextTry) return;
+    pendingLoad = false;
+    ensureCodeHighlight().then((ok) => {
+      if (ok && !view.isDestroyed) view.dispatch(view.state.tr.setMeta(key, true));
+    }).catch((e) => {
+      nextTry = Date.now() + 30000;
+      console.warn('[lry-editor] 代码高亮组件加载失败,编辑态暂不着色', e);
+    });
+  };
   return new Plugin({
     key,
-    view() {
-      return {
-        update(view) {
-          /* 只读实例也着色(2026-12-08 审计):预览对话框 = 只读实例,只读回显同理——
-             此前只读态直接跳过,预览框里的代码块是一段没有颜色的纯文本 */
-          if (highlightReady() || loading) return;
-          let need = false;
-          view.state.doc.descendants((node) => {
-            if (need) return false;
-            if (isCode(node)) { need = !!node.textContent; return false; }
-            return true;
-          });
-          if (!need) return;
-          ensureCodeHighlight().then((ok) => {
-            if (ok && !view.isDestroyed) view.dispatch(view.state.tr.setMeta(key, true));
-          }).catch((e) => { console.warn('[lry-editor] 代码高亮组件加载失败,编辑态暂不着色', e); });
+    view(view) {
+      /* 刚建出来的实例:文档里本来就有非空代码块(打开一篇写好的文章)时没有任何事务,state.apply 不会跑,
+         懒加载得在这里发起——否则这一页的代码块永远不着色,直到用户动手改了某个代码块
+         (2026-12-12 重写成增量插件时漏了这一步,真实浏览器复核才发现:jsdom 不加载子资源,测不出来) */
+      if (!highlightReady() && !loading && !pendingLoad && Date.now() >= nextTry && docHasCode(view.state.doc)) pendingLoad = true;
+      kick(view);
+      return { update: kick };
+    },
+    state: {
+      init(_, state) { return highlightReady() ? computeAll(state.doc) : NO_DECOS; },
+      apply(tr, value, _oldState, newState) {
+        if (tr.getMeta(key)) return highlightReady() ? computeAll(newState.doc) : NO_DECOS; /* 组件刚就绪 / 主题变了:全量 */
+        if (!tr.docChanged) return value;
+        if (!highlightReady()) {
+          /* 只看这次事务改动的区间里有没有非空代码块(以前是每次更新都把全文扫一遍找) */
+          if (!loading) {
+            let need = false;
+            changedRanges(tr).forEach(([a, b]) => {
+              if (need) return;
+              newState.doc.nodesBetween(Math.max(0, a - 1), Math.min(newState.doc.content.size, b + 1), (node) => {
+                if (need) return false;
+                if (isCode(node)) { need = !!node.textContent; return false; }
+                return true;
+              });
+            });
+            if (need) pendingLoad = true;
+          }
+          return NO_DECOS;
         }
-      };
+        value = value.map(tr.mapping, tr.doc);
+        let touched = false;
+        const seen = new Set();
+        const add = [];
+        changedRanges(tr).forEach(([a, b]) => {
+          /* 两头各放宽 1:改动正好落在代码块的边界上(整块被替换)时也要算到它 */
+          newState.doc.nodesBetween(Math.max(0, a - 1), Math.min(newState.doc.content.size, b + 1), (node, pos) => {
+            if (!isCode(node)) return true;
+            if (!seen.has(node)) {
+              seen.add(node);
+              const old = value.find(pos, pos + node.nodeSize);
+              if (old.length) value = value.remove(old); /* remove 要的是数组:空数组不能不传 */
+              if (node.textContent) add.push(...decosOf(node, pos + 1));
+              touched = true;
+            }
+            return false;
+          });
+        });
+        if (!touched) return value;
+        return add.length ? value.add(newState.doc, add) : value;
+      }
     },
     props: {
       decorations(state) {
-        if (!highlightReady()) return null;
-        const decos = [];
-        state.doc.descendants((node, pos) => {
-          if (!isCode(node)) return true;
-          const text = node.textContent;
-          if (text) {
-            let toks = cache.get(node);
-            if (!toks) {
-              toks = tokenize(text, parseBrushClass(node.attrs.cls).brush);
-              cache.set(node, toks);
-            }
-            const base = pos + 1;
-            for (let i = 0; i < toks.length; i++) {
-              decos.push(Decoration.inline(base + toks[i].from, base + toks[i].to, { class: toks[i].cls }));
-            }
-          }
-          return false;
-        });
-        return decos.length ? DecorationSet.create(state.doc, decos) : null;
+        const v = key.getState(state);
+        return v && v !== NO_DECOS ? v : null;
       }
     },
     appendTransaction(transactions, oldState, newState) {
@@ -282,10 +368,7 @@ export function codeHighlightPlugin() {
       transactions.forEach((tr) => {
         if (!tr.docChanged || !tr.getMeta('paste')) return;
         pasted = true;
-        tr.steps.forEach((step) => {
-          if (!step.getMap) return;
-          step.getMap().forEach((_os, _oe, newStart, newEnd) => ranges.push([newStart, newEnd]));
-        });
+        changedRanges(tr).forEach(([a, b]) => ranges.push([a, b]));
       });
       if (!pasted) return null;
       const tr = newState.tr;

@@ -7,7 +7,7 @@
  * KaTeX 未就绪/加载失败/源码有误时回落为淡紫底源码(lry-math-raw / lry-math-error),
  * 保证任何情况下都看得见内容、可选中、可编辑。
  */
-import { katexReady, loadKatex } from './katex.js';
+import { katexReady, loadKatex, MAX_TEX_CHARS } from './katex.js';
 
 export const MATH_TYPES = ['lryMathInline', 'lryMathBlock'];
 
@@ -33,6 +33,13 @@ export function mathNodeView(block) {
       if (!tex.trim()) {
         dom.textContent = block ? '(空公式)' : '∅';
         dom.classList.add('lry-math-error');
+        return;
+      }
+      /* 超长的不交给 KaTeX(见 katex.js 的 MAX_TEX_CHARS):按源码显示 */
+      if (tex.length > MAX_TEX_CHARS) {
+        dom.textContent = rawOf(node);
+        dom.classList.add('lry-math-error');
+        dom.title = '公式源码超过 ' + MAX_TEX_CHARS + ' 个字符,不做渲染';
         return;
       }
       try {

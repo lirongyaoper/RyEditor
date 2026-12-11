@@ -25,7 +25,10 @@ export function normalizeHref(raw) {
    只判"能不能放行",地址本身原样保留
    @returns {string} 不能放行时给出原因;能放行返回空串 */
 export function existingUrlError(raw) {
-  const s = String(raw == null ? '' : raw);
+  /* 先去掉首尾空白,再把中间的空格换成 %20(2026-12-12 审计):此前顺序反了——前导空格先被换成 %20,
+     normalizeHref 里的 trim 就去不掉它," javascript:alert(1)" 成了"%20javascript:…"、协议正则失配、被当成相对路径放行;
+     浏览器读地址时会先剥掉首尾空白,这个链接是活的。文件卡 / 书签卡 / 附件卡的载入校验都走这里 */
+  const s = String(raw == null ? '' : raw).trim();
   return normalizeHref(s.replace(/ /g, '%20')).error || '';
 }
 
@@ -51,7 +54,10 @@ const FILELIKE_TLDS = new Set([
 export function shouldAutoLinkUrl(raw) {
   const s = String(raw || '');
   if (!s) return false;
-  if (/^(?:[a-z][a-z0-9+.\-]*:|\/\/|www\.)/i.test(s) || s.indexOf('@') !== -1) return true;
+  /* 带协议的只认对话框白名单里的那几个(2026-12-12 审计):官方自动转链接认 callto: / sms: / cid: / xmpp:,
+     这类地址存库时被服务端剥掉 href,只剩链接文字 */
+  if (/^[a-z][a-z0-9+.\-]*:/i.test(s)) return /^(?:https?|mailto|tel):/i.test(s);
+  if (/^\/\//.test(s) || /^www\./i.test(s) || s.indexOf('@') !== -1) return true;
   const host = /^([^/?#:]+)/.exec(s);
   if (!host) return true;
   if (/_/.test(host[1])) return false;

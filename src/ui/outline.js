@@ -16,7 +16,7 @@ import { Mapping } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { Extension } from '@tiptap/core';
 
-const foldKey = new PluginKey('lryHeadingFold');
+export const foldKey = new PluginKey('lryHeadingFold');
 const FOLD_STORE_PREFIX = 'lry-hfold-';
 const FOLD_STORE_MAX = 300;
 const NO_SET = new Set();
@@ -152,7 +152,11 @@ function storeKey(editor) {
     for (let n = 2; usedStoreKeys.has(key); n++) key = base + '-' + n;
     usedStoreKeys.add(key);
     storeKeys.set(inst, key);
-    editor.on('destroy', () => { usedStoreKeys.delete(key); lastWritten.delete(key); });
+    editor.on('destroy', () => {
+      flushRecord(editor, key); /* 还没到点的记录写盘(实例要销毁、也是最后一次机会) */
+      usedStoreKeys.delete(key);
+      lastWritten.delete(key);
+    });
     return key;
   } catch (e) { return null; }
 }
@@ -167,8 +171,41 @@ function readRecord(editor) {
     return rec;
   } catch (e) { return null; }
 }
-function writeRecord(editor, doc, folded) {
+/* 记录写盘防抖(2026-12-12 审计):文档每变一次(每敲一个字)折叠位就要跟着对回、记一次——有折叠着的板块时
+   每键同步算一遍标题目录指纹 + JSON 序列化 + localStorage 写盘。现在:
+   - 用户主动折叠 / 展开 / 整篇替换(带 meta 的事务)照旧立刻写;
+   - 只是文档变了(打字、粘贴)→ 600ms 内合并成一次,停笔才写;
+   - 关页面(pagehide)、实例销毁时把还没写的补上。 */
+const RECORD_DELAY = 600;
+const pendingRec = new WeakMap(); /* editor → { timer, doc, folded, key, onHide } */
+function flushRecord(editor, keyKnown) {
+  const p = pendingRec.get(editor);
+  if (!p) return;
+  if (p.timer) { clearTimeout(p.timer); p.timer = 0; }
+  if (p.onHide) { try { window.removeEventListener('pagehide', p.onHide); } catch (e) { /* ignore */ } p.onHide = null; }
+  pendingRec.delete(editor);
+  writeRecord(p.doc, p.folded, keyKnown || p.key);
+}
+function scheduleRecord(editor, doc, folded) {
   const key = storeKey(editor);
+  if (!key) return;
+  let p = pendingRec.get(editor);
+  if (!p) {
+    p = { timer: 0, doc: null, folded: null, key, onHide: null };
+    pendingRec.set(editor, p);
+    try {
+      if (typeof window !== 'undefined' && window.addEventListener) {
+        p.onHide = () => flushRecord(editor, key);
+        window.addEventListener('pagehide', p.onHide);
+      }
+    } catch (e) { p.onHide = null; }
+  }
+  p.doc = doc;
+  p.folded = folded;
+  if (p.timer) clearTimeout(p.timer);
+  p.timer = setTimeout(() => { p.timer = 0; flushRecord(editor, key); }, RECORD_DELAY);
+}
+function writeRecord(doc, folded, key) {
   if (!key) return;
   const keys = foldTextKeys(doc, folded).slice(0, FOLD_STORE_MAX);
   try {
@@ -287,6 +324,15 @@ function buildPlan(doc, folded, editable) {
     },
     startHead: (p) => (startHead.has(p) ? startHead.get(p) : -1),
     endHead: (p) => (endHead.has(p) ? endHead.get(p) : -1),
+    /* 选区区间 (from, to) 中间跨过的被隐藏的块属于哪些板块(标题位置,按出现顺序)。
+       隐藏块互不重叠且按文档顺序排列:先二分到第一个"结束位置超过 from"的块,再顺着读到起点碰到 to */
+    headsBetween(from, to) {
+      const out = [];
+      for (let i = lowerBound(ends, from + 1); i < starts.length && starts[i] < to; i++) {
+        if (out[out.length - 1] !== heads[i]) out.push(heads[i]);
+      }
+      return out;
+    },
     decos: decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty
   };
 }
@@ -557,11 +603,24 @@ export const OutlinePanel = Extension.create({
        在标题前面打字,每敲一下几百行全部重建;键盘聚焦在大纲箭头上按回车切换,按钮被销毁、焦点掉到 body。
        现在:签名只含结构(级别 / 能否折叠 / 文字),结构没变就地更新位置与箭头状态,按钮元素复用。
        只读实例没有折叠:不出箭头 */
+    /* 上次面板刷新对应的文档与高亮标题(2026-12-12 审计):面板开着时此前每次事务都全文遍历一遍标题、
+       逐行刷新 DOM——长文里光标每动一下都是一笔开销。文档没变、光标也还在同一节里:什么都不用做 */
+    let lastPanelDoc = null;
+    let lastPanelActive = null;
+    let lastPanelFold = null;
     function syncPanel() {
       const panelEl = editor.storage.__outlinePanelEl;
-      if (!panelEl) { lastSig = null; return; }
+      if (!panelEl) { lastSig = null; lastPanelDoc = null; return; }
       const list = panelEl.querySelector('.lry-outline-list');
       if (!list) return;
+      const docNow = editor.state.doc;
+      const activeNow = enclosingHeading(docNow, editor.state.selection.from);
+      /* 折叠态也要看:箭头的开 / 合跟着它变(折叠只是视图状态,文档对象不变) */
+      const foldNow = foldKey.getState(editor.state);
+      if (docNow === lastPanelDoc && activeNow === lastPanelActive && foldNow === lastPanelFold && list.childElementCount) return;
+      lastPanelDoc = docNow;
+      lastPanelActive = activeNow;
+      lastPanelFold = foldNow;
       const plan = headingFoldPlan(editor.state, editor);
       const canFold = editor.isEditable !== false;
       const rows = [];
@@ -716,9 +775,46 @@ export const OutlinePanel = Extension.create({
       return s;
     };
 
+    /* 插件视图的事务引用(filterTransaction 拿不到 view:被拦下的那一笔要在它之后补发"展开") */
+    let pluginView = null;
+    const unfoldAfterFilter = (heads) => {
+      Promise.resolve().then(() => {
+        const v = pluginView;
+        if (!v || v.isDestroyed) return;
+        v.dispatch(v.state.tr.setMeta(foldKey, { unfold: heads }));
+      });
+    };
+    /* 选区区间跨过了被隐藏的块(两个端点都在看得见的内容里:从折叠标题的文字一直拖到板块后面的可见块),
+       随后对它的删除 / 替换一律拦下,先把跨过的板块展开(2026-12-12 审计)。
+       此前守卫只查选区的两个端点,这样的选区一路放行——Delete、直接打字、粘贴,整节看不见的正文随选区一起没了。
+       与"标题末尾按 Delete、紧跟隐藏块的行首按 Backspace → 只展开不删"是同一条规矩:看不见的内容不被误改。
+       整篇全选不算(Ctrl+A 复制、整篇排版本来就要盖住每一节);纯改格式的事务(加粗 / 对齐)也不拦 */
+    const filterCrossed = (tr, state) => {
+      if (!tr.docChanged) return true;
+      const sel = state.selection;
+      if (sel.empty || (sel.from === 0 && sel.to === state.doc.content.size)) return true;
+      const st = foldKey.getState(state);
+      if (!st || !st.folded.size) return true;
+      const plan = buildPlan(state.doc, st.folded, editor.isEditable !== false);
+      if (!plan.startSet) return true;
+      const crossed = plan.headsBetween(sel.from, sel.to);
+      if (!crossed.length) return true;
+      /* 这一笔有没有动到被跨过的板块里那些隐藏块(替换 / 删除类步骤;加粗这类只改标记的不算) */
+      let hit = false;
+      for (const step of tr.steps) {
+        if (hit || !step.slice || typeof step.from !== 'number' || typeof step.to !== 'number') continue;
+        for (let i = 0; i < plan.starts.length && !hit; i++) {
+          if (crossed.indexOf(plan.heads[i]) >= 0 && step.from < plan.ends[i] && step.to > plan.starts[i]) hit = true;
+        }
+      }
+      if (!hit) return true;
+      unfoldAfterFilter(crossed);
+      return false; /* 拦下这一笔;它之后补发"展开"(同一拍里不能派发),用户看见了再操作一次 */
+    };
     return [
       new Plugin({
         key: foldKey,
+        filterTransaction: filterCrossed,
         state: {
           init() { return { folded: new Set() }; },
           apply(tr, value) {
@@ -744,7 +840,7 @@ export const OutlinePanel = Extension.create({
                 meta.remap.forEach(([from, to]) => { if (value.folded.has(from)) s.add(to); });
               }
               if (!s) return value;
-              writeRecord(editor, tr.doc, s);
+              writeRecord(tr.doc, s, storeKey(editor)); /* 用户主动折叠 / 展开:立刻记 */
               return { folded: s };
             }
             if (!tr.docChanged) return value;
@@ -759,7 +855,7 @@ export const OutlinePanel = Extension.create({
             }
             if (!value.folded.size) return value;
             const s = trackFolds(tr, value.folded);
-            writeRecord(editor, tr.doc, s);
+            scheduleRecord(editor, tr.doc, s); /* 文档变了折叠位跟着挪:停笔再记 */
             return { folded: s };
           }
         },
@@ -821,6 +917,7 @@ export const OutlinePanel = Extension.create({
           return newState.tr.setMeta(foldKey, { unfold });
         },
         view(view) {
+          pluginView = view;
           /* 挂捕获阶段:先于 ProseMirror 自己的按键处理。这两处若放行,后果是把看不见的内容并进来 / 删掉:
              文字块末尾按 Delete → 与后面被隐藏的块合并;紧跟隐藏块的行首按 Backspace → 与前面被隐藏的块合并,
              或先选中、再按一次就删掉那个看不见的块 */
@@ -896,6 +993,7 @@ export const OutlinePanel = Extension.create({
               syncPanel();
             },
             destroy() {
+              if (pluginView === view) pluginView = null;
               host.removeEventListener('keydown', onKey, true);
             }
           };

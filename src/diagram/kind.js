@@ -24,6 +24,7 @@ const KINDS = [
   ['packet', /^packet(-beta)?\b/i, '网络包图'],
   ['radar', /^radar-beta\b/i, '雷达图'],
   ['sankey', /^sankey-beta\b/i, '桑基图'],
+  ['agentflow', /^agentflow(-beta)?\b/i, '智能体流程图'], /* mermaid 12.4 起的正式关键字(12.3 为 agentflow-beta) */
   ['treemap', /^treemap-beta\b/i, '树图']
 ];
 

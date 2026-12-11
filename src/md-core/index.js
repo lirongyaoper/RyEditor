@@ -1491,6 +1491,30 @@ UE._mdPipeline = (function () {
         }).join("\n");
     }
 
+    /* ---- 5.6b 引用层数护栏(2026-12-12 审计) ----
+       上面那道只按行首空白格数限深;「> - > - > - …」这种引用套列表、列表再套引用的交替嵌套每行只缩进 2 格,
+       护栏放行,可 showdown 对它是超线性递归——300 行、5KB 的文本要解析 5.4 秒。
+       真实的引用不会嵌套十几层:行首 > 超过 20 层的部分截掉,后面的文字保留(只是更深的层级被压平) */
+    var MAX_QUOTE_DEPTH = 20;
+    function clampQuoteDepth(md) {
+        var re = /^(?:\s*>\s?){21,}/m;
+        if (!re.test(md)) return md;
+        return md.split("\n").map(function (line) {
+            var depth = 0, i = 0;
+            while (i < line.length) {
+                var j = i;
+                while (j < line.length && (line.charAt(j) === " " || line.charAt(j) === "\t")) j++;
+                if (line.charAt(j) !== ">") break;
+                depth++;
+                j++;
+                if (line.charAt(j) === " ") j++;
+                i = j;
+            }
+            if (depth <= MAX_QUOTE_DEPTH) return line;
+            return new Array(MAX_QUOTE_DEPTH + 1).join("> ") + line.slice(i);
+        }).join("\n");
+    }
+
     /* ---- 6. 行内扩展语法 ---- */
     function inlineSyntax(text, state) {
         // 本方言的转义：\$ \= \: → 实体（showdown 不认这三个转义）
@@ -1573,6 +1597,7 @@ UE._mdPipeline = (function () {
         md = inlineSyntax(md, state);
         md = unprotect(md, plist, state);
         md = clampIndent(md);
+        md = clampQuoteDepth(md);
         md = holdWideLines(md, state);
         return front + md;
     }
@@ -2064,6 +2089,10 @@ UE.htmlToMarkdown = (function () {
                 alt = node.getAttribute("alt") || "";
                 cls = node.getAttribute("class") || "";
                 style = node.getAttribute("style") || "";
+                /* 图片 / 视频地址过协议白名单(2026-12-12 审计,与下面 video / audio / iframe 分支同一口径):
+                   safeUrl 只处理空格和括号的写法,不认协议——data:image/svg+xml 这类可带脚本的地址此前原样进导出的 .md */
+                if (src && !UE.markdownSafeUrl(src)) return "";
+                if (cls.indexOf("edui-faked-video") !== -1 && node.getAttribute("_url") && !UE.markdownSafeUrl(node.getAttribute("_url"))) return "";
                 if (cls.indexOf("edui-faked-video") !== -1) {
                     // 视频占位图 → 还原为 <video> 存储 HTML（与 getContent 的输出规则一致）
                     if (!ctx.rich) {
@@ -2183,9 +2212,14 @@ UE.htmlToMarkdown = (function () {
                 }
                 var mAttrs = ["src", "width", "height", "align", "poster", "preload", "type", "wmode", "scrolling", "frameborder"];
                 var mBools = ["controls", "autoplay", "loop", "allowfullscreen", "allowscriptaccess"];
+                /* 地址过协议白名单(2026-12-12 审计):导出的 .md 会被别的渲染器 / 站点消费,那是别人的攻击面。
+                   存储侧有 schema 解析白名单与服务端 remove_xss,正常内容带不进 javascript: / data:image/svg+xml,
+                   这里是纵深防御。地址不合法的整段不导出 */
+                if (msrc && !UE.markdownSafeUrl(msrc)) return "";
                 var parts = [];
                 for (var mi = 0; mi < mAttrs.length; mi++) {
                     var mv = node.getAttribute(mAttrs[mi]);
+                    if ((mAttrs[mi] === "src" || mAttrs[mi] === "poster") && mv && !UE.markdownSafeUrl(mv)) continue;
                     if (mv !== null && mv !== undefined && mv !== "") {
                         parts.push(htmlAttr(mAttrs[mi].toLowerCase(), mv));
                     }
@@ -2575,19 +2609,31 @@ UE.htmlToMarkdown = (function () {
         return ":::tabs\n" + parts.join("\n") + "\n:::\n\n";
     }
 
-    /* 列表是否带样式契约属性(含嵌套子列表):type / list-style-type / lry-list-* 类 */
+    /* 列表是否带样式契约属性(含嵌套子列表):type / list-style-type / lry-list-* 类。
+       2026-12-12 审计(导出方向的耗时护栏):以前对每个列表 querySelectorAll 整棵子树再递归,导出时又对每一个 ul / ol
+       各调一次——嵌套 d 层的链是 O(d³) 的节点访问,20 层 3 秒、40 层 200 秒以上,进分栏 / 导出 .md 直接卡死主线程
+       (导入方向的 8 处护栏管不到这里)。现在结果按元素缓存、只看直接子列表:每个列表只算一次 */
+    var listStyleMemo = typeof WeakMap !== "undefined" ? new WeakMap() : null;
     function listHasStyle(listEl) {
+        if (listStyleMemo && listStyleMemo.has(listEl)) return listStyleMemo.get(listEl);
         var tag = listEl.tagName.toLowerCase();
         var type = (listEl.getAttribute("type") || "").toLowerCase();
-        if (tag === "ol" && type && type !== "1") return true;
-        if (tag === "ul" && type) return true;
-        if (/\blry-list-/.test(listEl.getAttribute("class") || "")) return true;
-        if (parseStyle(listEl)["list-style-type"]) return true;
-        var subs = listEl.querySelectorAll ? listEl.querySelectorAll("ul,ol") : [];
-        for (var i = 0; i < subs.length; i++) {
-            if (listHasStyle(subs[i])) return true;
+        var res = (tag === "ol" && !!type && type !== "1") || (tag === "ul" && !!type) ||
+            /\blry-list-/.test(listEl.getAttribute("class") || "") ||
+            !!parseStyle(listEl)["list-style-type"];
+        if (!res && listEl.children) {
+            /* 直接子列表 = 各个 li 直接包含的 ul / ol */
+            outer:
+            for (var i = 0; i < listEl.children.length; i++) {
+                var li = listEl.children[i];
+                for (var j = 0; j < li.children.length; j++) {
+                    var sub = li.children[j];
+                    if ((sub.tagName === "UL" || sub.tagName === "OL") && listHasStyle(sub)) { res = true; break outer; }
+                }
+            }
         }
-        return false;
+        if (listStyleMemo) listStyleMemo.set(listEl, res);
+        return res;
     }
 
     function listToMd(listEl, indent, ctx) {
@@ -2764,6 +2810,12 @@ UE.htmlToMarkdown = (function () {
 
     function paraToMd(node, ctx) {
         var pt = inlineNodes(node, ctx).replace(/[ \t]+$/gm, "");
+        /* 段中连续两个以上的硬换行(2026-12-12 审计):各写成"行尾两空格"会留下一行只有空格的空行,回灌时它被当成
+           正文空格固化成 &nbsp;&nbsp;(段尾的另有 hardBreaksToMd 兜着,段中的此前没有)。连着的几个哨兵直接写成
+           连写的 <br> 后跟一个换行(showdown 实测只出这几个 br),首轮往返即幂等 */
+        /* 只管段中的(后面还有文字):段尾那串仍交给 hardBreaksToMd——它那里末尾要带一个换行,这里中间不能带
+           (带上就多出一个 br) */
+        pt = pt.replace(/\u0001\u0001+(?=[\s\S])/g, function (run) { return new Array(run.length + 1).join("<br>"); });
         // 还原硬换行哨兵（此时行尾真实空白已清理，不会误伤）
         pt = hardBreaksToMd(pt.replace(/\u0001/g, "  \n"));
         /* 空段落(只含 <br> 或全空白,连同包在外面的格式标签):旧文章里常拿它当段间距。Markdown 没有空段落的写法,

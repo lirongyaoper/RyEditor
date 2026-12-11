@@ -536,6 +536,11 @@ cms.setContent('<p>改</p>');
 await tick(260);
 ok(taAfter.value === '<p>改</p>', 'CMS 形态: 内容防抖写回原隐藏域(' + taAfter.value + ')');
 cms.destroy();
+/* 三方库地址都带缓存串(v1.10.0):比较地址时先摘掉 ?v=,再单独核对缓存串 = 包版本 */
+const V = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+const noV = (u) => String(u).replace(/\?v=[^&]*$/, '');
+const verOf = (u) => (/\?v=([^&]*)$/.exec(String(u)) || [])[1] || '';
+
 /* 包根只在页面首次需要高亮时求值一次并缓存——主窗口里前面的用例已经触发过,
    LRY_EDITOR_BASE 的取值必须在干净窗口里测 */
 const dom2 = new JSDOM('<body></body>', { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/' });
@@ -554,15 +559,16 @@ w2.document.body.appendChild(ta2);
 const cms2 = w2.LRYEditor.create({ mount: '#content', height: 400, preset: 'full' });
 await tick(80);
 const hlReq = [...w2.document.querySelectorAll('script[src*="highlight/"]')].map((s) => s.getAttribute('src'));
-ok(hlReq.length === 1 && hlReq[0] === '/common/static/plugin/lry-editor/third-party/highlight/lry-code-themes.js',
-  'CMS 形态: 高亮资源取自 LRY_EDITOR_BASE 指定的包根(平铺布局,无 dist/)→ ' + hlReq.join(','));
+ok(hlReq.length === 1 && noV(hlReq[0]) === '/common/static/plugin/lry-editor/third-party/highlight/lry-code-themes.js' && verOf(hlReq[0]) === V,
+  'CMS 形态: 高亮资源取自 LRY_EDITOR_BASE 指定的包根(平铺布局,无 dist/),地址带缓存串 → ' + hlReq.join(','));
 cms2.setContent('<p>公式 <span class="lry-math">\\(x^2\\)</span></p><pre class="lry-mermaid">graph TD\n  A--&gt;B</pre>');
 await tick(30);
 const engineReq = [...w2.document.querySelectorAll('script[src]')].map((s) => s.getAttribute('src'));
 const katexCss = [...w2.document.querySelectorAll('link[data-lry-katex]')].map((s) => s.getAttribute('href'));
-ok(engineReq.includes('/common/static/plugin/lry-editor/third-party/katex/katex.min.js')
-  && engineReq.includes('/common/static/plugin/lry-editor/third-party/mermaid.min.js')
-  && katexCss[0] === '/common/static/plugin/lry-editor/third-party/katex/katex.min.css', 'CMS 形态:KaTeX/Mermaid 同样从 LRY_EDITOR_BASE 包根加载');
+ok(engineReq.some((u) => noV(u) === '/common/static/plugin/lry-editor/third-party/katex/katex.min.js' && verOf(u) === V)
+  && engineReq.some((u) => noV(u) === '/common/static/plugin/lry-editor/third-party/mermaid.min.js' && verOf(u) === V)
+  && katexCss.length === 1 && noV(katexCss[0]) === '/common/static/plugin/lry-editor/third-party/katex/katex.min.css' && verOf(katexCss[0]) === V,
+  'CMS 形态:KaTeX / Mermaid 同样从 LRY_EDITOR_BASE 包根加载,地址带缓存串 → ' + engineReq.join(',') + ' | ' + katexCss.join(','));
 cms2.destroy();
 dom2.window.close();
 ok(!doc.querySelector('textarea[name=content]') || doc.querySelector('textarea[name=content]') === taAfter, 'CMS 形态: destroy 后不残留');
@@ -588,9 +594,12 @@ const bootAt = async (html) => {
   d.window.close();
   return req;
 };
-ok((await bootAt('<body><script src="/assets/pkg/dist/lry-editor.js"></script></body>')).join() === '/assets/pkg/third-party/highlight/lry-code-themes.js',
+ok((await bootAt('<body><script src="/assets/pkg/dist/lry-editor.js"></script></body>')).join() === '/assets/pkg/third-party/highlight/lry-code-themes.js?v=' + V,
   '包根:按 <script src> 推断 dist/ 的上一级');
-ok((await bootAt('<body></body>')).join() === './third-party/highlight/lry-code-themes.js', '包根:无脚本标签时退回 ./');
+ok((await bootAt('<body></body>')).join() === './third-party/highlight/lry-code-themes.js?v=' + V, '包根:无脚本标签时退回 ./');
+/* 三方库地址的缓存串(v1.10.0):跟随页面引入编辑器脚本时的 ?v=,没有就用包版本——升级后地址一变,浏览器不会再拿旧文件 */
+ok((await bootAt('<body><script src="/assets/pkg/dist/lry-editor.js?v=20260101a"></script></body>')).join() === '/assets/pkg/third-party/highlight/lry-code-themes.js?v=20260101a',
+  '包根:三方库地址的缓存串跟随编辑器脚本自己的 ?v=');
 
 /* =====================================================================
  * v1.5.0(同步自站内版):新块契约、块重排、脚注、表格、专注模式、
@@ -1986,6 +1995,185 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     w.layer = hadLayer;
   }
 }
+
+/* =====================================================================
+ * v1.10.0(与站内同步,2026-12-12):Tiptap 3.35.2 内核 / 目录块实时预览 / 代码块主题与换行开关 /
+ * 可见性标记(contentMarks)/ 源码栏快捷键 / 本次写作统计 / 只读代码块顶栏 / 查找条停笔重扫 /
+ * 脚本引两次 / 初值 0 / 销毁收掉自己的对话框 / 折叠跨选拦截 / 三方库随包升级
+ * ==================================================================== */
+{
+  const ver = (n) => JSON.parse(fs.readFileSync(new URL('../node_modules/' + n + '/package.json', import.meta.url), 'utf8')).version;
+  ok(w.LRYEditor.VERSION === '1.10.0' && ver('@tiptap/core') === '3.35.2' && ver('prosemirror-view') === '1.44.3', 'v1.10.0 内核:Tiptap 3.35.2 / prosemirror-view 1.44.3(' + w.LRYEditor.VERSION + ' / ' + ver('@tiptap/core') + ' / ' + ver('prosemirror-view') + ')');
+  ok(!fs.existsSync(new URL('../node_modules/lowlight/package.json', import.meta.url)) && !fs.existsSync(new URL('../node_modules/@tiptap/extension-highlight/package.json', import.meta.url)), 'v1.10.0 依赖:代码里早就不 import 的 lowlight / extension-highlight 已从依赖里去掉');
+
+  /* 目录块实时预览(纯视图) */
+  const TOC = '<p class="lry-toc">[TOC]</p><h1>第一章</h1><p>正文</p><h2>小节</h2>';
+  const T = mk('toc110', TOC, { autosave: false });
+  await tick(40);
+  const items = () => [...T.wrapper.querySelectorAll('.lry-toc-item')].map((e) => e.textContent);
+  ok(JSON.stringify(items()) === JSON.stringify(['第一章', '小节']) && !!T.wrapper.querySelector('.lry-toc-box'), 'v1.10.0 目录预览:目录块里按层级列出标题(此前只是一行文字 [TOC]) ' + JSON.stringify(items()));
+  ok(T.getContent() === TOC, 'v1.10.0 目录预览:存库内容原样');
+  T.editor.commands.setContent('<p class="lry-toc">[TOC]</p><p>没有标题</p>');
+  await tick(40);
+  ok((T.wrapper.querySelector('.lry-toc-empty') || {}).textContent === '（无标题）', 'v1.10.0 目录预览:没有标题时提示');
+  T.editor.commands.setContent(TOC);
+  await tick(40);
+  const box0 = T.wrapper.querySelector('.lry-toc-box');
+  T.editor.view.dispatch(T.editor.state.tr.insertText('补充', 16, 16)); /* 在正文段落里打字(标题在 8~13,正文段落在 13 起) */
+  await tick(40);
+  ok(box0 === T.wrapper.querySelector('.lry-toc-box'), 'v1.10.0 目录预览:正文里打字不重建预览控件');
+  T.wrapper.querySelectorAll('.lry-toc-item')[1].dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  ok(T.editor.state.selection.$from.parent.type.name === 'heading' && T.editor.state.selection.$from.parent.textContent === '小节', 'v1.10.0 目录预览:点条目把光标带到那个标题(位置按下标现取:正文里打过字后预览控件没重建,建控件时记的位置已经过时)');
+  T.destroy();
+
+  /* 代码块:主题按钮 / 换行开关;只读实例不出编辑入口 */
+  const C = mk('code110', '<pre class="brush:js;">const a = 1;</pre>', { autosave: false });
+  await tick(40);
+  const barC = () => [...C.wrapper.querySelectorAll('.lry-codebar > *')].map((e) => e.className).join('|');
+  ok(/lry-codebar-theme/.test(barC()) && C.wrapper.querySelector('button[aria-label="自动换行"]') && C.wrapper.querySelector('.lry-codebar-title'), 'v1.10.0 代码块顶栏:语言 / 文件名 / 主题 / 换行 ' + barC());
+  C.wrapper.querySelector('button[aria-label="自动换行"]').click();
+  await tick(40);
+  ok(/lry-code-wrap/.test(C.getContent()) && /lry-code-wrap/.test(C.wrapper.querySelector('.lry-codebox').className), 'v1.10.0 换行开关:状态进存库内容的 class ' + C.getContent());
+  C.wrapper.querySelector('.lry-codebar-theme').click();
+  await tick(40);
+  ok(!!doc.querySelector('.lry-codetheme-pop') && /^站点默认/.test(doc.querySelector('.lry-codetheme-pop .lry-menu-item').textContent), 'v1.10.0 主题下拉:打开,首项是「站点默认」(调色板脚本没加载时只出这一项)');
+  doc.querySelector('.lry-codetheme-pop .lry-menu-item').click();
+  await tick(40);
+  ok(!doc.querySelector('.lry-codetheme-pop') && /brush:js/.test(C.getContent()), 'v1.10.0 主题下拉:选完收起,语言不变');
+  C.destroy();
+  const R = mk('ro110', '<pre class="brush:js;">const a = 1;</pre>', { autosave: false, readonly: true });
+  await tick(40);
+  const barR = () => [...R.wrapper.querySelectorAll('.lry-codebar > *')].map((e) => e.className).join('|');
+  ok(barR() === 'lry-codebar-lang lry-codebar-readonly|lry-codebar-spacer|lry-codebar-copy', 'v1.10.0 只读实例:代码块顶栏只留语言名与复制(此前一开始就带着的代码块照样画出文件名框 / 换行 / 主题) ' + barR());
+  R.editor.setEditable(true);
+  ok(/lry-codebar-title/.test(barR()) && /lry-codebar-theme/.test(barR()), 'v1.10.0 运行中切回可编辑:编辑入口按原位放回 ' + barR());
+  R.destroy();
+
+  /* 可见性标记(contentMarks,可选) */
+  const M = mk('mk110', '<p>[hide]回复可见[/hide]</p><p>只有结束[/login]</p>', { autosave: false, contentMarks: true });
+  await tick(40);
+  ok(M.wrapper.querySelectorAll('.lry-mark-label').length === 1 && M.wrapper.querySelectorAll('.lry-mark-range').length === 1 && M.wrapper.querySelectorAll('.lry-mark-orphan').length === 1,
+    'v1.10.0 可见性标记:配对的标签挂徽标、圈住的文字铺底,没配对的标红 ' + M.wrapper.querySelector('.lry-mark-orphan').getAttribute('title'));
+  ok(M.getContent() === '<p>[hide]回复可见[/hide]</p><p>只有结束[/login]</p>', 'v1.10.0 可见性标记:不改正文');
+  M.destroy();
+  const M2 = mk('mk110b', '<p>[hide]x[/hide]</p>', { autosave: false });
+  await tick(40);
+  ok(M2.wrapper.querySelectorAll('.lry-mark-tag, .lry-mark-label').length === 0, 'v1.10.0 可见性标记:没声明 contentMarks 的实例什么都不画');
+  M2.destroy();
+  w.LRY_EDITOR_DEFAULTS = { contentMarks: true };
+  const M3 = mk('mk110c', '<p>[hide]x[/hide]</p>', { autosave: false });
+  const M4 = mk('mk110d', '<p>[hide]x[/hide]</p>', { autosave: false, contentMarks: false });
+  await tick(40);
+  ok(M3.wrapper.querySelectorAll('.lry-mark-label').length === 1 && M4.wrapper.querySelectorAll('.lry-mark-label').length === 0, 'v1.10.0 页面默认项 window.LRY_EDITOR_DEFAULTS:作为本页实例的默认配置,逐次调用的配置优先');
+  M3.destroy(); M4.destroy();
+  delete w.LRY_EDITOR_DEFAULTS;
+
+  /* 初值 0 / setContent(0) */
+  const Z = mk('zero110', 0, { autosave: false });
+  ok(Z.getContent() === '<p>0</p>', 'v1.10.0 初值:传数字 0 也是内容(此前被 || \'\' 吞掉) ' + Z.getContent());
+  Z.setContent(0);
+  ok(Z.getContent() === '<p>0</p>', 'v1.10.0 setContent(0)');
+  Z.destroy();
+
+  /* 本次写作统计 */
+  const S = mk('sess110', '<p>一二三</p>', { autosave: false, wordCount: true });
+  S.editor.view.dispatch(S.editor.state.tr.insertText('四五六', 4));
+  await tick(40);
+  ok(S._writingSession.added === 3 && S._writingSession.since > 0, 'v1.10.0 本次写作统计:新写 3 字、从落第一个字起计时');
+  S.wrapper.querySelector('.lry-wordcount').click();
+  await tick(40);
+  ok(/本次新写/.test(doc.querySelector('.lry-stats-pop').textContent) && /\+3 字/.test(doc.querySelector('.lry-stats-pop').textContent), 'v1.10.0 统计面板里有「本次新写」');
+  S.destroy();
+
+  /* 源码栏快捷键 */
+  const P = mk('src110', '<h1>标题</h1><p>正文甲</p>', { autosave: false });
+  await tick(40);
+  await P.mdApi.toggle();
+  await tick(200);
+  const taP = P.wrapper.querySelector('.lry-md-src');
+  ok(!!taP, 'v1.10.0 源码栏:进入分栏');
+  if (taP) {
+    const v0 = taP.value;
+    const keyP = (k, o) => taP.dispatchEvent(new w.KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true, cancelable: true }, o || {})));
+    const iP = v0.indexOf('正文甲');
+    taP.focus(); taP.setSelectionRange(iP, iP);
+    keyP('Tab');
+    ok(/^ {4}正文甲$/m.test(taP.value), 'v1.10.0 源码栏 Tab:整行缩进 4 格 ' + JSON.stringify(taP.value));
+    keyP('Tab', { shiftKey: true });
+    ok(taP.value === v0, 'v1.10.0 源码栏 Shift+Tab:退回缩进(此前反而再缩进一层)');
+    taP.setSelectionRange(iP, iP + 3);
+    keyP('b', { ctrlKey: true });
+    ok(/\*\*正文甲\*\*/.test(taP.value), 'v1.10.0 源码栏 Ctrl+B:两侧加 ** ' + JSON.stringify(taP.value));
+    await P.mdApi.toggle();
+    await tick(200);
+    ok(/<strong>正文甲<\/strong>/.test(P.getContent()), 'v1.10.0 源码栏的加粗并回正文 ' + P.getContent());
+  }
+  P.destroy();
+
+  /* 查找条开着时改文档:停笔后重扫要收敛 */
+  const F = mk('find110', '<p>甲甲</p><p>乙</p>', { autosave: false });
+  await tick(40);
+  F.wrapper.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }));
+  await tick(60);
+  const qF = F.wrapper.querySelector('.lry-find-q'); const cF = F.wrapper.querySelector('.lry-find-count');
+  qF.value = '甲'; qF.dispatchEvent(new w.Event('input', { bubbles: true }));
+  await tick(40);
+  const c0 = cF.textContent;
+  F.editor.view.dispatch(F.editor.state.tr.insertText('甲甲', 3));
+  await tick(60);
+  const cMid = cF.textContent;
+  await tick(400);
+  const c1 = cF.textContent;
+  let nF = 0; const onF = () => { nF++; }; F.editor.on('transaction', onF);
+  await tick(800);
+  F.editor.off('transaction', onF);
+  ok(c0 === '1 / 2' && cMid === '1 / 2' && c1 === '1 / 4', 'v1.10.0 查找条:改文档后不立刻重扫,停笔 300ms 后计数更新(' + c0 + ' → ' + cMid + ' → ' + c1 + ';此前永远停在 ' + c0 + ')');
+  ok(nF === 0, 'v1.10.0 查找条:重扫之后不再空转事务(此前每 300ms 一笔,永不停止) ' + nF);
+  F.destroy();
+
+  /* 折叠板块:选区跨过隐藏内容再打字,先展开不删 */
+  const H = mk('fold110', '<h2>标题甲</h2><p>秘密一</p><p>秘密二</p><h2>标题乙</h2><p>尾巴</p>', { autosave: false });
+  await tick(40);
+  const I = w.LRYEditor._internals;
+  I.toggleHeadingFold(H.editor, 0);
+  await tick(20);
+  H.editor.commands.setTextSelection({ from: 3, to: H.editor.state.doc.content.size - 1 });
+  H.editor.commands.deleteSelection();
+  await tick(40);
+  ok(/秘密一/.test(H.getContent()) && /秘密二/.test(H.getContent()), 'v1.10.0 折叠板块:选区跨过被折叠的板块再删除,隐藏内容不被静默删掉 ' + H.getContent());
+  ok(I.headingFoldPlan(H.editor.state, H.editor).starts.length === 0, 'v1.10.0 折叠板块:这一下用来把板块展开');
+  H.destroy();
+
+  /* 销毁实例:自己开着的对话框一并收掉 */
+  const Dst = mk('dlg110', '<p>甲</p>', { autosave: false });
+  await tick(40);
+  Dst.editor.commands.setTextSelection(1);
+  Dst.wrapper.querySelector('[data-cmd="link"]').click();
+  await tick(60);
+  ok(!!doc.querySelector('.lry-dialog'), 'v1.10.0 销毁(前置):链接对话框开着');
+  Dst.destroy();
+  ok(!doc.querySelector('.lry-dialog'), 'v1.10.0 销毁:实例自己开着的对话框一并关掉(此前浮层留在页面上)');
+  await tick(80);
+}
+
+/* 脚本被引了两次:第二份闭包不替换全局入口,第一份里创建的实例仍取得到 */
+{
+  const d2 = new JSDOM('<body><div id="h"></div></body>', { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/' });
+  const x = d2.window;
+  x.Range.prototype.getClientRects = () => [];
+  x.Range.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 });
+  x.Text.prototype.getBoundingClientRect = function () { return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }; };
+  x.document.elementFromPoint = () => null;
+  const distSrc = fs.readFileSync(new URL('../dist/lry-editor.js', import.meta.url), 'utf8');
+  x.eval(distSrc);
+  const first = x.LRYEditor.create({ mount: x.document.querySelector('#h'), textarea: 'dup', value: '<p>甲</p>' });
+  await tick(40);
+  x.eval(distSrc);
+  ok(x.LRYEditor.get('dup') === first && typeof x.LRYEditor.setAdapter === 'function' && typeof x.LRYEditor.create === 'function', 'v1.10.0 脚本引两次:全局入口不被第二份的空注册表替换,第一份里的实例仍取得到,适配器入口仍在');
+  first.destroy();
+  d2.window.close();
+}
+
 
 console.log('PASS ' + pass + ' / FAIL ' + fail);
 process.exit(fail ? 1 : 0);

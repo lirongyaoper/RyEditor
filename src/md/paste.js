@@ -28,12 +28,19 @@ export function looksLikeCode(line) {
  *  - "# …" 行只有在其后是空行 / 文末 / 不像代码的下一行时才算标题。此前只要有一行就 +2 分,
  *    从终端、记事本粘贴 shell / nginx / ini 这类带 # 注释的纯文本,注释行全被转成一级标题;
  *  - 整段没有围栏代码、却四成以上的行像代码或配置(至少 2 行)→ 不当 Markdown。
+ * 2026-12-12 审计:
+ *  - 连续的 `# ` 行是注释不是标题:上一条只看"下一行像不像代码",可下一行还是注释时两边都不像代码——
+ *    「# 环境变量 / # 设置环境变量 / export FOO=bar」注释全成了一级标题。紧跟另一条 # 行、命令行
+ *    (looksLikeCode / `$ ` 提示符)的 # 行按注释算,并计入"像代码的行"喂给上面第二道闸
+ *    (真正的 Markdown 标题后面是空行;连写两个标题的写法即便有,转换后也是两个标题,不损内容);
+ *  - 补三条漏判:纯任务清单、三条以上的纯有序列表、两条以上的引用,单凭自己就该转换
+ *    (以前都要凑够第二种标记才到 2 分,Typora / 飞书都认)。
  */
 export function looksLikeMarkdown(text) {
   if (!text || text.length < 6) return false;
   const lines = text.split('\n');
   const fenced = /^(```|~~~)/m.test(text);
-  let ulLines = 0, olLines = 0, headings = 0, quotes = 0;
+  let ulLines = 0, olLines = 0, headings = 0, quotes = 0, taskLines = 0;
   let sampled = 0, codeLines = 0, inFence = false;
   let nonEmpty = 0, codeish = 0;
   for (let i = 0; i < lines.length && i < 200; i++) {
@@ -41,14 +48,19 @@ export function looksLikeMarkdown(text) {
     sampled++;
     if (/^\s*(```|~~~)/.test(line)) { inFence = !inFence; continue; }
     if (inFence) { codeLines++; continue; }
-    if (line.trim()) {
+    if (line.trim() && !/^#{1,6}\s/.test(line)) {
       nonEmpty++;
       if (looksLikeCode(line)) codeish++;
     }
     if (/^#{1,6}\s+\S/.test(line)) {
       const next = lines[i + 1];
-      if (next === undefined || !next.trim() || !looksLikeCode(next)) headings++;
-    } else if (/^\s*[-*+]\s+\S/.test(line)) ulLines++;
+      /* 紧跟注释行 / 命令行 / $ 提示符行的 # 行是注释 */
+      const comment = !!(next && next.trim() && (/^\s*#\s+\S/.test(next) || /^\s*\$\s/.test(next) || looksLikeCode(next)));
+      if (comment) { nonEmpty++; codeish++; }
+      else if (next === undefined || !next.trim()) headings++;
+      else { nonEmpty++; headings++; }
+    } else if (/^\s*[-*+]\s+\[ ?[xX]?\]\s*/.test(line)) { taskLines++; ulLines++; }
+    else if (/^\s*[-*+]\s+\S/.test(line)) ulLines++;
     else if (/^\s*\d{1,3}[.、)]\s+\S/.test(line)) olLines++;
     else if (/^>\s?\S/.test(line)) quotes++;
   }
@@ -63,7 +75,11 @@ export function looksLikeMarkdown(text) {
   if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(lines[0] || '')) score += 1;
   if (ulLines >= 2) score += 1;
   if (olLines >= 2) score += 1;
-  if (quotes >= 1 && headings + ulLines + olLines > 0) score += 1;
+  if (olLines >= 3) score += 1; /* 三条以上的纯有序列表自己就够 */
+  if (taskLines >= 2) score += 1; /* 纯任务清单 */
+  if (quotes >= 1 && ulLines + olLines > 0) score += 2; /* 引用 + 列表:两种标记各占一处,单凭这一对就该转换 */
+  else if (quotes >= 1 && headings > 0) score += 1;
+  if (quotes >= 2) score += 1; /* 纯引用 / 引用里套列表 */
   return score >= 2;
 }
 
@@ -90,14 +106,62 @@ export async function insertMarkdownText(inst, text) {
   return true;
 }
 
-export async function readMarkdownFile(file) {
-  if (typeof file.text === 'function') return file.text();
+/* 单个 .md 文件的体积上限:超了整篇读进内存再同步转换会把页面卡住 */
+export const MAX_MD_FILE_BYTES = 5 * 1024 * 1024;
+
+function readBuffer(file) {
+  if (typeof file.arrayBuffer === 'function') return file.arrayBuffer();
   return new Promise((resolve, reject) => {
     const r = new FileReader();
-    r.onload = () => resolve(String(r.result || ''));
+    r.onload = () => resolve(r.result);
     r.onerror = () => reject(new Error('读取文件失败'));
-    r.readAsText(file);
+    r.readAsArrayBuffer(file);
   });
+}
+
+/* 乱码率:替换字符占多大比例(GBK 被当 UTF-8 解码时中文全变 U+FFFD) */
+function badRate(text) {
+  if (!text) return 0;
+  let bad = 0;
+  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 0xfffd) bad++;
+  return bad / text.length;
+}
+
+/**
+ * 读 .md 文件并识别编码(2026-12-12 审计)。以前只按 UTF-8 解码:Windows 记事本默认存的 ANSI(GBK)文件、
+ * UTF-16 文件,中文全变乱码后照样转换插入正文。现在:有 BOM 按 BOM;没有就先严格按 UTF-8 试,
+ * 不合法再看是不是 UTF-16(隔一个字节就是 0),最后按 GBK 解——解出来乱码率仍超过 2% 的报错,不插乱码。
+ */
+export async function readMarkdownFile(file) {
+  if (file.size && file.size > MAX_MD_FILE_BYTES) throw new Error('文件超过 ' + Math.round(MAX_MD_FILE_BYTES / 1048576) + 'MB,过大文件请拆分后导入');
+  const buf = new Uint8Array(await readBuffer(file));
+  let label = 'utf-8', strip = 0;
+  if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) strip = 3;
+  else if (buf[0] === 0xff && buf[1] === 0xfe) { label = 'utf-16le'; strip = 2; }
+  else if (buf[0] === 0xfe && buf[1] === 0xff) { label = 'utf-16be'; strip = 2; }
+  const body = buf.subarray(strip);
+  const decode = (enc, fatal) => { try { return new TextDecoder(enc, { fatal: !!fatal }).decode(body); } catch (e) { return null; } };
+  let text = null;
+  if (label !== 'utf-8') text = decode(label, true);
+  else {
+    text = decode('utf-8', true); /* 严格 UTF-8:合法、且不含 NUL,就一定是 UTF-8 */
+    /* UTF-16 的 NUL 字节本身就是合法的 UTF-8 字符,严格解码照样通过(解出来满篇 \u0000):含 NUL 的按 UTF-16 处理 */
+    if (text !== null && text.indexOf('\u0000') >= 0) text = null;
+    if (text === null) {
+      /* UTF-16 无 BOM:偶数位(或奇数位)大量为 0 */
+      let z0 = 0, z1 = 0, n = Math.min(body.length, 4096);
+      for (let i = 0; i < n; i += 2) { if (body[i] === 0) z0++; if (body[i + 1] === 0) z1++; }
+      if (n >= 8 && (z0 > n / 8 || z1 > n / 8)) text = decode(z1 >= z0 ? 'utf-16le' : 'utf-16be', false);
+      if (text === null) {
+        const gbk = decode('gbk', false);
+        /* GBK 解出来仍满是替换字符:不是 GBK(或不支持的编码),退回非严格 UTF-8 */
+        text = gbk !== null && badRate(gbk) < 0.02 ? gbk : decode('utf-8', false);
+      }
+    }
+  }
+  if (text === null) text = '';
+  if (badRate(text) > 0.02) throw new Error('无法识别文件编码(不是 UTF-8 / UTF-16 / GBK),请另存为 UTF-8 后再导入');
+  return text.replace(/^\uFEFF/, '');
 }
 
 /**

@@ -38,25 +38,36 @@ export const WritingMode = Extension.create({
   }
 });
 
-/* 将光标所在行滚到滚动容器(全屏时是编辑区,常规态是窗口)垂直中线附近 */
+/* 编辑区最近的那个能滚的容器,没有就是窗口:
+   全屏时是编辑区自己;常规态下编辑器若是放在一块 overflow:auto 的面板里(有些后台布局、弹层里的编辑器就是这样),
+   滚窗口是滚不动的,得滚那块面板(2026-12-12 审计:此前只认"全屏 = 编辑区 / 其它 = 窗口"两种,放进面板里就完全不起作用) */
+function scrollHost(inst) {
+  if (inst.wrapper.classList.contains('lry-fullscreen')) {
+    return inst.wrapper.querySelector('.lry-editor-content') || null;
+  }
+  let el = inst.wrapper.parentElement;
+  while (el && el !== document.body && el !== document.documentElement) {
+    const oy = getComputedStyle(el).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1) return el;
+    el = el.parentElement;
+  }
+  return null;
+}
+
+/* 将光标所在行滚到滚动容器垂直中线附近 */
 function centerCaret(inst) {
   const ed = inst.editor;
   if (!ed || ed.isDestroyed || !ed.isFocused || ed.view.composing) return;
   try {
     const coords = ed.view.coordsAtPos(ed.state.selection.head);
     if (!coords || (!coords.top && !coords.bottom)) return;
-    const isFs = inst.wrapper.classList.contains('lry-fullscreen');
-    if (isFs) {
-      const scroller = inst.wrapper.querySelector('.lry-editor-content');
-      if (!scroller) return;
-      const sr = scroller.getBoundingClientRect();
-      const targetY = sr.top + sr.height * 0.45;
-      const diff = coords.top - targetY;
-      if (Math.abs(diff) > 24) scroller.scrollTop += diff;
-    } else {
-      const targetY = window.innerHeight * 0.45;
-      const diff = coords.top - targetY;
-      if (Math.abs(diff) > 28) window.scrollBy(0, diff);
+    const scroller = scrollHost(inst);
+    const height = scroller ? scroller.getBoundingClientRect().height : window.innerHeight;
+    const targetY = (scroller ? scroller.getBoundingClientRect().top : 0) + height * 0.45;
+    const diff = coords.top - targetY;
+    if (Math.abs(diff) > 24) {
+      if (scroller) scroller.scrollTop += diff;
+      else window.scrollBy(0, diff);
     }
   } catch (e) { /* 无布局环境忽略 */ }
 }

@@ -48,7 +48,9 @@ export function layoutHasContent(layout) {
 function cleanPos(p) {
   if (!Array.isArray(p) || p.length < 2) return null;
   const x = +p[0], y = +p[1];
-  if (!isFinite(x) || !isFinite(y)) return null;
+  /* 幅值上限与剪贴板、自由元素同一口径(2026-12-12 审计):外来源码里的布局块写 1e300,
+     节点被画到天文坐标、画布视野被撑到什么都看不见 */
+  if (!isFinite(x) || !isFinite(y) || Math.abs(x) > 1e6 || Math.abs(y) > 1e6) return null;
   return [Math.round(x * 100) / 100, Math.round(y * 100) / 100];
 }
 

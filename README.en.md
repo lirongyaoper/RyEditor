@@ -5,7 +5,7 @@ An open-source multi-document rich text editor — Tiptap core, Yuque-style expe
 - **Markdown dual-pane**: source on the left (per-line "+" gutter handle), WYSIWYG on the right, debounced two-way sync without stealing focus, lossless exit, and direct `.md` / `.markdown` import
 - **Diagrams**: mermaid flowcharts / mindmaps / sequence / gantt / UML, rendered live in the editor
 - **Visual free canvas**: edit flowcharts, mindmaps and UML class diagrams directly; multi-select, marquee selection, text/shapes/connectors/stickers/images, context menus, clipboard, zoom and PNG/SVG export. Layout travels with the Mermaid source and shares one layout layer with the renderer
-- **Yuque-style blocks**: folding blocks, column layouts, tabs, task lists, status chips, file cards, link bookmark cards, footnotes, 4-color callout cards, code blocks (**syntax highlighting while typing** + line numbers + language dropdown + filename + word-wrap toggle + copy), LaTeX math (**live KaTeX preview and editing**)
+- **Yuque-style blocks**: folding blocks, column layouts, tabs, task lists, status chips, file cards, link bookmark cards, footnotes, 4-color callout cards, code blocks (**syntax highlighting while typing** + line numbers + language dropdown + filename + **10 color themes** + word-wrap toggle + copy), table-of-contents blocks (live `[TOC]` preview in the editor), LaTeX math (**live KaTeX preview and editing**, incl. chemistry with `\ce{…}`)
 - **List styles**: ordered lists take a numbering style (digits / lower & upper letters / lower & upper roman) and a start number, bullet lists take a bullet style (disc / circle / square / dash) — the small arrow next to the list buttons
 - **WYSIWYG preview**: the preview dialog shows math, syntax-highlighted code and table borders exactly as in the editor (a read-only instance does the typesetting, no front-end renderer needed); `Ctrl/⌘ + click` on a link opens it in a new tab
 - **Auto-transfer pasted remote images**: images pasted from other sites are transferred to your own storage through the adapter (enabled when the adapter declares `autoCatchRemote: true`; only images newly added by that paste)
@@ -27,9 +27,14 @@ An open-source multi-document rich text editor — Tiptap core, Yuque-style expe
 - **Tab-separated text → table** (Feishu / Notion style): tabular data copied from Excel, database clients or terminals (one row per line, tab between columns) is inserted as a table with the first row as header whenever the rows are regular; the check is strict on purpose — tab-indented code and ordinary prose are left alone (`tsvTable: false` disables)
 - **Local image compression before upload** (Feishu / Yuque style): raster images over 2MB are scaled down proportionally to a 2560px longest side in the browser before uploading, usually cutting the payload to under a tenth; GIF, SVG and small images go up untouched, transparent PNG / WebP prefer WebP, and the result is only used if it actually got smaller (`compressImage: false` disables, or `{ minBytes, maxSide, quality }` tunes it)
 - **Keyboard shortcut panel `Ctrl+Shift+/`** (Feishu / Notion style): the help dialog is a searchable, grouped shortcut reference (Editing / Format / Insert / Navigate / Other) that can be searched by feature name
+- **Code block color themes**: the "theme" dropdown in a code block's toolbar switches between ten palettes (GitHub light / GitHub dark / One Light / One Dark / Monokai / Dracula / Nord / Tokyo Night / VS Code Dark+ / Solarized Light). The chosen theme is written into the `brush` class as `theme:xxx` and saved with the content; "site default" follows the host page's default theme (`window.LRY_EDITOR_DEFAULT_CODE_THEME`, otherwise the stylesheet's one-dark)
+- **Live table-of-contents preview**: the `[TOC]` block inserted from the slash menu now lists every heading right in the editor (indented by level) and updates as you add, remove, reword or re-level headings; click an entry to jump to that heading. View only — the saved content is still `[TOC]`, rendered by your front end
+- **Writing shortcuts in the Markdown source pane**: `Tab` / `Shift+Tab` indent / outdent the whole line, `Ctrl/⌘ + B / I / K` bold / italic / link — the same keys as on the rich-text side
+- **Session writing stats**: the stats panel behind the word count gains "written this session" and "time this session" (counted from the first character typed; deletions are not subtracted)
+- **Visibility-tag visualization** (`contentMarks: true`, off by default): tags such as `[hide]…[/hide]`, `[login]…[/login]` and `[points=N]…[/points]` used by forums / paid content are shown as "visible after reply / after login / unlock for N points" badges with a tinted background over the enclosed text, and unpaired tags are flagged in red. How the tags are parsed stays with the host system — the editor only displays them and never changes the content
 - **Auto outline, autosave, format painter, floating find & replace, fullscreen, export (Markdown / HTML / Word / plain text), multi-theme code highlighting**; dialogs and toolbar carry `role` / `aria-*` and are keyboard operable
 
-> For guestbook / comment / reply scenarios see the **[lite edition](#lite-edition-comments--guestbook)**: text-only formatting, a single 447KB file, same-shape API as the full editor. Release notes: [CHANGELOG.md](CHANGELOG.md) (Chinese).
+> For guestbook / comment / reply scenarios see the **[lite edition](#lite-edition-comments--guestbook)**: text-only formatting, a single 451KB file, same-shape API as the full editor. Release notes: [CHANGELOG.md](CHANGELOG.md) (Chinese).
 
 ## Quick Start (no backend)
 
@@ -55,6 +60,8 @@ Or include `dist/` directly:
 ```
 
 > Deploy `third-party/` next to `dist/`: showdown / mermaid / KaTeX / highlight.js are lazy-loaded at runtime, with the base path inferred from the `<script src>` above (the parent of `…/dist/`). If your layout differs, set `window.LRY_EDITOR_BASE = '/static/lry-editor/'` before loading the editor script; the highlight resources can be overridden separately via `window.LRY_EDITOR_HIGHLIGHT_BASE`. To restore canvas layout on the published page, optionally load `dist/lry-diagram-layout.js` (`window.LryDiagramLayout`).
+>
+> **Caching**: every runtime-loaded library carries a cache-busting string — taken from the `?v=` of the editor `<script>` (`dist/lry-editor.js?v=1.10.0` → `third-party/highlight/highlight.min.js?v=1.10.0`), falling back to the package version. When you upgrade the editor, bump that `?v=` as well so browsers stop reusing the old libraries. Override with `window.LRY_EDITOR_ASSET_VER` if you need separate control.
 
 The default **memory adapter** stores images as dataURI and serves a mock AI — perfect for demos and evaluation.
 
@@ -101,7 +108,9 @@ inst.historyApi.open() // local history; saveNow(note) snapshots immediately, li
 LRYEditor.get('content')
 ```
 
-Further `create()` options: `adapter` (an adapter used only by this instance, taking precedence over the global one), `dropFiles: false` (disables upload on drop/paste of video, audio and attachments; on by default), `autoTypeset: { emptyParas, trimSpaces, mergeBlank, paste }` (auto-typeset defaults; with `paste: true` it is applied after every paste), `pasteOptions: false` (disables the paste options bar; on by default, never shown on read-only instances) and `tsvTable: false` (disables "tab-separated text → table") — these two are full-edition only — and `compressImage: false` (disables local image compression before upload, in both the full and lite editions) or `compressImage: { minBytes: 2097152, maxSide: 2560, quality: 0.86 }` (byte threshold / longest side in px / encoding quality 0.3–1).
+Further `create()` options: `adapter` (an adapter used only by this instance, taking precedence over the global one), `dropFiles: false` (disables upload on drop/paste of video, audio and attachments; on by default), `autoTypeset: { emptyParas, trimSpaces, mergeBlank, paste }` (auto-typeset defaults; with `paste: true` it is applied after every paste), `pasteOptions: false` (disables the paste options bar; on by default, never shown on read-only instances) and `tsvTable: false` (disables "tab-separated text → table") — these two are full-edition only — and `compressImage: false` (disables local image compression before upload, in both the full and lite editions) or `compressImage: { minBytes: 2097152, maxSide: 2560, quality: 0.86 }` (byte threshold / longest side in px / encoding quality 0.3–1); `contentMarks: true` (render `[hide]` / `[login]` / `[points=N]` visibility tags as badges — view only, content untouched, off by default).
+
+> **Page-level defaults**: when passing options per instance is inconvenient (e.g. the editor is emitted by a server-side template), declare `window.LRY_EDITOR_DEFAULTS = { contentMarks: true }` before creating instances; every instance created afterwards on that page uses it as its default, and options passed to an individual `create()` still win.
 
 **Toasts**: the editor's operation feedback (upload failed, copied, invalid URL…) goes through `toast()` — it uses the host page's `layer.msg` or `LRY.toast` when present, otherwise a built-in fallback toast (centered at the top of the viewport, plain text, fades out; `.lry-toast-box`). To take over the display, define `window.LRY = { toast(msg, type) }` before loading the editor (`type` is `'error'` / `'success'` / empty).
 
@@ -134,7 +143,7 @@ Output HTML is library-agnostic and database-ready; every custom block uses sema
 
 ## lite edition (comments / guestbook)
 
-A standalone build for lightweight input scenarios — guestbooks, article comments, forum replies: `dist/lry-editor-lite.js` (**447KB / 143KB gzip** vs 1052KB full), global `window.LRYEditorLite`, **API identical in shape** to the full editor.
+A standalone build for lightweight input scenarios — guestbooks, article comments, forum replies: `dist/lry-editor-lite.js` (**451KB / 145KB gzip** vs 1084KB full), global `window.LRYEditorLite`, **API identical in shape** to the full editor.
 
 - **Text-only formatting**: bold / italic / underline / strike / inline code · link (Ctrl+K, opens in a new tab by default) / unlink · quote / ordered & bullet lists · to-do list · Unicode emoji · clear formatting
 - **Selection toolbar** (6 buttons): a format bar pops up above selected text

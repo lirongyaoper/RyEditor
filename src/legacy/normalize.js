@@ -169,10 +169,61 @@ export function normalizeLegacyHtml(html, doc) {
     }
   });
 
+  padListLead(root, dom);
+
   healBareMath(root, dom);
 
   /* 语雀块归一化(showdown 任务列表/mermaid 围栏产物统一契约形态) */
   return normalizeYuqueHtml(root.innerHTML);
+}
+
+/* 能当块、但不能给列表项打头的元素(列表项必须以段落开头) */
+const LEAD_BLOCK = /^(?:TABLE|THEAD|TBODY|TFOOT|TR|PRE|BLOCKQUOTE|HR|H[1-6]|UL|OL|DIV|SECTION|ARTICLE|FIGURE|FIGCAPTION|DETAILS|SUMMARY|HEADER|FOOTER|NAV|ASIDE|DL|FORM|FIELDSET|ADDRESS|P)$/;
+/* 在 HTML 里写作 <p>、在编辑器里却是独立块节点的:块级公式(p.lry-math-block)、分页符(p.lry-pagebreak 或整段只有
+   分页标记文本)。它们同样不能给列表项打头 */
+function isPlainParagraph(el) {
+  if (!el || el.tagName !== 'P') return false;
+  const cls = el.getAttribute('class') || '';
+  if (/\blry-math-block\b|\blry-pagebreak\b/.test(cls) || el.hasAttribute('data-lry-pagebreak')) return false;
+  return (el.textContent || '').trim() !== '_lry_content_page_';
+}
+/* 对一段 HTML 做列表项占位(粘贴 / 分栏同步这些不经 normalizeLegacyHtml 的入口用)。没有 <li 就原样返回 */
+export function padListLeadHtml(html) {
+  const s = String(html == null ? '' : html);
+  if (!s || s.indexOf('<li') < 0) return s;
+  const dom = new DOMParser().parseFromString('<body>' + s + '</body>', 'text/html');
+  padListLead(dom.body, dom);
+  return dom.body.innerHTML;
+}
+
+/* 列表项里第一个"算内容"的子元素(任务项的勾选标记不算) */
+function listLead(box) {
+  let n = box.firstElementChild;
+  while (n && (n.tagName === 'INPUT' || (n.tagName === 'SPAN' && n.classList.contains('lry-task-check')))) n = n.nextElementSibling;
+  return n || null;
+}
+/* 标记前面是否已有文字 / 行内内容(有则 ProseMirror 会包成段落,放得下) */
+function leadHasInline(box, lead) {
+  for (let n = lead.previousSibling; n; n = n.previousSibling) {
+    if (n.nodeType === 3) { if (n.nodeValue.trim()) return true; }
+    else if (n.tagName === 'INPUT' || (n.tagName === 'SPAN' && n.classList.contains('lry-task-check'))) continue;
+    else if (n.tagName === 'BR' && !n.nextElementSibling) continue;
+    else return true;
+  }
+  return false;
+}
+/* 列表项 / 任务项以非段落块开头(<li><pre>…、<li><table>…、任务项里的表格:Markdown 分栏与别处粘贴的常见形态)。
+   ProseMirror 的列表项必须以段落开头,解析时放不进去就把这个块提到列表外面、留下一个空的 li(2026-12-12 审计:
+   分栏里带表格 / 代码块的列表回到富文本侧,这些块全部逃出列表项,再保存结构就变了)。
+   载入时在它前面补一个空段落占住首位;输出时 serialize.js 再把这个空段落摘掉,存库形态与载入前一致 */
+export function padListLead(root, dom) {
+  root.querySelectorAll('li, div.lry-task-body').forEach(function (box) {
+    const lead = listLead(box);
+    /* 以嵌套列表打头的同样放不下:UL / OL 不在 LEAD_BLOCK 里,单独认 */
+    if (!lead || isPlainParagraph(lead) || (!LEAD_BLOCK.test(lead.tagName) && lead.tagName !== 'UL' && lead.tagName !== 'OL')) return;
+    if (leadHasInline(box, lead)) return;
+    box.insertBefore(dom.createElement('p'), lead);
+  });
 }
 
 /**

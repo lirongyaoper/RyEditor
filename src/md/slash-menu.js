@@ -376,6 +376,10 @@ export function mountSlashMenu(inst) {
     /* 中文输入法友好:行首/空白后的全角 ／ 同样唤起面板(不碰顿号 、 避免误触正文) */
     const hit = ((ch === '/' || ch === '／') && (atLineStart || /\s/.test(prev))) || (ch === '+' && atLineStart);
     if (!hit) return;
+    /* 光标落在行内代码 / 链接文字里时不唤起(2026-12-12 审计):在代码里写 `echo /path`、在链接文字里写网址,
+       这个斜杠是内容不是命令。此前只挡了代码块——行内代码里敲 `/` 照样弹面板,接着敲的词成了过滤词,
+       恰好命中一项(如 /table)再按回车,触发符连同过滤词被删掉、表格插进了代码里 */
+    if ($from.marks().some((m) => m.type.name === 'code' || m.type.name === 'link')) return;
     open = true;
     filter = '';
     groupIdx = 0;

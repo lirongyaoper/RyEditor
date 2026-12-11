@@ -11,7 +11,7 @@ export const CODE_LANGS = {
   groovy: 'Groovy', haskell: 'Haskell', html: 'HTML', http: 'HTTP',
   ini: 'INI/TOML', java: 'Java', js: 'JavaScript', json: 'JSON',
   julia: 'Julia', kotlin: 'Kotlin', latex: 'LaTeX', less: 'Less', lua: 'Lua',
-  makefile: 'Makefile', matlab: 'Matlab', mind: 'Mind', nginx: 'Nginx',
+  makefile: 'Makefile', matlab: 'Matlab', markdown: 'Markdown', nginx: 'Nginx',
   objectivec: 'Objective-C', perl: 'Perl', php: 'PHP', plain: '纯文本',
   powershell: 'PowerShell', properties: 'Properties', protobuf: 'Protobuf',
   python: 'Python', r: 'R', ruby: 'Ruby', rust: 'Rust', scala: 'Scala',
@@ -23,6 +23,7 @@ export const CODE_LANGS = {
 
 /* highlight.js 语言 id → 上述 brush 名的映射(渲染高亮用;不在表中的以 plain 处理) */
 export const BRUSH_TO_HLJS = {
+  as3: 'actionscript', /* 构建里一直带着这个语法,此前差这一行映射:下拉里选 ActionScript 却不着色(2026-12-12 审计) */
   js: 'javascript', cpp: 'cpp', csharp: 'csharp', html: 'xml', xml: 'xml',
   ts: 'typescript', plain: 'plaintext', delphi: 'delphi', objectivec: 'objectivec',
   vbnet: 'vbnet', vb: 'vbnet', scss: 'scss', less: 'less', yaml: 'yaml',

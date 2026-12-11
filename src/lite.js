@@ -25,7 +25,7 @@ import { CharacterCount, Placeholder } from '@tiptap/extensions';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
 
-import { h, toast, popover, closePopover, copyText } from './ui/dom.js';
+import { h, toast, popover, closePopover, closeDialogsOf, registerUiOwner, copyText } from './ui/dom.js';
 import { normalizeHref, shouldAutoLinkUrl } from './ui/url.js';
 import { ICONS } from './ui/icons.js';
 import { openEmojiPicker } from './ui/emoji.js';
@@ -38,7 +38,7 @@ import { hookNativeSubmit, unhookNativeSubmit } from './ui/native-submit.js';
 import { setImageCompressOptions, imageCompressOptions } from './ui/image-compress.js';
 import './styles/lry-editor-lite.css';
 
-export const VERSION = '1.9.0';
+export const VERSION = '1.10.0';
 
 /* 剪贴板里除了文件没有别的(没有文字、没有富文本) */
 function onlyFiles(cd) {
@@ -304,7 +304,8 @@ function create(options) {
       CharacterCount.configure({ limit: options.maximumWords || null }),
       Placeholder.configure({ placeholder: options.placeholder || '请输入内容…' })
     ].filter(Boolean),
-    content: sanitizeInput(options.value || textarea.value || ''),
+    /* 初值:传了 value 就用它(数字 0 也是内容),不传或传空串才取正文域(full 版同款,2026-12-12 审计) */
+    content: sanitizeInput(String(options.value === undefined || options.value === '' ? (textarea.value || '') : options.value)),
     editable: !readonly,
     editorProps: {
       /* 基础样式内联防 iOS 聚焦缩放(同 full 版) */
@@ -339,12 +340,20 @@ function create(options) {
         uploadImages(files);
         return true;
       },
+      /* 拖入文件:只要是文件就得拦下浏览器的默认行为——否则浏览器离开当前页去打开这个文件,
+         正在写的评论没了(full 版 2026-12-08 已修,lite 一直没同步;2026-12-12 审计)。
+         不接收的(非图片 / images 关闭 / 只读实例)拦下后提示一句,不上传 */
       handleDrop(view, event, _slice, moved) {
-        if (!options.images || readonly || moved) return false;
         const dt = event.dataTransfer;
-        const files = dt && dt.files ? [...dt.files].filter((f) => isImageFile(f)) : [];
-        if (!files.length) return false;
+        const files = dt && dt.files ? [...dt.files] : [];
+        if (!files.length) return false; /* 不是拖文件(编辑器内部拖动文字):交给 ProseMirror */
         event.preventDefault();
+        if (readonly || moved) return true;
+        const imgs = files.filter((f) => isImageFile(f));
+        if (!options.images || !imgs.length) {
+          if (options.images) toast('留言框仅支持拖入图片文件(png/jpg/gif/webp 等)', 'error');
+          return true;
+        }
         /* 落点即插入点;取不到坐标时用当前选区。拖到两个块之间时落点是块边界上的位置,文字选区的端点
            不能落在那里(ProseMirror 会警告,选区也是无效的):用 between 挪进最近的文字位置(2026-12-10 复审) */
         try {
@@ -357,11 +366,19 @@ function create(options) {
             }).run();
           }
         } catch (err) { /* ignore */ }
-        uploadImages(files);
+        uploadImages(imgs);
         return true;
       }
     }
   });
+
+  /* 只读实例的拖入:ProseMirror 对不可编辑的视图不派发 drop 处理器(上面的 handleDrop 根本不会被调到),
+     浏览器照样离开当前页去打开文件——在 DOM 层拦下(full 版 2026-12-09 已修,lite 2026-12-12 补齐) */
+  if (readonly) {
+    editor.view.dom.addEventListener('drop', (e) => {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) e.preventDefault();
+    });
+  }
 
   /* 富文本粘贴里的 data: 图片 → 上传后按原地址定位替换(full 版同款;失败只是不替换,图还在)。
      转存中的地址实例级登记(2026-12-09 审计):上一张没传完又贴同一张时不重复上传 */
@@ -440,9 +457,13 @@ function create(options) {
       unhookNativeSubmit(form, submitHandler);
     });
     step(() => I._bubbleDestroy && I._bubbleDestroy()); /* 划词迷你气泡条 */
+    /* 实例自己开着的链接小面板 / 表情面板 / 对话框一并收掉(只关自己的,full 版同款,2026-12-12 审计) */
+    step(() => closePopover(instance));
+    step(() => closeDialogsOf(instance));
+    step(() => I._unregUiOwner && I._unregUiOwner());
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
-    /* 回滚时正文域不能动:里面是页面原有的内容 */
-    if (!rollback) flush();
+    /* 回滚时正文域不能动:里面是页面原有的内容。只读实例也不写回(full 版同款,2026-12-12 审计) */
+    if (!rollback && !(I.options && I.options.readonly === true)) flush();
     if (editor && !editor.isDestroyed) editor.destroy();
     if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
     /* 正文域还原:页面原本就隐藏的保持隐藏,原本可见的重新可见;required 与 data-lry-lite 撤回 */
@@ -475,7 +496,7 @@ function create(options) {
     getContentTxt() { return this.getText(); },
     setContent(html) {
       if (instance._destroyed) { textarea.value = postprocessOutput(sanitizeInput(String(html == null ? '' : html)), doc); return; }
-      editor.commands.setContent(sanitizeInput(html || ''));
+      editor.commands.setContent(sanitizeInput(String(html == null ? '' : html)));
       flush();
     },
     focus() { if (!instance._destroyed) editor.commands.focus(); },
@@ -500,6 +521,8 @@ function create(options) {
       if (regKey && instances.get(regKey) === instance) instances.delete(regKey);
     }
   };
+
+  instance._unregUiOwner = registerUiOwner(instance); /* 弹层 / 对话框按归属关闭用(ui/dom.js) */
 
   if (!readonly) {
     mountToolbar(instance);
@@ -549,10 +572,13 @@ export const LRYEditorLiteAPI = {
 /* IIFE 直挂全局(页面 script 标签引入场景) */
 if (typeof window !== 'undefined') {
   window.LRYEditorLite = window.LRYEditorLite || {};
-  window.LRYEditorLite.VERSION = VERSION;
-  window.LRYEditorLite.create = create;
-  window.LRYEditorLite.get = (name) => instances.get(name) || null;
-  window.LRYEditorLite.instances = instances;
+  /* 脚本被引两次时不再重复定义门面:第二份闭包的空注册表会把第一份里创建的实例挡在 get() 之外(full 版同款,2026-12-12 审计) */
+  if (!Object.prototype.hasOwnProperty.call(window.LRYEditorLite, 'create')) {
+    window.LRYEditorLite.VERSION = VERSION;
+    window.LRYEditorLite.create = create;
+    window.LRYEditorLite.get = (name) => instances.get(name) || null;
+    window.LRYEditorLite.instances = instances;
+  }
   /* form.class.php 的内联初始化脚本可能先于本 bundle 执行,靠本事件解锁 */
   try { window.dispatchEvent(new Event('lry-editor-lite-ready')); } catch (e) { /* IE 兜底忽略 */ }
 }

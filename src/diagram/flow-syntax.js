@@ -100,7 +100,11 @@ function encEdgeLabel(text) {
   return /[()\[\]{}|;"<>]/.test(t) ? '"' + t.replace(/"/g, '#quot;') + '"' : t;
 }
 
-function readUntil(s, i, close) {
+/* 读到闭合符 close 为止。带 tail 的形态([/…/]、[\\…\\]、[[…]])闭合必须恰好是"close 紧跟 tail":
+   中间出现、后面不跟 tail 的 close 属于文字(2026-12-12 审计:A[/api/v2/list/] 此前读到第一个 / 就停,
+   发现后面不是 ] 后整形态作废、退回矩形 [/api/v2/list/ 被改写成 "/api/v2/list/"——平行四边形变成矩形、文字多出一对斜杠;
+   Mermaid 自己是按最后一个"/]"收尾的,渲染为平行四边形、文字 api/v2/list) */
+function readUntil(s, i, close, tail) {
   let out = '';
   for (; i < s.length; i++) {
     const c = s[i];
@@ -111,7 +115,7 @@ function readUntil(s, i, close) {
       i = e;
       continue;
     }
-    if (c === close) return { text: out, end: i + 1 };
+    if (c === close && (!tail || s[i + 1] === tail)) return { text: out, end: i + 1 };
     out += c;
   }
   return null;
@@ -157,8 +161,8 @@ export function readNode(s, i) {
   if (first === '[') {
     for (const f of BRACKET_FORMS) {
       if (s.lastIndexOf(f.open, j) !== j) continue;
-      const r = readUntil(s, j + f.open.length, f.close);
-      if (!r || (f.tail && s[r.end] !== f.tail)) continue;
+      const r = readUntil(s, j + f.open.length, f.close, f.tail);
+      if (!r) continue;
       return finish(f.shape, f.open, f.close + f.tail, r.text, r.end + f.tail.length);
     }
     return null;

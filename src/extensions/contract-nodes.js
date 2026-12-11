@@ -331,6 +331,8 @@ export const LryMathBlock = Node.create({
 /* 选中公式按回车 = 进入编辑(与双击同;上下文条/双击之外的键盘出口) */
 function editMathOnEnter(editor) {
   const sel = editor.state.selection;
+  /* 只读实例不开编辑对话框(2026-12-12 审计:双击有守卫、回车没有——回车照样弹出公式对话框,确定就改写了只读文档) */
+  if (!editor || editor.isDestroyed || editor.isEditable === false) return false;
   if (!(sel instanceof NodeSelection) || MATH_TYPES.indexOf(sel.node.type.name) < 0) return false;
   openFormulaDialog(editor);
   return true;

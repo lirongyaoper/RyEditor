@@ -32,6 +32,8 @@ export function decodeClipboard(text) {
   const line = s.slice(at + COPY_MARK.length).replace(/^\r?\n/, '');
   const m = /^%% ([^\n\r]*)/.exec(line);
   if (!m) return null;
+  /* 单行长度封顶 256KB(2026-12-12 审计):系统剪贴板谁都能写,MB 级的单行 JSON 解析起来要占数倍内存 */
+  if (m[1].length > 262144) return null;
   try {
     const o = JSON.parse(m[1]);
     if (!o || typeof o !== 'object' || !KIND_LABEL[o.kind]) return null;
@@ -72,6 +74,19 @@ const STYLE_RE = /^[a-zA-Z0-9#%\s,.:()-]+$/;
 const STYLE_BAD = /url\s*\(|javascript|expression|import|behaviou?r|@/i;
 const styleRest = (v) => (typeof v === 'string' && v.length <= 200 && STYLE_RE.test(v) && !STYLE_BAD.test(v) ? v : '');
 const optStyle = (v) => v === undefined || (typeof v === 'string' && v.length <= 200 && STYLE_RE.test(v) && !STYLE_BAD.test(v));
+/* Mermaid 语法字符收口(2026-12-12 审计)。流程图的文字经 encodeLabel 落到源码里,类图与思维导图有几项是原样拼进源码的:
+   类成员行、泛型(~T~)、关系两端的基数("0..1")、思维导图节点后缀(::icon(…))。剪贴板里这几项带着换行或定界符时,
+   粘贴后等于往图源码里插入任意语句——类块在第一个 } 处提前结束、思维导图多出伪造的节点行甚至一整块布局数据。
+   自己复制出来的内容里这些字段是"已编码形态"(花括号、尖括号、引号都写成了 #NN; 实体、都在一行里),不含下面这些字符;
+   带了的一律去掉这些字符。合规字段仍是原对象原样保留 */
+const NL_RE = /[\r\n\u2028\u2029]/;
+const MEMBER_BAD = /[{}<>"]/g; /* 花括号会结束类块;尖括号、引号在编码形态里只会以实体出现 */
+const GENERIC_BAD = /[~{}<>"]/g; /* ~ 是泛型定界符 */
+const CARD_BAD = /["<>]/g; /* 基数写在双引号串里 */
+const cleanText = (v, bad) => v.replace(/[\r\n\u2028\u2029]+/g, ' ').replace(bad, '');
+const textOk = (v, max, bad) => optStr(v, max) && (v === undefined || (!NL_RE.test(v) && !bad.test(v)));
+const listOk = (v, max, each, bad) => v === undefined || (strList(v, max) && v.every((x) => !NL_RE.test(x) && !bad.test(x)));
+const cleanList = (v, max, each, bad) => list(v, max).map((x) => cleanText(str(x, each), bad));
 
 export function sanitizePayload(payload) {
   if (!payload || typeof payload !== 'object' || !KIND_LABEL[payload.kind] || Array.isArray(payload)) return null;
@@ -100,25 +115,37 @@ export function sanitizePayload(payload) {
       .map((e) => (optStr(e.type, 20) && optStr(e.label, 500) ? e : { from: e.from, to: e.to, type: str(e.type, 20), label: str(e.label, 500) }));
   } else if (payload.kind === 'class') {
     out.nodes = objs(payload.nodes, MAX_NODES).filter(idOk).map((n) => {
-      if (optStr(n.label, 500) && optStr(n.generic, 60) && strList(n.anns, 10) && strList(n.members, 200) && optColor(n.fill)) return n;
-      const c = { id: n.id, label: str(n.label, 500), generic: str(n.generic, 60), fill: color(n.fill) };
-      if (Array.isArray(n.anns)) c.anns = list(n.anns, 10).map((a) => str(a, 60));
-      if (Array.isArray(n.members)) c.members = list(n.members, 200).map((x) => str(x, 500));
+      if (optStr(n.label, 500) && textOk(n.generic, 60, GENERIC_BAD) && listOk(n.anns, 10, 60, MEMBER_BAD)
+        && listOk(n.members, 200, 500, MEMBER_BAD) && optColor(n.fill)) return n;
+      const c = { id: n.id, label: str(n.label, 500), generic: cleanText(str(n.generic, 60), GENERIC_BAD), fill: color(n.fill) };
+      if (Array.isArray(n.anns)) c.anns = cleanList(n.anns, 10, 60, MEMBER_BAD);
+      if (Array.isArray(n.members)) c.members = cleanList(n.members, 200, 500, MEMBER_BAD);
       return c;
     });
     const ids = new Set(out.nodes.map((n) => n.id));
     out.rels = objs(payload.rels, MAX_LINKS).filter((r) => ids.has(r.a) && ids.has(r.b))
-      .map((r) => (optStr(r.ga, 60) && optStr(r.gb, 60) && optStr(r.cardA, 20) && optStr(r.cardB, 20) && optMark(r.start) && optMark(r.end) && optStr(r.label, 500) ? r
-        : { a: r.a, b: r.b, ga: str(r.ga, 60), gb: str(r.gb, 60), cardA: str(r.cardA, 20), cardB: str(r.cardB, 20), start: mark(r.start), end: mark(r.end), dashed: !!r.dashed, label: str(r.label, 500) }));
+      .map((r) => (textOk(r.ga, 60, GENERIC_BAD) && textOk(r.gb, 60, GENERIC_BAD) && textOk(r.cardA, 20, CARD_BAD) && textOk(r.cardB, 20, CARD_BAD)
+        && optMark(r.start) && optMark(r.end) && textOk(r.label, 500, CARD_BAD) ? r
+        : { a: r.a, b: r.b, ga: cleanText(str(r.ga, 60), GENERIC_BAD), gb: cleanText(str(r.gb, 60), GENERIC_BAD), cardA: cleanText(str(r.cardA, 20), CARD_BAD), cardB: cleanText(str(r.cardB, 20), CARD_BAD), start: mark(r.start), end: mark(r.end), dashed: !!r.dashed, label: cleanText(str(r.label, 500), CARD_BAD) }));
     out.notes = objs(payload.notes, MAX_NODES).filter((n) => ids.has(n.cls))
       .map((n) => (optStr(n.text, 4000) && (n.__pos === undefined || isPoint(n.__pos)) ? n : Object.assign({ cls: n.cls, text: str(n.text, 4000) }, isPoint(n.__pos) ? { __pos: n.__pos.slice() } : {})));
   } else {
     /* suffix 上限(2026-12-09 审计):::icon(fa fa-book)、:::myClassName 超 8 字符,
        此前整节点被静默丢弃;同日复审再放宽到 256(与节点 id 同界)。树深上限 30 → 200:
        合法的 31 层子树此前从第 31 层起被整块丢弃(总量仍有 MAX_NODES 兜底) */
-    const nodeOk = (n, depth) => depth <= 200 && optStr(n.text, 2000) && optStr(n.shape, 20) && optStr(n.suffix, MAX_ID) && (n.__pos === undefined || isPoint(n.__pos)) && (n.children === undefined || Array.isArray(n.children));
+    const nodeOk = (n, depth) => depth <= 200 && optStr(n.text, 2000) && optStr(n.shape, 20) && optStr(n.suffix, MAX_ID)
+      && !NL_RE.test(n.text) && !NL_RE.test(n.suffix) && (n.__pos === undefined || isPoint(n.__pos)) && (n.children === undefined || Array.isArray(n.children));
+    /* 文字 / 后缀里带换行的:去掉换行后再看(超长的照旧整节点丢弃) */
     const walk = (n, depth) => {
-      if (!nodeOk(n, depth)) return null;
+      if (!nodeOk(n, depth)) {
+        if (!n || typeof n !== 'object' || Array.isArray(n)) return null;
+        const c = Object.assign({}, n, {
+          text: typeof n.text === 'string' ? n.text.replace(/[\r\n\u2028\u2029]+/g, ' ') : n.text,
+          suffix: typeof n.suffix === 'string' ? n.suffix.replace(/[\r\n\u2028\u2029]+/g, '') : n.suffix
+        });
+        if (!nodeOk(c, depth)) return null;
+        return walk(c, depth);
+      }
       if (n.children === undefined) return n;
       const kids = objs(n.children, MAX_NODES).map((c) => walk(c, depth + 1)).filter(Boolean);
       return (kids.length === n.children.length && n.children.every((c, i) => c === kids[i])) ? n : Object.assign({}, n, { children: kids });

@@ -6,7 +6,7 @@
  * 两边用同一套主题——配置各写一份的话,迟早会不一样,"编辑器里看到的 = 发布后的"就不成立了。
  */
 import { MERMAID_INIT } from '../diagram/layout-core.js';
-import { editorBase } from '../md/base.js';
+import { editorBase, loadScript } from '../md/base.js';
 
 let loading = null;
 let queue = Promise.resolve();
@@ -19,20 +19,13 @@ export function ensureMermaidLib() {
   }
   if (loading) return loading;
   const url = editorBase() + 'third-party/mermaid.min.js';
-  loading = new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = url;
-    s.onload = () => {
-      if (window.mermaid) {
-        window.mermaid.initialize(MERMAID_INIT);
-        resolve();
-      } else {
-        loading = null;
-        reject(new Error('mermaid 加载异常'));
-      }
-    };
-    s.onerror = () => { loading = null; reject(new Error('mermaid 加载失败:' + url)); };
-    document.head.appendChild(s);
+  /* 单文件 5.7MB,慢网要几十秒:超时给到 90 秒;超时按失败处理并允许重试(2026-12-12 审计) */
+  loading = loadScript(url, 90000).then(() => {
+    if (!window.mermaid) throw new Error('mermaid 加载异常');
+    window.mermaid.initialize(MERMAID_INIT);
+  }).catch((e) => {
+    loading = null;
+    throw /mermaid 加载/.test(String(e && e.message)) ? e : new Error('mermaid 加载失败:' + url);
   });
   return loading;
 }
@@ -64,12 +57,19 @@ function clean(id) {
 export function renderMermaidSvg(src) {
   return ensureMermaidLib().then(() => {
     const id = 'lrydg' + (++seq);
-    const run = () => window.mermaid.render(id, src).then((r) => {
-      if (!r || !r.svg) throw new Error('mermaid 渲染结果为空');
-      return { svg: svgFromString(r.svg), renderId: id };
-    }, (e) => {
-      throw e;
-    }).then((r) => { clean(id); return r; }, (e) => { clean(id); throw e; });
+    const run = () => {
+      /* 单次渲染限时 30 秒(2026-12-12 审计):渲染在模块级队列里串行,某一段源码让 mermaid 卡住不返回时,
+         同页其余画板全部停在"渲染中"。超时按这一块渲染失败处理,队列继续往后走 */
+      let timer = 0;
+      const guard = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('mermaid 渲染超时,这段图源可能过于复杂')), 30000);
+      });
+      const work = Promise.resolve().then(() => window.mermaid.render(id, src)).then((r) => {
+        if (!r || !r.svg) throw new Error('mermaid 渲染结果为空');
+        return { svg: svgFromString(r.svg), renderId: id };
+      });
+      return Promise.race([work, guard]).then((r) => { clearTimeout(timer); clean(id); return r; }, (e) => { clearTimeout(timer); clean(id); throw e; });
+    };
     queue = queue.then(run, run);
     return queue;
   });

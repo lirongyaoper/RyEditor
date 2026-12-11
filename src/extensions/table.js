@@ -8,6 +8,18 @@ import { Extension } from '@tiptap/core';
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
 import { tableResizePlugin } from '../ui/table-resize.js';
 
+/* 枚举型属性(只收白名单里的值,其余丢弃;值统一小写):td/th 的 valign,table / tr 的 align、tr 的 valign。
+   服务端白名单一直放行这几项,编辑器此前没有建模——老表格载入即丢(2026-12-12 审计) */
+const enumAttr = (name, values) => ({
+  default: null,
+  parseHTML: (el) => {
+    const v = (el.getAttribute(name) || '').trim().toLowerCase();
+    return values.indexOf(v) >= 0 ? v : null;
+  }
+});
+const ALIGN = ['left', 'center', 'right', 'justify'];
+const VALIGN = ['top', 'middle', 'bottom', 'baseline'];
+
 const passthrough = (attrs) => {
   const spec = {};
   attrs.forEach((a) => {
@@ -27,7 +39,8 @@ export const LryTable = Table.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
-      ...passthrough(['width', 'border', 'cellspacing', 'cellpadding', 'style'])
+      ...passthrough(['width', 'border', 'cellspacing', 'cellpadding', 'style']),
+      align: enumAttr('align', ALIGN)
     };
   },
   addKeyboardShortcuts() {
@@ -43,16 +56,20 @@ export const LryTable = Table.extend({
   }
 });
 
-export const LryTableRow = TableRow;
+export const LryTableRow = TableRow.extend({
+  addAttributes() {
+    return { ...this.parent?.(), align: enumAttr('align', ALIGN), valign: enumAttr('valign', VALIGN) };
+  }
+});
 
 export const LryTableCell = TableCell.extend({
   addAttributes() {
-    return { ...this.parent?.(), ...passthrough(['width', 'style', 'bgcolor']) };
+    return { ...this.parent?.(), ...passthrough(['width', 'style', 'bgcolor']), valign: enumAttr('valign', VALIGN) };
   }
 });
 
 export const LryTableHeader = TableHeader.extend({
   addAttributes() {
-    return { ...this.parent?.(), ...passthrough(['width', 'style', 'bgcolor']) };
+    return { ...this.parent?.(), ...passthrough(['width', 'style', 'bgcolor']), valign: enumAttr('valign', VALIGN) };
   }
 });

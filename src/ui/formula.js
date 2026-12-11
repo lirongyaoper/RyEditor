@@ -9,7 +9,7 @@
  * 对话框 = 输入框 + 符号面板(点选即写入 LaTeX)+ 实时预览;Ctrl/⌘+Enter 确认。
  */
 import { h, dialog, toast, field } from './dom.js';
-import { katexReady, loadKatex } from './katex.js';
+import { katexReady, loadKatex, MAX_TEX_CHARS } from './katex.js';
 import { MATH_TYPES } from './math-nodeview.js';
 import { isBlankParagraph, slotRange, settleAfterBlock } from './insert-slot.js';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
@@ -82,6 +82,8 @@ function findNode(doc, node) {
  * @returns {number|null} 公式节点位置
  */
 export function applyMath(ed, tex, block, editing, placement) {
+  /* 只读实例 / 已销毁:不动作(2026-12-12 审计。ProseMirror 的 editable:false 只拦用户输入,拦不住自己派发的事务) */
+  if (!ed || ed.isDestroyed || ed.isEditable === false) return null;
   const wantBlock = !!block;
   let result = null;
   ed.chain().focus().command(({ tr }) => {
@@ -209,6 +211,12 @@ export function openFormulaDialog(target, opts) {
         .catch(() => { if (seq === renderSeq) { preview.textContent = '公式引擎加载失败,无法预览(不影响插入)'; preview.classList.add('lry-formula-error'); } });
       return;
     }
+    /* 超长源码不交给 KaTeX(见 katex.js 的 MAX_TEX_CHARS);确定时同样拦下 */
+    if (tex.length > MAX_TEX_CHARS) {
+      preview.textContent = '公式源码超过 ' + MAX_TEX_CHARS + ' 个字符,无法渲染——请检查是否误粘贴了大段文字';
+      preview.classList.add('lry-formula-error');
+      return;
+    }
     try {
       preview.innerHTML = '';
       const span = document.createElement('span');
@@ -269,6 +277,7 @@ export function openFormulaDialog(target, opts) {
   const confirm = () => {
     const tex = ta.value.trim();
     if (!tex) { toast('请输入公式', 'error'); return false; }
+    if (tex.length > MAX_TEX_CHARS) { toast('公式源码超过 ' + MAX_TEX_CHARS + ' 个字符,请检查是否误粘贴了大段文字', 'error'); return false; }
     /* 命令被拒时保持打开、LaTeX 不丢(2026-12-08 审计):此前无论如何都关——光标在代码块里选"行内公式",
        提示"代码块内不能插入行内公式"的同时对话框没了,刚敲的公式跟着没了 */
     const applied = applyMath(ed, tex, block, editing, opts.blockPos === undefined ? null : { blockPos: opts.blockPos });
@@ -278,6 +287,7 @@ export function openFormulaDialog(target, opts) {
     return true;
   };
   const api = dialog({
+    owner: ed.lryInst || null,
     title: editing ? '编辑公式' : '插入公式', width: '560px',
     body: h('div', { class: 'lry-formula' },
       field('LaTeX 源码', ta),

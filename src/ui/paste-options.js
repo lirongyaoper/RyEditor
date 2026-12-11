@@ -54,7 +54,9 @@ export function trackPaste(trs, st) {
   const next = { note: st.note, pending: st.pending, batch: st.batch };
   const root = trs.length ? (trs[0].getMeta('appendedTransaction') || trs[0]) : null;
   next.batch = root;
-  if (next.pending) {
+  /* 这一批里带粘贴标记、改了文档的那笔事务(粘贴落地)的下标;-1 = 这一批不是粘贴落地 */
+  const pasteIdx = trs.findIndex((t) => t.docChanged && isPasteTr(t));
+  if (next.pending && (pasteIdx < 0 || root === st.batch)) {
     let { from, to } = next.pending;
     const sameBatch = !!root && root === st.batch;
     for (const tr of trs) {
@@ -68,10 +70,15 @@ export function trackPaste(trs, st) {
     next.pending = { ...next.pending, from, to };
     return next;
   }
+  if (next.pending) {
+    /* 上一次的浮条还开着又贴了一次(2026-12-12 审计):旧浮条作废,这一批按新的粘贴落地处理。
+       此前走到这里连同刚由 paste 事件记下的剪贴板一并清空——第二次粘贴永远拿不到自己的浮条 */
+    next.pending = null;
+  }
   const note = next.note;
   if (!note) return next;
   if (Date.now() - note.at > WINDOW_MS) { next.note = null; return next; }
-  const idx = trs.findIndex((t) => t.docChanged && isPasteTr(t));
+  const idx = pasteIdx;
   if (idx < 0) {
     /* 这一批改了文档,却不是粘贴落地——Ctrl+Shift+V 纯文本、纯文本模式、选中文字贴网址转链接,这几条路径
        自己发事务、不带粘贴标记。剪贴板记录到此作废:否则它会滞留到时间窗结束,被之后一次带粘贴标记的

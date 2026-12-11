@@ -25,7 +25,7 @@ import { MATH_TYPES } from './math-nodeview.js';
 import { openFormulaDialog, setMathForm } from './formula.js';
 import { openBookmarkDialog, openRenameTabDialog } from './block-dialogs.js';
 import { findTabsAt } from '../extensions/tabs.js';
-import { footnoteContextAt, jumpToFootnoteDef, jumpToFootnoteRef, removeFootnoteAndRenumber } from './footnote.js';
+import { footnoteContextAt, jumpToFootnoteDef, jumpToFootnoteRef, removeFootnoteAndRenumber, fnN } from './footnote.js';
 
 /* ---------------- 判定(纯函数) ---------------- */
 
@@ -161,7 +161,7 @@ export function resolveContext(ed) {
     if (name === 'image') return { type: 'image', pos: selection.from };
     if (MATH_TYPES.indexOf(name) >= 0) return { type: 'math', pos: selection.from };
     if (name === 'lryBookmark') return { type: 'bookmark', pos: selection.from, href: selection.node.attrs.href || '' };
-    if (name === 'lryFnSup') return { type: 'footnote', kind: 'ref', n: parseInt(selection.node.attrs.n, 10) || 1, pos: selection.from };
+    if (name === 'lryFnSup') return { type: 'footnote', kind: 'ref', n: fnN(selection.node.attrs), pos: selection.from };
     return null;
   }
   if (selection.empty) {
@@ -315,6 +315,7 @@ function imageTools(inst) {
     const altIn = textField('替代文本(读屏/图裂时显示)', n ? n.attrs.alt || '' : '');
     const titleIn = textField('描述(鼠标悬停提示)', n ? n.attrs.title || '' : '');
     dialog({
+      owner: inst,
       title: '图片说明', width: '420px',
       body: h('div', null, field('替代文本', altIn), field('描述', titleIn)),
       onOk() { set({ alt: altIn.value.trim() || null, title: titleIn.value.trim() || null }); }

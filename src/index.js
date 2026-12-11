@@ -4,6 +4,8 @@
  * 页面接入:
  *   LRYEditor.create({ mount:'#content_editor', textarea:'content', preset:'full',
  *                      value:'<p>初始</p>', wordCount:false, height:360 })
+ *   contentMarks:true  把 [hide]…[/hide] [login]…[/login] [points=N]…[/points] 这类"可见性标记"画成徽标、给圈住的文字铺底
+ *                     (纯视图,不改正文;标记的解析由宿主系统自己做,2026-12-12)
  *   LRYEditor.get('content') → { getContent, getText, setContent, insertHtml,
  *                                on('contentChange'), ready, focus, sync, destroy }
  *
@@ -11,7 +13,7 @@
  *   - 每次 transaction 防抖 200ms 写回隐藏 textarea
  *   - 所在 form 的 submit 事件(捕获阶段)强制同步 flush
  */
-import { Editor } from '@tiptap/core';
+import { Editor, Extension } from '@tiptap/core';
 import { TextSelection, Selection } from '@tiptap/pm/state';
 import { Slice } from '@tiptap/pm/model';
 import { normalizeYuqueHtml } from './md/ensure.js';
@@ -77,6 +79,8 @@ import { LryCodeBlock, LryMathInline, LryMathBlock, LryFnSup, LryFnLabel, LryFoo
 import { LryTabs, LryTabsNav, LryTab, LryTabpane, activeTabIndex, findTabsAt } from './extensions/tabs.js';
 import { LryBookmark } from './extensions/bookmark.js';
 import { WritingMode } from './ui/writing-mode.js';
+import { tocPreviewPlugin } from './ui/toc-preview.js';
+import { contentMarksPlugin } from './ui/content-marks.js';
 import { mountWritingMode } from './ui/writing-mode.js';
 import { insertFootnote, removeFootnoteAndRenumber, jumpToFootnoteDef, jumpToFootnoteRef, nextFootnoteNumber, footnoteContextAt } from './ui/footnote.js';
 import { mergeDirection, splitCellByDir } from './ui/toolbar.js';
@@ -90,7 +94,7 @@ import { mountPasteOptions, trackPaste, changedRangeOf, pasteOptionsOf, selectPa
 import { handleTsvPaste, parseDelimited, tsvTableJson } from './md/tsv.js';
 import { markdownToHtml, htmlToMarkdown } from './md-core/index.js';
 import { LryTable, LryTableRow, LryTableCell, LryTableHeader, LryTableResize } from './extensions/table.js';
-import { normalizeLegacyHtml } from './legacy/normalize.js';
+import { normalizeLegacyHtml, padListLeadHtml } from './legacy/normalize.js';
 import { postprocessOutput } from './legacy/serialize.js';
 import { TOOLBAR_FULL, TOOLBAR_MINI } from './config.js';
 import { mountToolbar, typesetOptions, applyAutoTypeset } from './ui/toolbar.js';
@@ -98,7 +102,7 @@ import { DIALOGS, filterShortcuts, SHORTCUT_GROUPS } from './ui/dialogs.js';
 import { mountBubbleMenu } from './ui/bubble.js';
 import { openColorPanel } from './ui/color.js';
 import { uploadFile, isImageFile, isRemoteImage, replaceImageSrc, transferRemoteImages } from './upload.js';
-import { toast, popover, closePopover, h, copyText } from './ui/dom.js';
+import { toast, popover, closePopover, closeDialogsOf, registerUiOwner, h, copyText } from './ui/dom.js';
 import { mountMarkdownMode } from './md/mode.js';
 import { mountSlashMenu } from './md/slash-menu.js';
 import {
@@ -148,7 +152,7 @@ import { svgForExport, isSvgImageTextUnsafe } from './diagram/export.js';
 import { TOOL_ICON, TOOLS } from './diagram/canvas-tools.js';
 import './styles/lry-editor.css';
 
-export const VERSION = '1.9.0';
+export const VERSION = '1.10.0';
 
 function buildExtensions(options) {
   return [
@@ -186,6 +190,13 @@ function buildExtensions(options) {
     LryTaskList, LryTaskItem, RowHandle,
     OutlinePanel,
     WritingMode,
+    /* 目录块实时预览 + 论坛可见性标记可视化(2026-12-12,都是纯视图装饰,见 ui/toc-preview.js、ui/content-marks.js) */
+    Extension.create({
+      name: 'lryContentPreview',
+      addProseMirrorPlugins() {
+        return [tocPreviewPlugin(), ...(options.contentMarks ? [contentMarksPlugin()] : [])];
+      }
+    }),
     /* 块级 */
     LryParagraph, LryHeading, LryBlockquote, BlockStyleCommands, PageBreak,
     FirstLineIndent,
@@ -233,6 +244,18 @@ function wireStatusbar(inst) {
   const wcEl = inst.wrapper.querySelector('.lry-wordcount');
   /* 未设 maximumWords 时 CharacterCount 无上限,状态栏不得虚标「/10000」并超限标红(2026-12-09 审计) */
   const limit = inst.options.maximumWords || 0;
+  /* 本次写作(2026-12-12):这一回打开编辑器之后新写进去的字数、从落第一个字起的用时。只累计"变多"的部分
+     (删改不倒扣、粘贴进来的算数),给"今天写了多少"一个直观的数 */
+  const session = { added: 0, since: 0 };
+  let lastCount = ed.storage.characterCount ? ed.storage.characterCount.characters() : 0;
+  const track = () => {
+    const n = ed.storage.characterCount ? ed.storage.characterCount.characters() : 0;
+    if (n > lastCount) {
+      session.added += n - lastCount;
+      if (!session.since) session.since = Date.now();
+    }
+    lastCount = n;
+  };
   const sync = () => {
     if (pathEl) {
       const { $from } = ed.state.selection;
@@ -252,8 +275,10 @@ function wireStatusbar(inst) {
     }
   };
   ed.on('selectionUpdate', sync);
+  ed.on('update', track);
   ed.on('update', sync);
   sync();
+  inst._writingSession = session;
 }
 
 /* ---------- 文末空白区点击(2026-11-24) ----------
@@ -311,7 +336,8 @@ function wireStats(inst) {
   wcEl.title = '点击查看详细统计';
   wcEl.addEventListener('click', () => {
     /* 先关闭上次面板:popover 单例会自行处理 */
-    popover(wcEl, renderStatsPanel(inst.editor.state.doc), { className: 'lry-stats-pop' });
+    const panel = renderStatsPanel(inst.editor.state.doc, inst._writingSession);
+    popover(wcEl, panel, { className: 'lry-stats-pop', onClose: () => { if (panel.stopClock) panel.stopClock(); } });
   });
 }
 
@@ -402,7 +428,9 @@ function wirePasteAndDrop(inst) {
     if (html.indexOf('task-list-item') >= 0 || /data-type="taskList"/i.test(html)) {
       try { return normalizeYuqueHtml(html); } catch (e) { return html; }
     }
-    return html;
+    /* 贴进来的列表项以代码块 / 表格打头(别处复制的 Markdown 渲染结果很常见):补上占位段落,
+       不然这些块在解析时逃出列表项、留下空 li(2026-12-12 审计) */
+    return html.indexOf('<li') >= 0 ? padListLeadHtml(html) : html;
   };
   /* 粘贴进来的第一个块是列表时,不让片段开头"敞开"(2026-12-08 审计):ProseMirror 对开头敞开的列表片段,
      会把第一项的文字并进光标所在的那一段——任务清单的第一项就这样退化成普通文字、勾选态丢失,
@@ -669,6 +697,10 @@ const FULL_BUBBLE_TOOLS = [
 
 function create(options) {
   if (!options || typeof options !== 'object') throw new Error('[lry-editor] create 需要传入配置对象');
+  /* 页面默认项(2026-12-12):经 form::editor 这类"没有传参入口"的方式创建的实例,宿主页面可以先声明
+     window.LRY_EDITOR_DEFAULTS = { contentMarks: true },本页之后创建的编辑器都以它为默认;逐次调用传入的配置优先 */
+  const defaults = typeof window !== 'undefined' ? window.LRY_EDITOR_DEFAULTS : null;
+  if (defaults && typeof defaults === 'object') options = Object.assign({}, defaults, options);
   /* 上传前图片压缩的阈值按实例配置刷新(见 ui/image-compress.js) */
   setImageCompressOptions(options.compressImage);
   /* 上传时按实例取(各实例各用各的 create 配置) */
@@ -708,8 +740,12 @@ function create(options) {
   /* 正文域原本的内联 display(2026-12-09 审计):display:none 与 lry-editor-field 都是这里加上的,
      destroy() 要原样撤掉——此前销毁后表单域仍是隐藏的,宿主想退回普通 textarea 时用户看不到它 */
   const taDisplay = textarea.style.display;
+  /* 隐藏域带 required 会阻断原生表单提交(浏览器要求不可聚焦的必填域有值才能交互式提交:整单被拦、点提交没反应)。
+     lite 版 2026-12-09 已处理,full 版一直没同步(2026-12-12 审计);destroy() 时原样加回 */
+  const taRequired = textarea.hasAttribute('required');
   textarea.style.display = 'none';
   textarea.classList.add('lry-editor-field');
+  textarea.removeAttribute('required');
 
   /* 同名字段允许多个并存实例(既有契约:草稿键/折叠记录按实例序号区分,见 run-v20 I / run-v21 J9)。
      注册表按名取回的是最后创建的那个;重复 init 前请先 destroy 旧实例 */
@@ -734,6 +770,7 @@ function create(options) {
       if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
       textarea.style.display = taDisplay || '';
       textarea.classList.remove('lry-editor-field');
+      if (taRequired) textarea.setAttribute('required', '');
     }
     throw e;
   }
@@ -743,7 +780,9 @@ function create(options) {
   editor = new Editor({
     element: contentEl,
     extensions: buildExtensions(options),
-    content: normalizeLegacyHtml(options.value || textarea.value || '', doc),
+    /* 初值:传了 value 就用它(数字 0 也是内容——此前被 `|| ''` 吞掉后落回正文域的旧内容,2026-12-12 审计);
+       不传或传空串才取正文域 */
+    content: normalizeLegacyHtml(options.value === undefined || options.value === '' ? (textarea.value || '') : options.value, doc),
     editable: options.readonly !== true,
     editorProps: {
       /* 中文输入法回车/退格更贴合旧习惯;基础样式内联防 iOS 聚焦缩放 */
@@ -819,7 +858,13 @@ function create(options) {
     /* 全屏态下销毁(2026-12-08 审计):不先退全屏的话 body 的 overflow 永久留在 hidden、页面再不能滚动,
        挂在 document 上的 Esc 监听也摘不掉 */
     if (I.wrapper && I.wrapper.classList.contains('lry-fullscreen') && I._toggleFullscreen) step(() => I._toggleFullscreen());
-    step(closePopover); /* 开着中的表情面板 / 行柄菜单 / 取色面板等是模块级单例:实例没了得由这里收掉,否则悬在页面上 */
+    /* 开着中的表情面板 / 行柄菜单 / 取色面板等是模块级单例:实例没了得由这里收掉,否则悬在页面上。
+       按归属关:同页别的实例开着的面板不动(2026-12-12 审计,销毁 B 曾把关掉 A 的面板) */
+    step(() => closePopover(instance));
+    /* 实例自己开着的对话框(链接 / 图片 / AI 面板 / 历史版本…)一并关掉:此前只收弹层不收对话框——
+       浮层留在页面上、AI 面板的流还在拉,再点「确定」命令落在已销毁的编辑器上静默无效(2026-12-12 审计) */
+    step(() => closeDialogsOf(instance));
+    step(() => I._unregUiOwner && I._unregUiOwner());
     if (submitHandler && form) step(() => {
       form.removeEventListener('submit', submitHandler, true);
       unhookNativeSubmit(form, submitHandler);
@@ -839,13 +884,16 @@ function create(options) {
     step(() => I._endClickCleanup && I._endClickCleanup()); /* 文末空白区点击监听 */
     step(() => I._autosaveCleanup && I._autosaveCleanup()); /* 自动保存的 pagehide 与表单 submit 监听(它平时靠包一层 destroy 来摘) */
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
-    /* 回滚时正文域不能动:里面是页面原有的内容,写回会把它换成编辑器加工过的版本 */
-    if (!rollback) flush();
+    /* 回滚时正文域不能动:里面是页面原有的内容,写回会把它换成编辑器加工过的版本。
+       只读实例也不写回(2026-12-12 审计):它从不编辑,写回的只是"载入归一化 + 输出后处理"的产物——
+       宿主没让编辑器改内容,销毁时正文域却被换了形态(如 <a name="top">返回顶部</a> 变成 <a name="top"></a>返回顶部) */
+    if (!rollback && !(I.options && I.options.readonly === true)) flush();
     if (editor && !editor.isDestroyed) editor.destroy();
     if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
     /* 正文域还原:页面原本就隐藏的(服务端输出时就带 display:none)保持隐藏,原本可见的重新可见 */
     textarea.style.display = taDisplay || '';
     textarea.classList.remove('lry-editor-field');
+    if (taRequired) textarea.setAttribute('required', '');
   };
 
   /* ---------- 事件桥:contentChange(旧页面脚本兼容事件名) ---------- */
@@ -879,7 +927,7 @@ function create(options) {
     getContentTxt() { return this.getText(); },
     setContent(html) {
       if (instance._destroyed) { textarea.value = postprocessOutput(normalizeLegacyHtml(html, doc), doc); return; }
-      editor.commands.setContent(normalizeLegacyHtml(html || '', doc));
+      editor.commands.setContent(normalizeLegacyHtml(html == null ? '' : html, doc));
       /* 分栏开着时,源码栏里挂起的转换任务会把这份新内容又换成旧源码(2026-12-08 审计) */
       if (instance.mdApi && instance.mdApi.isActive() && instance.mdApi.resetFromEditor) instance.mdApi.resetFromEditor();
       flush();
@@ -909,6 +957,8 @@ function create(options) {
   };
     /* 画板等 NodeView 只拿得到 Tiptap 的 editor:留一个引用让它找得回实例(上传图片要 inst.options.module、开图片对话框要 inst) */
   Object.defineProperty(editor, 'lryInst', { value: instance, configurable: true });
+  /* 弹层 / 对话框按归属关闭用(ui/dom.js) */
+  instance._unregUiOwner = registerUiOwner(instance);
 
   /* 粘贴选项浮条(2026-12-09 v1.9.0):要在 wirePasteAndDrop 之前挂上——粘贴落地后它得先于
      "粘贴后自动排版"拿到那次事务算出落地区间,随后排版那一笔才能按区间映射过去 */
@@ -921,14 +971,17 @@ function create(options) {
   mountToolbar(instance);
   wireStatusbar(instance);
   mountMarkdownMode(instance);
-  mountSlashMenu(instance);
+  /* 斜杠面板只给可编辑实例装配(2026-12-12 审计):只读实例打不了字,面板却照常装配着——
+     接口插入的行首「/」会把它弹出来,面板项在只读下静默无效 */
+  if (options.readonly !== true) mountSlashMenu(instance);
   mountAiPanel(instance);
   mountOutlinePanel(instance);
   /* 标题板块折叠:对回上次留下的折叠记录(readonly 态不折叠也不读记录) */
   if (options.readonly !== true) mountHeadingFold(instance);
   mountAutosave(instance);
-  /* 查找替换浮动条(2026-11-23):readonly 态不挂(无可编辑内容) */
-  if (options.readonly !== true) mountFindReplace(instance);
+  /* 查找替换浮动条(2026-11-23)。只读实例也装配,按"只能查找"工作(2026-12-12 审计):此前只读不装配,
+     而 Ctrl+F / Ctrl+H 的分发照样拦掉浏览器原生查找——预览 / 查看场景里按 Ctrl+F 什么都不发生 */
+  mountFindReplace(instance);
   wireStats(instance);
   /* 划词浮动工具条(2026-11-21)与上下文工具条(2026-11-23):readonly 态不装配 */
   if (options.readonly !== true) {
@@ -1036,6 +1089,10 @@ export const LRYEditorAPI = {
 /* IIFE 直挂全局(页面 script 标签引入场景) */
 if (typeof window !== 'undefined') {
   window.LRYEditor = window.LRYEditor || {};
+  /* 同一个页面把脚本引了两次(两个编辑器各带一次 isload)时,第二次不再重复定义(2026-12-12 审计):
+     此前只有 _internals 有这道守卫——create / get / instances 被第二份 bundle 的闭包整体替换,
+     第一份里创建的实例还活着,LRYEditor.get(字段名) 却取不到它(注册表换成了第二份的空表) */
+  if (!Object.prototype.hasOwnProperty.call(window.LRYEditor, 'create')) {
   window.LRYEditor.VERSION = VERSION;
   window.LRYEditor.create = create;
   window.LRYEditor.get = (name) => instances.get(name) || null;
@@ -1043,8 +1100,7 @@ if (typeof window !== 'undefined') {
   window.LRYEditor.instances = instances;
   /* 纯逻辑钩子(判定/匹配/排版/导出等无 DOM 依赖的函数):供回归测试直接断言。
      不是公开 API,随时可能调整,业务代码勿依赖 */
-  /* 同一个页面把脚本引了两次(两个编辑器各带一次 isload)时,第二次不再重复定义 */
-  if (!Object.prototype.hasOwnProperty.call(window.LRYEditor, '_internals')) Object.defineProperty(window.LRYEditor, '_internals', {
+  Object.defineProperty(window.LRYEditor, '_internals', {
     value: {
       resolveContext, contextTools, collectMatches, typesetDoc, indentCode,
       computeStats, buildDocument, absoluteUrls, setCellBackground, cellBackgroundAt,
@@ -1089,11 +1145,13 @@ if (typeof window !== 'undefined') {
     },
     enumerable: false
   });
-  /* 适配器全局入口(开源版):LRYEditor.setAdapter(...) / createUrlAdapter */
+  }
+  /* 适配器全局入口(开源版):LRYEditor.setAdapter(...) / createUrlAdapter / memoryAdapter */
   import('./adapters.js').then((m) => {
     window.LRYEditor.setAdapter = m.setAdapter;
     window.LRYEditor.createUrlAdapter = m.createUrlAdapter;
     window.LRYEditor.memoryAdapter = m.memoryAdapter;
   });
+  /* 宿主页面可能有先于本 bundle 执行的内联初始化脚本,靠本事件解锁 */
   try { window.dispatchEvent(new Event('lry-editor-ready')); } catch (e) { /* IE 兜底忽略 */ }
 }

@@ -8,6 +8,7 @@
  * - readonly 态不装配;表单提交清空工作草稿;销毁时解绑 submit 监听
  */
 import { h, dialog, toast } from './dom.js';
+import { hookNativeSubmit, unhookNativeSubmit } from './native-submit.js';
 
 export const SNAP_MAX_COUNT = 5;
 export const SNAP_MAX_BYTES = 2 * 1024 * 1024;
@@ -27,19 +28,25 @@ export function shouldTakeSnapshot(lastSnap, html, textLen, now) {
   return false;
 }
 
-/** 纯函数:按最大条数与最大字节预算裁剪快照列表(数组按时间新→旧排列) */
+/** 一份快照占多少字节(近似:按 UTF-16 每字符 2 字节,再加元信息的零头) */
+function snapBytes(snap) {
+  return 160 + 2 * (String(snap && snap.html || '').length + String(snap && snap.note || '').length);
+}
+
+/** 纯函数:按最大条数与最大字节预算裁剪快照列表(数组按时间新→旧排列)。
+    2026-12-12 审计:以前循环里每丢一份就把整张表 JSON.stringify 一遍重来——长文(2MB 一份)时每裁一次上百毫秒。
+    现在每份只量一次,按累计字节裁 */
 export function pruneSnapshots(list, maxCount, maxBytes) {
   const cap = maxCount || SNAP_MAX_COUNT;
   const budget = maxBytes || SNAP_MAX_BYTES;
   const out = Array.isArray(list) ? list.slice(0, cap) : [];
-  while (out.length > 1) {
-    let bytes = 0;
-    try { bytes = JSON.stringify(out).length * 2; } catch (e) { bytes = 0; }
-    if (bytes <= budget) break;
-    out.pop();
-  }
+  while (out.length > 1 && out.reduce((sum, s) => sum + snapBytes(s), 0) > budget) out.pop();
   return out;
 }
+
+/* 单份草稿的体积上限:localStorage 整个站点一般只有 5MB(按 UTF-16 算),一份草稿超过 200 万字符(约 4MB)
+   时必然写不进去,不去白写——每次写失败都是同步 I/O,还要吞一个异常 */
+const MAX_DRAFT_CHARS = 2000000;
 
 function fmtTime(ts) {
   const d = new Date(ts);
@@ -84,6 +91,8 @@ export function mountAutosave(inst) {
     /* 超配额时逐条丢最旧版本重试 */
     while (pruned.length && !writeJson(snapKey, pruned)) pruned.pop();
     if (!pruned.length) { try { localStorage.removeItem(snapKey); } catch (e) { /* ignore */ } }
+    /* 一份都没能写进去不能一声不吭(2026-12-12 审计):状态栏写着"历史版本",用户以为有兜底,其实什么都没留下 */
+    if (arr.length && !pruned.length) warnQuota();
     return pruned;
   };
   const pushSnap = (html, len, note) => {
@@ -95,6 +104,14 @@ export function mountAutosave(inst) {
   const save = () => {
     const html = inst.editor.getHTML();
     const len = inst.editor.getText().replace(/\s+/g, '').length;
+    /* 超长文稿的草稿放不进浏览器本地存储(2026-12-12 审计):不白写,提示一次"这份文稿没有草稿兜底" */
+    if (html.length > MAX_DRAFT_CHARS) {
+      if (!draftTooBigWarned) {
+        draftTooBigWarned = true;
+        toast('这篇内容太长(' + Math.round(html.length / 10000) + ' 万字符),浏览器本地存储放不下草稿:自动保存的草稿与历史版本对本篇不可用,请及时提交内容', 'error');
+      }
+      return;
+    }
     /* 正文被清空时不拿空内容覆盖旧草稿(2026-12-08 审计):以前全选删除重写,2 秒后草稿就成了一篇空文档——
        清空前的内容找不回来,下次打开还会弹"恢复"条,一点就把库里正文顶成空的 */
     if (!len) return;
@@ -106,10 +123,11 @@ export function mountAutosave(inst) {
       syncHistBtn();
     }
   };
+  let draftTooBigWarned = false;
   const warnQuota = () => {
     if (quotaWarned) return;
     quotaWarned = true;
-    toast('本地草稿保存失败:浏览器本地存储空间已满,请及时提交内容', 'error');
+    toast('本地草稿 / 历史版本保存失败:浏览器本地存储空间已满,请及时提交内容', 'error');
   };
   const onUpdate = () => {
     if (timer) clearTimeout(timer);
@@ -250,7 +268,7 @@ export function mountAutosave(inst) {
       const target = container.querySelector('.lry-snap-item .lry-snap-acts button') || container.querySelector('.lry-snap-top button');
       if (target) { try { target.focus({ preventScroll: true }); } catch (e) { try { target.focus(); } catch (e2) { /* ignore */ } } }
     };
-    const dlgApi = dialog({ title: '本地历史版本', width: '560px', noFooter: true, body: container });
+    const dlgApi = dialog({ owner: inst, title: '本地历史版本', width: '560px', noFooter: true, body: container });
     render();
   };
 
@@ -284,6 +302,11 @@ export function mountAutosave(inst) {
      那时 defaultPrevented 一定是 false,只能等冒泡阶段(晚于表单自己的 onsubmit)再看 */
   const onSubmitClear = (e) => { if (e && e.defaultPrevented) return; clearDraft(); };
   if (inst.form) inst.form.addEventListener('submit', onSubmitClear, false);
+  /* 脚本直接调原生 form.submit()(2026-12-12 审计):它不派发 submit 事件,上面的监听碰不到——提交成功后
+     最后 2 秒防抖窗口里的草稿还留在浏览器里,重开同一个编辑页误报"检测到未提交内容",点「恢复」
+     把已经提交进去的内容回退几个字。原生提交没有可被校验器拦下的事件,一律视为已提交 */
+  const onNativeSubmit = () => clearDraft();
+  if (inst.form) hookNativeSubmit(inst.form, onNativeSubmit);
   /* 清理挂在实例上,由实例的收尾函数(index.js 的 teardown)调用(2026-12-10 复审):此前是包一层 inst.destroy,
      创建中途失败的回滚不经过它,pagehide 与表单 submit 两个监听留在页面里 */
   inst._autosaveCleanup = () => {
@@ -291,6 +314,7 @@ export function mountAutosave(inst) {
     window.removeEventListener('pagehide', onPageHide);
     inst.editor.off('update', onUpdate);
     if (inst.form) inst.form.removeEventListener('submit', onSubmitClear, false);
+    if (inst.form) unhookNativeSubmit(inst.form, onNativeSubmit);
     if (histBtn && histBtn.parentNode) histBtn.remove();
   };
 }

@@ -41,9 +41,12 @@ export function focusDiagramAt(ed, pos) {
      (焦点原本不在本编辑器里时就会这样)。隔两帧再看一眼:焦点确实落回了正文才交还给画布;
      用户已经点到别处的不动 */
   const again = () => { if (!ed.isDestroyed && doc.activeElement === ed.view.dom) focus(); };
-  if (typeof ed.view.dom.ownerDocument.defaultView.requestAnimationFrame === 'function') {
-    const raf = () => ed.view.dom.ownerDocument.defaultView.requestAnimationFrame(again);
-    ed.view.dom.ownerDocument.defaultView.requestAnimationFrame(raf);
+  const win = doc.defaultView;
+  /* 窗口对象在这里一次取好;回调里先看实例还在不在(2026-12-12 审计):实例销毁后再访问 editor.view,
+    Tiptap 会抛 "The editor view is not available"——插入画板后当帧就被销毁(单页应用切页)时控制台一条异常 */
+  if (win && typeof win.requestAnimationFrame === 'function') {
+    const raf = () => { if (!ed.isDestroyed) win.requestAnimationFrame(again); };
+    win.requestAnimationFrame(raf);
   } else setTimeout(again, 60);
 }
 

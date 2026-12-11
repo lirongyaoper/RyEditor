@@ -109,6 +109,78 @@
 .lry-editor .ProseMirror .selectedCell { background: rgba(74, 158, 255, 0.12); }
 
 /* 契约节点的编辑态外观 */
+/* ---------- 目录块实时预览(2026-12-12,ui/toc-preview.js) ----------
+   外观与前台渲染器 rybase/resources/css/lry-content-render.css 的 .lry-toc-* 是同一套(改一边要同步另一边)。
+   目录块本体是 <p class="lry-toc">[TOC]</p>:块里的 [TOC] 文字照旧可编辑(删掉它这个块就没了),显示成小字灰色;
+   预览是块内的一枚控件,不进存库内容 */
+.lry-editor .ProseMirror p.lry-toc {
+  margin: 14px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #98a1ad;
+}
+.lry-editor .ProseMirror .lry-toc-box {
+  display: block;
+  margin: 0 0 4px;
+  padding: 12px 16px;
+  border: 1px solid rgba(127, 127, 127, .25);
+  border-radius: 8px;
+  background: rgba(127, 127, 127, .05);
+  color: #30343b;
+  font-size: 14px;
+  line-height: 1.6;
+  cursor: default;
+  user-select: none;
+}
+.lry-editor .ProseMirror .lry-toc-title { font-weight: 600; margin: 0 0 8px; font-size: 15px; }
+.lry-editor .ProseMirror .lry-toc-list { display: flex; flex-direction: column; gap: 2px; }
+.lry-editor .ProseMirror .lry-toc-item {
+  display: block;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1.8;
+  opacity: .85;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.lry-editor .ProseMirror .lry-toc-item:hover { opacity: 1; color: #1a66d6; }
+.lry-editor .ProseMirror .lry-toc-item.lry-toc-l1 { font-weight: 600; }
+.lry-editor .ProseMirror .lry-toc-item.lry-toc-l2 { padding-left: 1.2em; }
+.lry-editor .ProseMirror .lry-toc-item.lry-toc-l3 { padding-left: 2.4em; }
+.lry-editor .ProseMirror .lry-toc-item.lry-toc-l4 { padding-left: 3.6em; }
+.lry-editor .ProseMirror .lry-toc-item.lry-toc-l5 { padding-left: 4.8em; }
+.lry-editor .ProseMirror .lry-toc-item.lry-toc-l6 { padding-left: 6em; }
+.lry-editor .ProseMirror .lry-toc-empty { color: #999; font-size: 13px; }
+
+/* ---------- 论坛可见性标记(ui/content-marks.js,宿主页声明 contentMarks:true 才有) ----------
+   [hide] / [login] / [points=N] 的标签文字画成小徽标,圈住的文字铺浅底;没配对的标签标红。纯视图,不改文档 */
+.lry-editor .ProseMirror .lry-mark-tag {
+  font: 500 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: #fff4e0;
+  color: #8a5300;
+  border: 1px solid #f3d19e;
+  border-radius: 4px;
+  padding: 0 5px;
+  margin: 0 2px;
+}
+.lry-editor .ProseMirror .lry-mark-tag.lry-mark-points { background: #eef3ff; color: #2b4fb8; border-color: #c3d1f5; }
+.lry-editor .ProseMirror .lry-mark-range { background: rgba(255, 184, 0, .10); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.lry-editor .ProseMirror .lry-mark-range.lry-mark-points { background: rgba(60, 110, 240, .08); }
+.lry-editor .ProseMirror .lry-mark-label {
+  display: inline-block;
+  margin-right: 6px;
+  font: 600 12px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #8a5300;
+  background: #ffe9c2;
+  border-radius: 10px;
+  padding: 0 8px;
+  vertical-align: baseline;
+  white-space: nowrap;
+  user-select: none;
+}
+.lry-editor .ProseMirror .lry-mark-label.lry-mark-points { color: #2b4fb8; background: #dfe8ff; }
+.lry-editor .ProseMirror .lry-mark-tag.lry-mark-orphan { color: #d4380d; background: #fff1ec; border-color: #ffbb96; text-decoration: underline dotted; cursor: help; }
+
 .lry-editor .ProseMirror .lry-pagebreak {
   position: relative;
   border-top: 2px dashed #b9c0cc;
@@ -488,7 +560,13 @@ textarea.lry-input { resize: vertical; }
 /* ================= 语雀式多文稿块·编辑态(2026-11-15) ================= */
 /* 代码块增强:顶栏+行号 */
 .lry-codebox { border: 1px solid #dfe3ea; border-radius: 8px; overflow: hidden; }
-.lry-codebox > .ProseMirror, .lry-editor .ProseMirror .lry-codebox pre { margin: 0; }
+.lry-editor .ProseMirror .lry-codebox pre {
+  margin: 0;
+  /* 不自动换行的代码块与前台同一口径(2026-12-12 审计):前台默认横向滚动、勾了「换行」才折行;
+     编辑器此前不论开关一律折行,长行折成好几行后行号列与代码行对不上——写的时候和发出去的不一样 */
+  white-space: pre;
+}
+.lry-editor .ProseMirror .lry-codebox.lry-code-wrap pre { white-space: pre-wrap; word-break: break-word; }
 .lry-codebar { display: flex; justify-content: space-between; align-items: center; padding: 4px 12px; background: #eef1f6; border-bottom: 1px solid #e3e9f2; font-size: 12px; color: #5a626e; }
 .lry-codebar-copy { border: 0; background: transparent; color: #1a66d6; font-size: 12px; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
 .lry-codebar-copy:hover { background: #dceafe; }
@@ -1158,6 +1236,7 @@ body.lry-diagram-fs-on .lry-popover { z-index: 10080; }
 .lry-color-hex.lry-color-bad { border-color: #cf1322; }
 
 /* ---- 状态栏字数(可点击查看详情) ---- */
+.lry-stats-session { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #dfe3ea; }
 .lry-wordcount-btn { cursor: pointer; border-radius: 4px; padding: 0 4px; }
 .lry-wordcount-btn:hover { background: #e8ebf1; color: #333a46; }
 .lry-stats { min-width: 214px; }
@@ -1335,8 +1414,13 @@ body.lry-diagram-fs-on .lry-popover { z-index: 10080; }
 }
 .lry-codebar-btn:hover { color: #1a66d6; border-color: #b7c8e6; }
 .lry-codebar-btn-on { background: #dceafe; color: #1a66d6; border-color: #b7c8e6; }
-.lry-codebox.lry-code-wrap pre { white-space: pre-wrap; word-break: break-word; }
 .lry-codebox.lry-code-wrap .lry-codegutter { display: none; }
+/* 顶栏按钮:按图标盒居中。后台皮肤的 button{line-height:normal!important} 会把纯文字按钮的高度压矮(2026-12-12 审计) */
+.lry-codebar-btn, .lry-codebar-copy { display: inline-flex; align-items: center; justify-content: center; }
+.lry-codebar-lang.lry-codebar-readonly { cursor: default; }
+/* 主题下拉里的色块 */
+.lry-codetheme-list { max-height: 280px; }
+.lry-code-theme-sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid; margin-right: 7px; vertical-align: -2px; }
 
 /* ---- 选项卡块(编辑态:限定 .ProseMirror 内,避免撞到图片对话框的 .lry-tabs) ---- */
 .ProseMirror .lry-tabs { margin: 12px 0; border: 1px solid #dfe3ea; border-radius: 8px; overflow: hidden; }

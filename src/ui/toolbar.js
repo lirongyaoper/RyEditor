@@ -477,8 +477,10 @@ function autoTypesetPopover(inst, btn) {
 }
 
 /* ---------- 渲染 ---------- */
-/* 只读实例上仍然可用的按钮(不改文档的:全屏、预览、源码、打印、帮助、导出) */
-const READONLY_TOOLS = new Set(['fullscreen', 'preview', 'print', 'help', 'export', 'exportmd']);
+/* 只读实例上仍然可用的按钮(不改文档的:全屏、预览、源码、打印、帮助、导出)。
+   源码对话框在只读实例里是只读文本框、没有「确定」(dialogs.js 的 D.source),所以可以放行
+   (2026-12-12 审计:注释一直写着"源码可用",白名单里却没有它,点了被拦) */
+const READONLY_TOOLS = new Set(['fullscreen', 'preview', 'print', 'help', 'export', 'exportmd', 'source']);
 /* 自适应策略(2026-11-15 三轮):
    PC(≥1024):wrap 全量显示;
    移动端(<1024):wrap 多行显示,前 3 行直出,超出按钮加 .lry-tool-folded
@@ -630,16 +632,25 @@ export function mountToolbar(inst) {
     const folded = measureToolbar(bar, moreBtn);
     moreBtn.classList.toggle('lry-tool-none', isMobileLayout() && folded.length === 0);
   };
-  requestAnimationFrame(applyAdaptive);
-  setTimeout(applyAdaptive, 600); /* 字体加载后复测 */
-  let rzTimer = null;
+  /* 首帧与 600ms 后各量一次;三个定时句柄都记下来,实例销毁时一并清掉(2026-12-12 审计:
+     此前销毁后它们照常触发,对着已脱离页面的工具栏白量一遍) */
+  const timers = { raf: 0, now: 0, font: 0, rz: 0 };
+  const clearTimers = () => {
+    if (timers.raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(timers.raf);
+    clearTimeout(timers.now); clearTimeout(timers.font); clearTimeout(timers.rz);
+    timers.raf = timers.now = timers.font = timers.rz = 0;
+  };
+  timers.raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(applyAdaptive) : 0;
+  if (!timers.raf) timers.now = setTimeout(applyAdaptive, 16);
+  timers.font = setTimeout(applyAdaptive, 600); /* 字体加载后复测 */
   const onRz = () => {
-    if (rzTimer) clearTimeout(rzTimer);
-    rzTimer = setTimeout(applyAdaptive, 200);
+    if (timers.rz) clearTimeout(timers.rz);
+    timers.rz = setTimeout(applyAdaptive, 200);
   };
   window.addEventListener('resize', onRz);
   window.addEventListener('orientationchange', onRz);
   inst._toolbarAdaptiveCleanup = () => {
+    clearTimers();
     window.removeEventListener('resize', onRz);
     window.removeEventListener('orientationchange', onRz);
   };
@@ -687,19 +698,24 @@ export function mountToolbar(inst) {
   inst._toolbarSync = sync;
   sync();
 
-  /* 格式刷:拖选期间暂缓,等 mouseup 选区稳定后再应用;键盘/程序化选区则立即应用 */
+  /* 格式刷:拖选期间暂缓,等 mouseup 选区稳定后再应用;键盘/程序化选区则立即应用。
+     mousedown 必须在捕获阶段先记下"正在按下"(2026-12-12,内核升级后实测):ProseMirror 自己的 mousedown 处理器就挂在
+     这个元素的冒泡阶段,而且会当场改选区——prosemirror-view 1.44 起,紧接着上一次点击的按下算双击,按下即按词选中
+     (中文按 Intl.Segmenter 分词)。等冒泡到这边才标记就晚了:那笔选区已经把 selectionUpdate 发出去,
+     格式刷当场生效在刚选中的那个词上,随后拖出来的选区被丢掉(只刷了半句)。
+     "刚点一下定位、随即从那里拖选目标"是很自然的操作,撞上的就是这条路 */
   const onPainterDown = () => { if (inst._painter) inst._painterDragging = true; };
   const onPainterUp = () => {
     if (!inst._painterDragging) return;
     inst._painterDragging = false;
     setTimeout(() => engagePainter(inst), 0);
   };
-  ed.view.dom.addEventListener('mousedown', onPainterDown);
+  ed.view.dom.addEventListener('mousedown', onPainterDown, true);
   window.addEventListener('mouseup', onPainterUp);
   const prevCleanup = inst._toolbarAdaptiveCleanup;
   inst._toolbarAdaptiveCleanup = () => {
     if (prevCleanup) prevCleanup();
-    ed.view.dom.removeEventListener('mousedown', onPainterDown);
+    ed.view.dom.removeEventListener('mousedown', onPainterDown, true);
     window.removeEventListener('mouseup', onPainterUp);
   };
   ed.on('selectionUpdate', () => engagePainter(inst));

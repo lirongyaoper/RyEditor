@@ -104,6 +104,26 @@ export function fixedTopInset() {
   return Math.round(bottom);
 }
 
+/* ---------------- 弹层 / 对话框的归属(2026-12-12 审计) ----------------
+   弹层是模块级单例、对话框是模块级数组,都不知道自己是谁开的:
+   - 同页两个编辑器,A 开着行柄菜单,宿主销毁 B → A 的菜单被连带关掉;
+   - 对话框(链接 / 图片 / AI 面板…)开着时销毁实例 → 浮层留在页面上,AI 面板的流还在拉;再点「确定」,
+     命令落在已销毁的编辑器上静默无效,填的东西无声消失。
+   实例创建时把自己登记进来:弹层按"触发器在谁的外框里"记归属,对话框由调用方声明 owner;
+   销毁时只关自己的 */
+const owners = new Set();
+export function registerUiOwner(inst) {
+  owners.add(inst);
+  return () => owners.delete(inst);
+}
+/* 元素落在哪个已登记实例的外框里(没有返回 null) */
+function ownerOf(el) {
+  if (!el || typeof el !== 'object') return null;
+  let found = null;
+  owners.forEach((inst) => { if (!found && inst.wrapper && inst.wrapper.contains(el)) found = inst; });
+  return found;
+}
+
 /* ---------------- 弹层(下拉菜单/颜色面板/表情) ---------------- */
 let openPopover = null;
 /* 刚关闭的那个弹层的落位信息(触发它的元素 + 弹层自身的位置),给"触发器不可见"的新弹层兜底。
@@ -128,11 +148,14 @@ export function rememberPopoverPlace(el) {
   if (r) lastClosed = { at: Date.now(), trigger: null, self: r };
 }
 
-export function closePopover() {
+export function closePopover(owner) {
+  /* 只关自己的:传了 owner、而开着的弹层是别的实例开的 → 不动它(2026-12-12 审计:同页两个编辑器,
+     销毁 B 曾把 A 开着的行柄菜单 / 表情面板一并关掉) */
+  const p = openPopover;
+  if (owner && p && p.owner && p.owner !== owner) return;
   /* 先清引用再销毁:销毁会让弹层内持有焦点的元素同步触发 blur,若其 blur 处理里再次
      关闭弹层(取色器十六进制输入框"失焦即应用"即此情形),重入时引用已空 → 空操作;
      否则会对同一节点二次 removeChild 抛 NotFoundError(浏览器实测发现) */
-  const p = openPopover;
   openPopover = null;
   if (!p) return;
   lastClosed = { at: Date.now(), trigger: rectOf(p.triggerEl), self: rectOf(p.el) };
@@ -145,48 +168,68 @@ export function closePopover() {
  */
 export function popover(anchorEl, content, opts) {
   /* 触发器的位置要在关旧弹层之前量:触发器本身可能就在旧弹层里,旧弹层一关它就脱离文档 */
-  let rect = rectOf(anchorEl);
+  const live = rectOf(anchorEl);
+  /* 归属也要在关旧弹层之前认:同一个道理,旧弹层一关触发器就不在哪个实例的外框里了 */
+  const owner = ownerOf(anchorEl) || ownerOf(typeof document !== 'undefined' ? document.activeElement : null);
   closePopover();
   const onClose = opts && typeof opts.onClose === 'function' ? opts.onClose : null;
   const wrap = h('div', { class: 'lry-popover' + (opts && opts.className ? ' ' + opts.className : '') }, content);
   document.body.appendChild(wrap);
-  const isMobile = window.innerWidth <= 640;
-  if (opts && opts.at && !isMobile) {
-    const left0 = opts.at.x, top0 = opts.at.y;
-    let left = left0 + wrap.offsetWidth > window.innerWidth - 8 ? Math.max(8, left0 - wrap.offsetWidth) : Math.max(8, left0);
-    let top = top0 + wrap.offsetHeight > window.innerHeight - 8 ? Math.max(fixedTopInset() + 4, top0 - wrap.offsetHeight) : Math.max(fixedTopInset() + 4, top0);
-    wrap.style.left = left + 'px';
-    wrap.style.top = top + 'px';
-  } else if (isMobile) wrap.classList.add('lry-popover-sheet');
-  else {
-    /* 触发器不可见 / 已脱离文档:沿"是哪个弹层把它弹出来的"回落位——那个弹层的触发器
-       (「更多」按钮、行柄「+」)优先,其次那个弹层自身的位置(斜杠面板),都没有才退到
-       视口顶部居中。拿全 0 的矩形硬算,面板就钉在页面左上角 (8, 4) */
-    if (!rect) {
-      const lc = lastClosed;
-      rect = (lc && Date.now() - lc.at < 1000 && (lc.trigger || lc.self)) || null;
+  const at = opts && opts.at;
+  /* 触发器不可见 / 已脱离文档:沿"是哪个弹层把它弹出来的"回落位——那个弹层的触发器
+     (「更多」按钮、行柄「+」)优先,其次那个弹层自身的位置(斜杠面板),都没有才退到
+     视口顶部居中。拿全 0 的矩形硬算,面板会钉在页面左上角 (8, 4) */
+  let base = live;
+  if (!base) {
+    const lc = lastClosed;
+    base = (lc && Date.now() - lc.at < 1000 && (lc.trigger || lc.self)) || null;
+  }
+  /* 打开时的页面滚动量:页面滚动后弹层要跟着触发器走(弹层是 fixed 定位,不跟) */
+  const sx0 = window.scrollX || 0, sy0 = window.scrollY || 0;
+  const isMobile = () => window.innerWidth <= 640;
+  /* 落位。dx / dy = 页面相对打开时滚动了多少(内容上移了这么多,弹层也上移同样的量) */
+  const place = (dx, dy) => {
+    if (at && !isMobile()) {
+      const left0 = at.x - dx, top0 = at.y - dy;
+      let left = left0 + wrap.offsetWidth > window.innerWidth - 8 ? Math.max(8, left0 - wrap.offsetWidth) : Math.max(8, left0);
+      let top = top0 + wrap.offsetHeight > window.innerHeight - 8 ? Math.max(fixedTopInset() + 4, top0 - wrap.offsetHeight) : Math.max(fixedTopInset() + 4, top0);
+      wrap.style.left = left + 'px';
+      wrap.style.top = top + 'px';
+      return;
     }
+    if (isMobile()) { wrap.classList.add('lry-popover-sheet'); return; }
+    /* 现量触发器;它不可见(收进「更多」)或已脱离文档(行柄菜单里的项)就用打开时的矩形,再扣掉滚动量 */
+    const rect = rectOf(anchorEl) || (base && { left: base.left - dx, top: base.top - dy, right: base.right - dx, bottom: base.bottom - dy, width: base.width, height: base.height });
     if (!rect) {
       wrap.style.left = Math.max(8, Math.round((window.innerWidth - wrap.offsetWidth) / 2)) + 'px';
       wrap.style.top = (fixedTopInset() + 8) + 'px';
-    } else {
-      let left = Math.min(rect.left, window.innerWidth - wrap.offsetWidth - 8);
-      wrap.style.left = Math.max(8, left) + 'px';
-      /* 下方放不下(锚点贴近视口底部,如状态栏字数/末行按钮)且上方放得下 → 向上弹出。
-         原先一律向下,贴底的锚点弹出的面板会被视口裁掉(2026-11-24 浏览器实测发现) */
-      const below = rect.bottom + 4;
-      const above = rect.top - wrap.offsetHeight - 4;
-      wrap.style.top = (below + wrap.offsetHeight > window.innerHeight - 4 && above >= 4 ? above : below) + 'px';
+      return;
     }
-  }
+    let left = Math.min(rect.left, window.innerWidth - wrap.offsetWidth - 8);
+    wrap.style.left = Math.max(8, left) + 'px';
+    /* 下方放不下(锚点贴近视口底部,如状态栏字数/末行按钮)且上方放得下 → 向上弹出。
+       原先一律向下,贴底的锚点弹出的面板会被视口裁掉(2026-11-24 浏览器实测发现) */
+    const below = rect.bottom + 4;
+    const above = rect.top - wrap.offsetHeight - 4;
+    wrap.style.top = (below + wrap.offsetHeight > window.innerHeight - 4 && above >= 4 ? above : below) + 'px';
+  };
+  place(0, 0);
+  /* 页面滚动时跟着触发器走(2026-12-12 审计):弹层是 position:fixed,页面一滚触发器跟着内容走了,
+     弹层却钉在原处——菜单悬空指错地方(斜杠面板一直是跟着走的)。按帧合并,滚动中不反复读写布局 */
+  let rafId = 0;
+  const follow = () => {
+    const run = () => { rafId = 0; place((window.scrollX || 0) - sx0, (window.scrollY || 0) - sy0); };
+    if (rafId) return;
+    rafId = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : setTimeout(run, 0);
+  };
   const onDoc = (e) => {
     if (!wrap.contains(e.target) && (!anchorEl || (e.target !== anchorEl && !(anchorEl.contains && anchorEl.contains(e.target))))) closePopover();
   };  /* 滚动关闭策略:仅当滚动发生在弹层与触发器之外时关闭——
-     弹层自身滚动(菜单列表/颜色面板)与页面滚动(斜杠菜单跟随性)不关闭;
+     弹层自身滚动(菜单列表/颜色面板)与页面滚动(斜杠菜单跟随性)不关闭,后者改为跟着锚点走;
      编辑器内容区滚动会导致锚点错位,该场景关闭。 */
   const onScroll = (e) => {
     const t = e.target;
-    if (t === document || t === window) return; /* 页面级滚动:保持菜单 */
+    if (t === document || t === window) { follow(); return; } /* 页面级滚动:保持菜单并跟随 */
     if (wrap.contains(t)) return; /* 弹层自身滚动 */
     if (anchorEl && (t === anchorEl || (anchorEl.contains && anchorEl.contains(t)))) return;
     /* 其余元素(编辑器内容区等)滚动 → 关闭 */
@@ -215,8 +258,12 @@ export function popover(anchorEl, content, opts) {
   openPopover = {
     el: wrap,
     triggerEl: anchorEl,
+    owner,
+    /* 重新落位(弹层内容变了、高度变了之后调) */
+    place: () => place((window.scrollX || 0) - sx0, (window.scrollY || 0) - sy0),
     destroy() {
       destroyed = true;
+      if (rafId) { if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId); else clearTimeout(rafId); rafId = 0; }
       document.removeEventListener('mousedown', onDoc);
       if (typeof window.PointerEvent === 'function') document.removeEventListener('pointerdown', onDoc);
       document.removeEventListener('touchstart', onDoc);
@@ -260,10 +307,30 @@ export function copyText(text) {
   return fallback();
 }
 
+/* 富文本复制(2026-12-12):剪贴板里同时放 HTML 与纯文本——行柄「复制行 / 剪切行」用它,
+   贴回编辑器 / Word / 飞书时图片、链接、加粗、列表都还在(此前只写纯文本,复制一个带图的段落只剩文字)。
+   要浏览器支持多类型写入(Clipboard API 的 write,仅安全上下文);不支持就退回复制纯文本。
+ * @returns {Promise<'rich'|'plain'>} 实际写进去的是富文本还是纯文本 */
+export function copyRich(html, text) {
+  const w = typeof window !== 'undefined' ? window : null;
+  const plain = String(text == null ? '' : text);
+  if (w && w.navigator && w.navigator.clipboard && typeof w.navigator.clipboard.write === 'function' && typeof w.ClipboardItem === 'function' && typeof w.Blob === 'function') {
+    try {
+      const item = new w.ClipboardItem({
+        'text/html': new w.Blob([String(html == null ? '' : html)], { type: 'text/html' }),
+        'text/plain': new w.Blob([plain], { type: 'text/plain' })
+      });
+      return w.navigator.clipboard.write([item]).then(() => 'rich', () => copyText(plain).then(() => 'plain'));
+    } catch (e) { /* 退回纯文本 */ }
+  }
+  return copyText(plain).then(() => 'plain');
+}
+
 /**
- * opts: { title, body(元素/HTML), width, onOk, okText, cancelText, noFooter, onClose, fullscreenable }
+ * opts: { title, body(元素/HTML), width, onOk, okText, cancelText, noFooter, onClose, fullscreenable, owner }
  * 返回 { close, el, body }
  * onOk 返回 false(或 Promise 解析为 false / 拒绝)时保持打开;其余情况自动关闭。
+ * owner: 开着它的编辑器实例(见 closeDialogsOf)。
  */
 export function dialog(opts) {
   const prevFocus = typeof document !== 'undefined' ? document.activeElement : null;
@@ -352,12 +419,16 @@ export function dialog(opts) {
   };
   document.addEventListener('keydown', onKeyDown, true);
 
-  const close = () => {
+  /* instant:立即移除、不走淡出动画(实例销毁时关自己开着的对话框用:编辑器都没了,再让一层遮罩淡出 120ms 没有意义) */
+  const close = (instant) => {
     if (closed) return;
     closed = true;
     document.removeEventListener('keydown', onKeyDown, true);
-    overlay.classList.add('lry-dialog-out');
-    setTimeout(() => { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }, 120);
+    if (instant) { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }
+    else {
+      overlay.classList.add('lry-dialog-out');
+      setTimeout(() => { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }, 120);
+    }
     const i = openDialogs.indexOf(api);
     if (i >= 0) openDialogs.splice(i, 1);
     if (opts.onClose) opts.onClose();
@@ -366,12 +437,27 @@ export function dialog(opts) {
     }
   };
   overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
-  const api = { close, el: dlg, body: body };
+  /* owner: 开着它的编辑器实例(内部调用方一律要传):实例销毁时由 closeDialogsOf 关掉自己开着的那些 */
+  const api = { close, el: dlg, body: body, owner: opts.owner || null };
   openDialogs.push(api);
   /* 焦点入框 */
   const focusable = dlg.querySelector('input:not([type=hidden]):not([type=file]), textarea, select') || dlg.querySelector('button');
   if (focusable) setTimeout(() => { try { focusable.focus(); } catch (e) { /* ignore */ } }, 50);
   return api;
+}
+
+/**
+ * 关闭某个实例开着的全部对话框(后开的先关),返回关掉的个数。实例销毁时调用。
+ * 此前销毁只收弹层(popover)不收对话框:链接 / 图片 / AI 面板开着时销毁实例,浮层留在页面上、
+ * AI 面板的流还在拉;再点「确定」,命令落在已销毁的编辑器上静默无效(2026-12-12 审计)
+ */
+export function closeDialogsOf(inst) {
+  if (!inst) return 0;
+  let n = 0;
+  for (let i = openDialogs.length - 1; i >= 0; i--) {
+    if (openDialogs[i] && openDialogs[i].owner === inst) { openDialogs[i].close(true); n++; }
+  }
+  return n;
 }
 
 /* ---------------- 通用小部件 ---------------- */

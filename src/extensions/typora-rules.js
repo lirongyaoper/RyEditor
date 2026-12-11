@@ -8,6 +8,7 @@
  */
 import { Extension } from '@tiptap/core';
 import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { DOMParser as PMParser, Slice } from '@tiptap/pm/model';
 import { STARTER } from '../diagram/kind.js';
 import { focusDiagramAt } from '../ui/mermaid-view.js';
 import { normalizeHref } from '../ui/dialogs.js';
@@ -173,6 +174,9 @@ export const TyporaRules = Extension.create({
           const { tr } = state;
           tr.insertText(text, from, to); /* 定界符随整段替换消失 */
           tr.addMark(from, from + text.length, state.schema.marks.lryMark.create({ color: '#ffff00' }));
+          /* 清掉"存储标记":定界符刚闭合时光标还带着高亮,接着打的字全被染黄(2026-12-12 审计)。
+             官方 markInputRule 也是这么收尾的 */
+          tr.removeStoredMark(state.schema.marks.lryMark);
           return true;
         }
       },
@@ -299,15 +303,35 @@ export const TyporaRules = Extension.create({
       /* |a|b| 行 + 空格 → 两列表格(Markdown 混用,无需切模式) */
       {
         find: /^\|([^|\n]+)\|([^|\n]*)\|$/,
-        handler({ range, match, chain }) {
+        handler({ state, range, match }) {
           const a = match[1].trim();
           const b = match[2].trim();
           if (!a) return false;
           const esc = (s) => s.replace(/</g, '&lt;');
           const html = '<table><thead><tr><th>' + esc(a) + '</th><th>' + esc(b || '列2') + '</th></tr></thead>'
             + '<tbody><tr><td> </td><td> </td></tr></tbody></table><p></p>';
-          /* 命令自建事务替换区间;返回 true 后 inputRule 对未修改的 tr 再 dispatch 是无害空事务 */
-          chain().focus().insertContentAt({ from: range.from, to: range.to }, html).run();
+          /* 直接写在规则给的 tr 上(2026-12-12 审计)。以前用 chain() 在规则处理器里自己派发一笔事务,而输入规则引擎
+             认的是它交给处理器的那笔 tr:处理器改了别的、这笔一个步骤都没有,与引擎的约定不符(引擎照样把它派发出去,
+             等于多发一笔空事务;嵌套派发也让规则命中期间的重入变得难推理)。现在按约定改在同一笔 tr 上,由引擎统一派发。
+             说明:两种写法产出的文档相同;撤销步数由引擎的历史合并决定,这里不承诺"一步回到键入前"
+             (2026-12-12 新旧产物实测:两种写法都是一步撤销回到字面的 |a|b|)。
+             整段只有这串文字时连段落一起换掉,其后补一个空段落放光标 */
+          const { tr } = state;
+          const $from = state.doc.resolve(range.from);
+          const holder = document.createElement('div');
+          holder.innerHTML = html;
+          const frag = PMParser.fromSchema(state.schema).parse(holder).content; /* 表格 + 空段落 */
+          const lead = frag.firstChild.nodeSize; /* 光标落点 = 表格之后那个段落的里面 */
+          if ($from.depth === 1 && $from.parentOffset === 0 && range.to - range.from >= $from.parent.content.size) {
+            /* 段落里只有这串文字:连段落一起换成"表格 + 空段落" */
+            const at = $from.before(1);
+            tr.replaceWith(at, at + $from.parent.nodeSize, frag);
+            tr.setSelection(TextSelection.create(tr.doc, at + lead + 1));
+          } else {
+            /* 光标后面还有文字:表格插在这段文字前面,空段落与后面的文字接上 */
+            tr.replaceRange(range.from, range.to, new Slice(frag, 0, 1));
+            tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(range.from, 1) + lead + 1), 1));
+          }
           return true;
         }
       },

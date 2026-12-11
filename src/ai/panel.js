@@ -183,6 +183,7 @@ function openPanel(inst) {
   }, '发送'));
 
   const api = dialog({
+    owner: inst,
     title: 'AI 助手', width: '560px', noFooter: true,
     onClose() { if (streamAbort) streamAbort.abort(); },
     body: h('div', null, btnRow, input, output, actions)

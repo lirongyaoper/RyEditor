@@ -78,6 +78,7 @@ export function openBookmarkDialog(inst, opts) {
   }, '获取信息');
 
   dialog({
+    owner: inst,
     title: editing ? '编辑书签卡片' : '插入链接书签',
     width: '480px',
     body: h('div', null,

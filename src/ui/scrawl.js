@@ -49,7 +49,7 @@ export function openScrawlDialog(inst) {
   const colorIn = h('input', { type: 'color', class: 'lry-color-native', value: '#333333' });
   colorIn.addEventListener('input', () => { color = colorIn.value; });
 
-  dialog({ title: '涂鸦', width: '620px', okText: '保存并插入',
+  dialog({ owner: inst, title: '涂鸦', width: '620px', okText: '保存并插入',
     body: h('div', null,
       h('div', { class: 'lry-btn-row', style: { marginBottom: 8 } },
         penBtn, eraserBtn, sizeSel, colorIn,

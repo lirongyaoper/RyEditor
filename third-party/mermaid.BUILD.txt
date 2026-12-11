@@ -1,0 +1,18 @@
+mermaid — vendored 构建说明(开源包:平铺在 third-party/mermaid.min.js;2026-12-12 升级到 12.4.1)
+来源:npm 包 mermaid@12.4.1 的 dist/mermaid.min.js 原样拷贝(UMD / IIFE 单文件,全局变量 window.mermaid)
+     包完整性:npm registry dist.integrity sha512-8uCLCSeow+N6CrNzAB54lbNFipC1DOPXZeOTeSlfvJaNUohg0A9eebmJNxs4Ik/OyEDqmF2thvyCzkwkmNnTtg==
+     文件 sha256:9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820(5,757,583 字节)
+体积:约 5.5MB(gzip 后 ~1.6MB),包含全部图型(flowchart / sequence / mindmap / gantt / class / state / ER / agentflow 等)
+接入:懒加载——编辑器(src/ui/mermaid-loader.js 的 ensureMermaidLib)仅在页面存在 pre.lry-mermaid 块时才加载本文件,
+     地址 = 包根 + third-party/mermaid.min.js,带缓存串(取引入编辑器脚本时的 ?v=,没有则用包版本),加载超时 90 秒、
+     单次渲染限时 30 秒。initialize 配置在 src/diagram/layout-core.js 的 MERMAID_INIT。
+升级:在临时目录里取包、核对完整性后拷贝(不要在仓库里 npm install mermaid——仓库把 node_modules 也跟踪了):
+     mkdir -p /tmp/mm && cd /tmp/mm && npm pack mermaid@<版本> && tar xzf mermaid-<版本>.tgz
+     sha512sum -b mermaid-<版本>.tgz | base64   # 与 `npm view mermaid@<版本> dist.integrity` 对比
+     cp package/dist/mermaid.min.js <仓库>/third-party/mermaid.min.js
+     然后改本文件的版本与哈希,升 package.json 的 version(三方库地址的缓存串跟着变),跑 npm run test:browser。
+12.3.0 → 12.4.1 的变化:
+     - 新增 agentflow 正式关键字(12.3 为 agentflow-beta)、grid 布局、layered 布局(beta)
+     - 修容器自嵌套 / 类与命名空间同名时的挂死、ELK 与泳道连线若干缺陷
+     - 渲染结果的 DOM 标识(flowchart-<id> / L_<起>_<止> / classId- / edgeTerminals / cluster)与 12.3.0 同形,
+       src/diagram/svg-map.js、layout-core.js 的认图逻辑不用改。

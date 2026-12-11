@@ -82,6 +82,7 @@ D.link = (inst) => {
      此前默认选中「新窗口」,确定后链接被顺手加上了 target="_blank" */
   const targetSel = selectEl([{ value: '', label: '当前窗口' }, { value: '_blank', label: '新窗口' }], existing.href ? (existing.target || '') : '_blank');
   dialog({
+    owner: inst,
     title: existing.href ? '编辑链接' : '插入链接', width: '420px', body: h('div', null,
       field('地址', hrefIn), field('文字', textIn), field('打开方式', targetSel)),
     onOk(api) {
@@ -223,6 +224,7 @@ function openImageDialog(inst, opts) {
 
   uploadBtn.style.display = 'none'; /* 触发器藏在拖拽区后,不独立展示 */
   const dlgApi = dialog({
+    owner: inst,
     title: (opts && opts.title) || (editing ? '编辑图片' : '插入图片'), width: '560px',
     body: h('div', null, tabBar, pages.online, pages.up, pages.remote),
     onOk() {
@@ -282,6 +284,7 @@ D.insertvideo = (inst) => {
     });
   } }, '上传视频文件');
   dialog({
+    owner: inst,
     title: '插入视频', width: '440px',
     body: h('div', null, field('视频地址', urlIn), h('div', { style: { margin: '8px 0' } }, upBtn),
       h('div', { class: 'lry-field-row' }, field('宽度', wIn), field('高度', hIn))),
@@ -307,7 +310,7 @@ D.insertaudio = (inst) => {
       urlIn.value = r.url; toast('上传成功', 'success');
     });
   } }, '上传音频文件');
-  dialog({ title: '插入音频', width: '440px', body: h('div', null, field('音频地址', urlIn), h('div', { style: { margin: '8px 0' } }, upBtn)),
+  dialog({ owner: inst, title: '插入音频', width: '440px', body: h('div', null, field('音频地址', urlIn), h('div', { style: { margin: '8px 0' } }, upBtn)),
     onOk() {
       const r = safeSrcUrl(urlIn.value);
       if (!r.href) { toast(r.error || '请填写音频地址', 'error'); return false; }
@@ -326,7 +329,7 @@ D.attachment = (inst) => {
       urlIn.value = r.url; titleIn.value = r.title || f.name; toast('上传成功', 'success');
     });
   } }, '上传附件');
-  dialog({ title: '插入附件', width: '440px', body: h('div', null, field('附件地址', urlIn), field('名称', titleIn), h('div', { style: { margin: '8px 0' } }, upBtn)),
+  dialog({ owner: inst, title: '插入附件', width: '440px', body: h('div', null, field('附件地址', urlIn), field('名称', titleIn), h('div', { style: { margin: '8px 0' } }, upBtn)),
     onOk() {
       const r = safeSrcUrl(urlIn.value);
       if (!r.href) { toast(r.error || '请填写附件地址', 'error'); return false; }
@@ -337,7 +340,7 @@ D.attachment = (inst) => {
 D.insertframe = (inst) => {
   const urlIn = textField('https://…(仅允许可嵌入页面)');
   const wIn = textField('宽', '600', { type: 'number' }); const hIn = textField('高', '400', { type: 'number' });
-  dialog({ title: '插入 iframe', width: '440px', body: h('div', null, field('页面地址', urlIn),
+  dialog({ owner: inst, title: '插入 iframe', width: '440px', body: h('div', null, field('页面地址', urlIn),
     h('div', { class: 'lry-field-row' }, field('宽度', wIn), field('高度', hIn)),
     h('div', { class: 'lry-tip' }, '前台仅管理员发布的内容允许 iframe 渲染')),
     onOk() {
@@ -353,7 +356,7 @@ D.insertframe = (inst) => {
 
 D.anchor = (inst) => {
   const nameIn = textField('锚点名称(英文数字)', '');
-  dialog({ title: '插入锚点', width: '360px', body: field('名称', nameIn),
+  dialog({ owner: inst, title: '插入锚点', width: '360px', body: field('名称', nameIn),
     onOk() {
       const n = nameIn.value.trim();
       if (!/^[a-zA-Z][\w-]*$/.test(n)) { toast('名称需以字母开头,仅含字母数字-_ ', 'error'); return false; }
@@ -375,7 +378,7 @@ D.template = (inst) => {
       if (api) api.close();
     } }, h('div', { class: 'lry-tpl-title' }, t.title), h('div', { class: 'lry-tpl-preview', html: t.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 60) })));
   });
-  api = dialog({ title: '插入模板', width: '420px', noFooter: true, body: list });
+  api = dialog({ owner: inst, title: '插入模板', width: '420px', noFooter: true, body: list });
 };
 
 /* ---------- 帮助 ---------- */
@@ -431,7 +434,7 @@ export function filterShortcuts(groups, query) {
   })).filter((g) => g.keys.length);
 }
 
-D.help = () => {
+D.help = (inst) => {
   const filter = textField('搜索快捷键,如"表格""加粗""Ctrl"', '');
   const list = h('div', { class: 'lry-keys' });
   const draw = () => {
@@ -448,6 +451,7 @@ D.help = () => {
   filter.addEventListener('input', draw);
   draw();
   const api = dialog({
+    owner: inst,
     title: '帮助 · 快捷键', width: '640px', noFooter: true,
     body: h('div', { class: 'lry-help-wrap' },
       h('div', { class: 'lry-keys-head' }, filter, h('span', { class: 'lry-keys-count' }, SHORTCUT_GROUPS.reduce((n, g) => n + g.keys.length, 0) + ' 个快捷键 · macOS 上 Ctrl 即 ⌘')),
@@ -466,11 +470,12 @@ D.help = () => {
    预览框(同源 iframe)里用同一份编辑器脚本再建一个只读实例——公式、画板、代码高亮、表格这些
    在编辑区里本来就是编辑器渲染的,只读实例排出来的就是它们渲染后的样子;工具栏 / 状态栏 / 大纲 / 行柄隐藏。
    脚本与样式取页面上已经加载的那一份(带 ?v=,走浏览器缓存);宿主页通过 window.LRY_EDITOR_BASE
-   覆写包根时同样生效(iframe 里的实例读不到宿主页的全局,所以按包根给绝对地址) */
+   覆写包根时同样生效(iframe 里的实例读不到宿主页的全局,所以按包根给绝对地址)。
+   宿主实例开了 contentMarks 时预览实例也开:标记在预览里照样画成徽标(2026-12-12) */
 D.preview = (inst) => {
   const html = inst.getContent();
   const frame = h('iframe', { class: 'lry-preview-frame', style: { width: '100%', height: '68vh', border: '0' } });
-  const api = dialog({ title: '预览', width: '820px', noFooter: true, body: frame });
+  const api = dialog({ owner: inst, title: '预览', width: '820px', noFooter: true, body: frame });
   const assetUrl = (sel, prop, fallback) => {
     const el = typeof document !== 'undefined' ? document.querySelector(sel) : null;
     const v = el ? el[prop] : '';
@@ -492,7 +497,7 @@ D.preview = (inst) => {
     + '</style></head>'
     + '<body><div id="lry-preview-mount"></div>'
     + '<script src="' + js + '"><\/script>'
-    + '<script>LRYEditor.create({ mount: "#lry-preview-mount", value: ' + value + ', readonly: true, wordCount: false, elementPath: false });<\/script>'
+    + '<script>LRYEditor.create({ mount: "#lry-preview-mount", value: ' + value + ', readonly: true, wordCount: false, elementPath: false, contentMarks: ' + (!!inst.options.contentMarks) + ' });<\/script>'
     + '</body></html>';
   /* 打印 */
   const printBtn = h('button', { type: 'button', class: 'lry-btn', style: { position: 'absolute', right: '44px', top: '10px' }, onclick: () => {
@@ -506,7 +511,14 @@ D.print = (inst) => D.preview(inst);
 D.source = (inst) => {
   const ta = h('textarea', { class: 'lry-input lry-source-ta', rows: 14, spellcheck: 'false' });
   ta.value = inst.getContent();
-  dialog({ title: 'HTML 源码', width: '720px',
+  /* 只读实例:只看不改(2026-12-12 审计)。此前对话框在只读下照样有「确定」,点了就把只读文档改写 */
+  if (!inst.editor.isEditable) {
+    ta.readOnly = true;
+    dialog({ owner: inst, title: 'HTML 源码(只读)', width: '720px',
+      body: h('div', null, ta, h('div', { class: 'lry-tip' }, '当前内容为只读,源码仅供查看')) });
+    return;
+  }
+  dialog({ owner: inst, title: 'HTML 源码', width: '720px',
     body: h('div', null, ta, h('div', { class: 'lry-tip' }, '直接编辑 HTML 源码;不确定标签会被过滤')),
     onOk() { inst.setContent(ta.value); toast('源码已应用', 'success'); } });
 };
@@ -528,13 +540,39 @@ D.edittable = (inst) => {
   const borderIn = textField('边框粗细 0/1', table.attrs.border === null ? '1' : String(table.attrs.border));
   const csIn = textField('间距', table.attrs.cellspacing === null ? '0' : String(table.attrs.cellspacing));
   const cpIn = textField('内边距', table.attrs.cellpadding === null ? '2' : String(table.attrs.cellpadding));
-  dialog({ title: '表格属性', width: '420px',
+  /* 三个数值属性只收非负整数(2026-12-12 审计):此前 border="abc"、cellpadding="-9!?" 原样写进属性、
+     随序列化输出——同文件里图片 / 视频的宽高都校验,这三项漏了。留空按 null 写入(= 不输出该属性) */
+  const numValue = (input, label, max) => {
+    const v = String(input.value || '').trim();
+    if (v === '') return { ok: true, value: null };
+    if (!/^\d{1,5}$/.test(v) || +v > max) {
+      toast(label + '请填 0~' + max + ' 的整数(留空表示不指定)', 'error');
+      input.focus();
+      return { ok: false };
+    }
+    return { ok: true, value: String(+v) };
+  };
+  const widthOk = () => {
+    const v = wIn.value.trim();
+    if (!v || /^(?:\d{1,4}(?:\.\d+)?|\d{1,3}(?:\.\d+)?%)$/.test(v)) return true;
+    toast('宽度请填数字或百分比,如 600 或 100%', 'error');
+    wIn.focus();
+    return false;
+  };
+  dialog({ owner: inst, title: '表格属性', width: '420px',
     body: h('div', null, field('宽度', wIn), field('边框', borderIn),
       h('div', { class: 'lry-field-row' }, field('单元格间距', csIn), field('单元格边距', cpIn))),
     onOk() {
+      if (!widthOk()) return false;
+      const bv = numValue(borderIn, '边框', 100);
+      if (!bv.ok) return false;
+      const csv = numValue(csIn, '单元格间距', 500);
+      if (!csv.ok) return false;
+      const cpv = numValue(cpIn, '单元格边距', 500);
+      if (!cpv.ok) return false;
       ed.chain().focus().updateAttributes('table', {
-        width: wIn.value || null, border: borderIn.value || null,
-        cellspacing: csIn.value || null, cellpadding: cpIn.value || null
+        width: wIn.value.trim() || null, border: bv.value,
+        cellspacing: csv.value, cellpadding: cpv.value
       }).run();
     } });
 };
@@ -548,7 +586,7 @@ D.edittd = (inst) => {
   const wIn = textField('如 120 或 30%', cell.attrs.width || '');
   /* 背景色读写 style(服务端白名单内);存量 bgcolor 属性仅作初值兜底 */
   const bgIn = textField('#ffffff', cellBackgroundAt(ed.state) || '');
-  dialog({ title: '单元格属性', width: '360px', body: h('div', null, field('宽度', wIn), field('背景色', bgIn),
+  dialog({ owner: inst, title: '单元格属性', width: '360px', body: h('div', null, field('宽度', wIn), field('背景色', bgIn),
     h('div', { class: 'lry-tip' }, '背景色支持 #1a66d6 / rgb(...) / 颜色名')),
     onOk() {
       const bg = bgIn.value.trim();
@@ -570,7 +608,7 @@ D.background = (inst) => {
   const colorIn = textField('#f7f8fa');
   const colors = h('div', { class: 'lry-color-grid' },
     COLORS.slice(0, 12).map((c) => h('button', { type: 'button', class: 'lry-color-cell', style: { background: c }, onclick: () => { colorIn.value = c; } })));
-  dialog({ title: '编辑区背景(预览用,不随内容保存)', width: '340px',
+  dialog({ owner: inst, title: '编辑区背景(预览用,不随内容保存)', width: '340px',
     body: h('div', null, field('颜色', colorIn), colors),
     onOk() {
       inst.wrapper.querySelector('.lry-editor-content').style.background = colorIn.value || '';
@@ -623,7 +661,7 @@ D.spechars = (inst) => {
       } }, ch));
     });
   });
-  dialog({ title: '特殊字符', width: '420px', noFooter: true, body: grid });
+  dialog({ owner: inst, title: '特殊字符', width: '420px', noFooter: true, body: grid });
 };
 
 /* ---------- 代码语言(下拉而非对话框,toolbar 调用) ---------- */

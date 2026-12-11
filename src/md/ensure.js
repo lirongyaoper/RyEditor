@@ -5,10 +5,10 @@
  * 基址见 ./base.js(按自身 script src 推断包根,页面可用 window.LRY_EDITOR_BASE 覆写)。
  */
 import { loadScriptOnce, markdownToHtml, htmlToMarkdown } from '../md-core/index.js';
-import { thirdPartyBase } from './base.js';
+import { thirdPartyBase, assetUrl } from './base.js';
 
 export function showdownUrl() {
-  return thirdPartyBase() + 'showdown.js';
+  return assetUrl(thirdPartyBase() + 'showdown.js'); /* 带缓存串,见 base.js */
 }
 
 let cached = null;
