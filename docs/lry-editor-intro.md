@@ -1,18 +1,32 @@
-# TiptapMarkdown：为「替换 UEditor」而生的开源富文本编辑器
+# RyEditor：一款所见即所得的富文本编辑器
 
-> Tiptap v3 内核 · 语雀式体验 · 零后端假设 · 一行 `<script>` 接入任意表单
+> 所见即所得 · 为替换 UEditor 而生 · Tiptap v3 内核 · 语雀式体验 · 零后端假设 · 一行 `<script>` 接入任意表单
 
-**TiptapMarkdown** 是一款开源多文稿富文本编辑器（MIT 协议），源自 [荣耀历程](https://lirongyaoper.com) 站内生产环境——历经 **9 轮迭代与全量安全审计**后，于 2026 年 11 月抽出开源。约 7000 行手写源码，无任何前端框架依赖。
+**RyEditor** 是一款**所见即所得的富文本编辑器**——开源、多文稿（MIT 协议），源自 [荣耀历程](https://lirongyaoper.com) 站内生产环境——历经 **9 轮迭代与全量安全审计**后，于 2026 年 11 月抽出开源。约 7000 行手写源码，无任何前端框架依赖。
 
-它解决的是一个被行业搁置多年的问题：**大量仍在生产运行的老系统（CMS、政企站、内部管理平台）还在使用 2016 年的 UEditor 1.4.3**——不再维护、不支持现代浏览器特性、移动端体验糟糕，但「换编辑器 = 内容迁移 + 前后端改造」的成本让所有人望而却步。lry-editor 把这个成本降到了**覆盖文件 + 删旧目录**。
+它解决的是一个被行业搁置多年的问题：**大量仍在生产运行的老系统（CMS、政企站、内部管理平台）还在使用 2016 年的 UEditor 1.4.3**——不再维护、不支持现代浏览器特性、移动端体验糟糕，但「换编辑器 = 内容迁移 + 前后端改造」的成本让所有人望而却步。RyEditor 把这个成本降到了**覆盖文件 + 删旧目录**。
 
 ---
 
-## 一、五个核心卖点
+## 一、所见即所得：编辑区就是成品
+
+RyEditor 是**所见即所得（WYSIWYG）**的富文本编辑器：文字怎么排、表格怎么合并、公式和画板长什么样，敲下去的那一刻就定稿——**不写标记语言，也不在「编辑」与「预览」之间来回切换**。
+
+- **版式即改即现**：标题、加粗 / 斜体 / 颜色 / 对齐、列表样式、引用、分栏、折叠块、选项卡，在编辑区里就是最终样子；表格悬停网格建表、拖拽调列宽、合并与拆分单元格，框线和底色直接可见
+- **公式与画板实时渲染**：LaTeX 公式边写边出 KaTeX 预览（含化学式 `\ce{…}`）；mermaid 流程图 / 思维导图 / 时序图 / 甘特图 / UML 在编辑器内实时渲染；可视化自由画板直接拖拽元素与连线，摆成什么样就存成什么样
+- **代码块编辑态高亮**：输入时即语法高亮，行号、语言标签、文件名、自动换行与十套配色主题，选中的主题随内容保存
+- **富内容块以成品形态显示**：`[TOC]` 目录块实时列出全文标题；书签卡、状态卡、文件卡、脚注、任务列表都是成品外观
+- **预览与编辑同一套排版**：预览对话框里公式、代码高亮、表格框线与编辑时一致（只读实例排版，不需要前台渲染器）
+- **Markdown 也是所见即所得**：双向分栏左侧写源码、右侧实时呈现成品，防抖互转、退出零损失
+- **存库即所见**：产出 HTML 直接入库，块级结构以 `lry-*` 语义化 class 标记，展示端不加载编辑器也能基础展示（见下文「存储 HTML 契约」）
+
+---
+
+## 二、五个核心卖点
 
 ### 1. UEditor 存量内容零丢失兼容
 
-这是 lry-editor 与其他现代编辑器最大的差异点。内置完整的**旧格式兼容层**：
+这是 RyEditor 与其他现代编辑器最大的差异点。内置完整的**旧格式兼容层**：
 
 - **打开无损**：`<font color/face/size>`、`_src` 占位图、`edui-*` 装饰类、`anchorname` 锚点、`td>p` 包裹等 UEditor 历史格式自动归一化，roundtrip 语义零丢失；
 - **输出同形**：产出 HTML 保持 UEditor 契约（表格内不嵌裸 `<p>`、`<thead>` 重建、`float` 图文环绕、`<pre class="brush:js;toolbar:false;">` 代码块），**前端模板一行不用改**；
@@ -85,7 +99,7 @@ lite 版刻意做减法：无图片、无表格、无画板、无 AI，**攻击�
 
 ---
 
-## 二、功能全景
+## 三、功能全景
 
 **编辑能力**
 - 91 按钮全量工具栏，PC 全显 / 移动端 3 行自适应 +「更多」
@@ -118,10 +132,10 @@ lite 版刻意做减法：无图片、无表格、无画板、无 AI，**攻击�
 
 ---
 
-## 三、快速上手
+## 四、快速上手
 
 ```bash
-git clone <仓库地址> && cd lry-editor
+git clone git@github.com:lirongyaoper/RyEditor.git && cd RyEditor
 npm install && npm run build
 node demo/_serve.mjs     # → http://localhost:8123/demo/  零后端演示
 ```
@@ -141,11 +155,12 @@ npm 场景：`import { LRYEditorAPI } from 'lry-editor'`（ESM 源码直出）�
 
 ---
 
-## 四、规格
+## 五、规格
 
 | 项 | 值 |
 |---|---|
-| 内核 | TipTap v3（ProseMirror） |
+| 命名 | 项目名 **RyEditor**（与 GitHub 仓库同名）；npm 包名 `lry-editor`；全局对象 `LRYEditor` / `LRYEditorLite`；class 前缀 `lry-` |
+| 内核 | Tiptap v3（ProseMirror） |
 | 语言 | 纯 ESM JavaScript，无框架依赖（Vue/React 可用包装） |
 | 发行 | full 938KB / lite 434KB（gzip 139KB）单文件 IIFE + npm ESM；独立画板布局层 22KB |
 | 构建 | Vite 6 库模式，target es2018（现代浏览器） |
@@ -157,11 +172,11 @@ npm 场景：`import { LRYEditorAPI } from 'lry-editor'`（ESM 源码直出）�
 
 ---
 
-## 五、链接
+## 六、链接
 
-- 仓库：`<git@github.com:lirongyaoper/TiptapMarkdown.git>`
+- 仓库：[lirongyaoper/RyEditor](https://github.com/lirongyaoper/RyEditor)
 - 从 UEditor 迁移：发行包附带 YzmCMS 7.6 全站替换升级案例（含 UPGRADE.md）
 
 ---
 
-*lry-editor — 老系统的编辑器，终于可以换了。*
+*RyEditor — 老系统的编辑器，终于可以换了。*

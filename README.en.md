@@ -1,6 +1,19 @@
-# lry-editor
+# RyEditor
 
-An open-source multi-document rich text editor — Tiptap core, Yuque-style experience, **zero backend assumptions**.
+**RyEditor is a WYSIWYG rich text editor** — open source, multi-document, Tiptap core, Yuque-style experience, **zero backend assumptions**. 
+## WYSIWYG
+
+The editing area is the finished layout: how text is set, how table cells are merged, what a formula or a diagram looks like — it is final the moment you type it. **No markup language to write, no switching back and forth between "edit" and "preview".**
+
+- **Formatting as you type**: headings, bold / italic / color / alignment, list styles, quotes, columns, folding blocks and tabs look exactly as they will be published; tables are built from a hover grid, columns are drag-resized, cells merge and split, with borders and cell backgrounds visible as they are
+- **Live math and diagrams**: LaTeX renders through KaTeX as you write (chemistry `\ce{…}` included); mermaid flowcharts / mindmaps / sequence / gantt / UML render live in the editor; the visual free canvas takes direct dragging, connecting and arranging — the layout you see is the layout that gets saved
+- **Syntax highlighting while typing**: code blocks highlight as you type, with line numbers, language dropdown, filename, word-wrap and ten color themes; the chosen theme is saved with the content
+- **Rich blocks shown as finished content**: the `[TOC]` block lists every heading live; bookmark cards, status chips, file cards, footnotes and task lists all appear in their final form
+- **Preview matches the editor**: the preview dialog shows math, syntax-highlighted code and table borders exactly as in the editor (a read-only instance does the typesetting, no front-end renderer needed)
+- **WYSIWYG for Markdown too**: the dual pane puts the source on the left and the rendered result on the right, with debounced two-way sync and lossless exit
+- **What you see is what gets stored**: output HTML goes straight into the database, every block marked with semantic `lry-*` classes, and displays basically as-is on pages that do not load the editor (see "Storage HTML Contract" below)
+
+## Feature overview
 
 - **Markdown dual-pane**: source on the left (per-line "+" gutter handle), WYSIWYG on the right, debounced two-way sync without stealing focus, lossless exit, and direct `.md` / `.markdown` import
 - **Diagrams**: mermaid flowcharts / mindmaps / sequence / gantt / UML, rendered live in the editor
@@ -39,7 +52,7 @@ An open-source multi-document rich text editor — Tiptap core, Yuque-style expe
 ## Quick Start (no backend)
 
 ```bash
-git clone <repo> && cd lry-editor
+git clone git@github.com:lirongyaoper/RyEditor.git && cd RyEditor
 npm install && npm run build
 node demo/_serve.mjs        # → http://localhost:8123/demo/
 ```

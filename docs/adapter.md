@@ -1,6 +1,6 @@
 # 适配器(Adapter)约定
 
-lry-editor 的所有服务端交互(上传/在线管理/远程抓图/AI/书签卡网页信息)都通过 adapter 对象注入。内置两个:`memory`(默认,demo 用)与 `createUrlAdapter` 工厂。本文定义自定义适配器的完整契约。
+RyEditor 的所有服务端交互(上传/在线管理/远程抓图/AI/书签卡网页信息)都通过 adapter 对象注入。内置两个:`memory`(默认,demo 用)与 `createUrlAdapter` 工厂。本文定义自定义适配器的完整契约。
 
 两种注入方式:全局 `LRYEditor.setAdapter(obj)`,或按实例 `LRYEditor.create({ adapter: obj })`(优先于全局)。拖入/粘贴上传、对话框上传、在线管理、图转存、粘贴外链图自动转存、lite 贴图、书签卡「获取信息」——**实例的每一个入口都走该实例自己的 adapter**;没传 `adapter` 的实例才用全局。
 
