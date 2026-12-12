@@ -18,7 +18,7 @@
  * 它的落地。中途出现别的事务(自己发事务的纯文本粘贴 / 转链接 / 用户编辑)、拖入文件,或超过时间窗,
  * 记录一律作废——绝不把上一次剪贴板里的文字安到之后插入的内容上。
  */
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection, Selection } from '@tiptap/pm/state';
 import { h, toast, fixedTopInset } from './dom.js';
 import { ICONS } from './icons.js';
 import { putPlainText } from '../md/paste.js';
@@ -104,36 +104,74 @@ export function trackPaste(trs, st) {
 }
 
 /**
- * 在事务里选中贴入的 [from, to) 这一段,供"按另一种方式重贴"(调用方接着在同一个事务里替换)。
- * 文字选区的端点只能落在行内内容里:贴入的内容以分割线 / 公式块这类没有文字的块开头或结尾时,
- * TextSelection.between 会把端点挪进相邻的文字块,随后替换的只是中间的文字,两端的块原样留下
- * (提示"已只保留文本",分割线却还在)。所以先把两端这些整块的节点删掉,再选中剩下的文字部分。
+ * 在事务里选中贴入的 [from, to) 这一段,供"按另一种方式重贴"(调用方接着在同一个事务里换成剪贴板里的纯文字)。
+ *
+ * 贴入的内容多半是整块落地的,两个端点落在块边界上(空段落被整段换掉、新块接在前一个块后面)。文字选区的端点
+ * 只能落在行内内容里,不能直接拿 [from, to) 当选区用——ProseMirror 的 TextSelection.between 会把端点挪到"最近的文字"上:
+ *  - 贴入内容以分割线 / 公式块这类没有文字的块开头或结尾:端点被挪进相邻的文字块,随后替换的只是中间的文字,两端的块原样留下;
+ *  - 两端是表格 / 列表 / 引用这类"文字在容器里面"的块(2026-12-12):端点被挪进第一个 / 最后一个单元格(列表项),
+ *    选区成了"单元格到单元格之间",表格壳原样留下——空段落里贴制表符文本转成的表格点「粘贴为文本」,整段文字被塞进
+ *    第一个表头单元格、表格塌成单列空壳;从网页 / Excel 复制的表格型富文本点「仅保留文本」同病;
+ *  - 贴入内容以代码块开头:选区起点落在代码块里,putPlainText 按"代码块内粘贴"的规则原样保留换行——
+ *    后面所有文字(连同原本的普通段落)全进了代码块。代码块同样整块删掉,文字照常逐行成段;
+ *
+ * 规则(替换的是剪贴板里的全部文字,所以两端整块删掉不丢内容):
+ *  - 端点在文字里:照旧按文字选区处理(贴进来的第一个段落并进了光标所在段落的那一类);
+ *  - 端点在块边界上:从这一头起逐个兄弟节点看,不是"带文字的普通文字块(段落 / 标题)"的(表格 / 列表 / 引用这类容器、
+ *    分割线 / 图片这类原子块、空段落、代码块)整块删掉,直到碰到第一个带文字的文字块;选区从这个文字块的开头(结尾)算起。
+ *    中间夹着的表格 / 列表照旧被文字选区跨过去,一同替换。
+ *  - 两头这样收完一个文字都不剩:整段删掉,光标留在原处。
+ *
+ * 删的只是"整块落在区间里"的节点:从末尾往回退时,碰到装着起点那个文字的容器就停(见函数里的注释)。
  * @returns {{from:number,to:number}} 事务文档坐标里最终选中的区间(没有文字可选时两头相等)
  */
 export function selectPastedRange(tr, from, to) {
   const doc = tr.doc;
-  const sel = TextSelection.between(doc.resolve(from), doc.resolve(to));
-  /* 前缀:从 from 起,整块落在 [from, sel.from) 里的兄弟节点 */
-  let lead = from;
-  while (lead < sel.from) {
-    const n = doc.resolve(lead).nodeAfter;
-    if (!n || lead + n.nodeSize > sel.from) break;
-    lead += n.nodeSize;
+  if (to < from) { const t = from; from = to; to = t; } /* 两头写反按正序处理(调用方给的区间保证 from < to) */
+  /* 选区的端点只能落在"带文字的普通文字块"里;代码块不算(它的文字属于源格式,见上) */
+  const canHost = (n) => n.isTextblock && n.content.size > 0 && n.type.spec.code !== true;
+  let lead = from, tail = to, a = null, b = null; /* [from, lead) 与 [tail, to) 整块删掉;a / b = 剩下那段文字的起止 */
+  if (doc.resolve(from).parent.inlineContent) {
+    a = from;
+  } else {
+    let p = from;
+    while (p < to) {
+      const n = doc.resolve(p).nodeAfter;
+      if (!n) break;
+      if (canHost(n)) { a = p + 1; break; }
+      p += n.nodeSize;
+    }
+    lead = p;
   }
-  /* 后缀:从 to 往回,整块落在 (sel.to, to] 里的兄弟节点 */
-  let tail = to;
-  while (tail > sel.to) {
-    const n = doc.resolve(tail).nodeBefore;
-    if (!n || tail - n.nodeSize < sel.to) break;
-    tail -= n.nodeSize;
+  if (doc.resolve(to).parent.inlineContent) {
+    b = to;
+  } else {
+    let p = to;
+    while (p > lead) {
+      const n = doc.resolve(p).nodeBefore;
+      if (!n) break;
+      if (canHost(n)) { b = p - 1; break; }
+      /* 起点落在某个容器里面的文字上、而落地区间的终点在容器外面时(贴入的内容在当前 schema 里进不了这个容器,
+         被排到了容器后面),退到装着起点的那个容器就停:它是旧内容,再退一步就连它一起算进删除范围了 */
+      if (p - n.nodeSize < lead) break;
+      p -= n.nodeSize;
+    }
+    tail = p;
   }
   /* 先删靠后的:前面各处的坐标不受影响 */
   if (tail < to) tr.delete(tail, to);
   if (lead > from) tr.delete(from, lead);
-  const a = Math.max(0, sel.from - (lead - from));
-  const b = Math.max(a, sel.to - (lead - from));
-  tr.setSelection(TextSelection.between(tr.doc.resolve(a), tr.doc.resolve(b)));
-  return { from: a, to: b };
+  /* 删 [tail, to) 不动它前面的坐标;文字位置只随 [from, lead) 的删除前移 */
+  const a2 = (a === null ? lead : a) - (lead - from);
+  if (a === null || b === null) {
+    /* 一个文字都不剩:光标留在原处(取最近的有效文字位置) */
+    const sel = Selection.near(tr.doc.resolve(a2), -1);
+    tr.setSelection(sel);
+    return { from: sel.from, to: sel.to };
+  }
+  const b2 = b - (lead - from);
+  tr.setSelection(TextSelection.between(tr.doc.resolve(a2), tr.doc.resolve(b2)));
+  return { from: a2, to: b2 };
 }
 
 /** 某种来源的粘贴可选哪些处理方式(顺序即按钮顺序) */

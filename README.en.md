@@ -74,7 +74,7 @@ Or include `dist/` directly:
 
 > Deploy `third-party/` next to `dist/`: showdown / mermaid / KaTeX / highlight.js are lazy-loaded at runtime, with the base path inferred from the `<script src>` above (the parent of `…/dist/`). If your layout differs, set `window.LRY_EDITOR_BASE = '/static/lry-editor/'` before loading the editor script; the highlight resources can be overridden separately via `window.LRY_EDITOR_HIGHLIGHT_BASE`. To restore canvas layout on the published page, optionally load `dist/lry-diagram-layout.js` (`window.LryDiagramLayout`).
 >
-> **Caching**: every runtime-loaded library carries a cache-busting string — taken from the `?v=` of the editor `<script>` (`dist/lry-editor.js?v=1.10.0` → `third-party/highlight/highlight.min.js?v=1.10.0`), falling back to the package version. When you upgrade the editor, bump that `?v=` as well so browsers stop reusing the old libraries. Override with `window.LRY_EDITOR_ASSET_VER` if you need separate control.
+> **Caching**: every runtime-loaded library carries a cache-busting string — taken from the `?v=` of the editor `<script>` (`dist/lry-editor.js?v=1.10.1` → `third-party/highlight/highlight.min.js?v=1.10.1`), falling back to the package version. When you upgrade the editor, bump that `?v=` as well so browsers stop reusing the old libraries. Override with `window.LRY_EDITOR_ASSET_VER` if you need separate control.
 
 The default **memory adapter** stores images as dataURI and serves a mock AI — perfect for demos and evaluation.
 
@@ -126,6 +126,8 @@ Further `create()` options: `adapter` (an adapter used only by this instance, ta
 > **Page-level defaults**: when passing options per instance is inconvenient (e.g. the editor is emitted by a server-side template), declare `window.LRY_EDITOR_DEFAULTS = { contentMarks: true }` before creating instances; every instance created afterwards on that page uses it as its default, and options passed to an individual `create()` still win.
 
 **Toasts**: the editor's operation feedback (upload failed, copied, invalid URL…) goes through `toast()` — it uses the host page's `layer.msg` or `LRY.toast` when present, otherwise a built-in fallback toast (centered at the top of the viewport, plain text, fades out; `.lry-toast-box`). To take over the display, define `window.LRY = { toast(msg, type) }` before loading the editor (`type` is `'error'` / `'success'` / empty).
+
+**Autosave & local history**: 2 s after a change the draft is written to the browser's `localStorage`, plus up to 5 recent snapshots; `autosave: false` turns it off. Records are keyed by *page identity + field name*, and since v1.10.1 the page identity is **path + query string** (previously path only): when every admin page shares one path and is told apart by the query string (e.g. `index.php?m=…&id=…`), each piece of content keeps its own draft and no restore bar from another one pops up. Old drafts shared under such addresses before the upgrade (key `lry-autosave-<path>-<field>`) are simply no longer read.
 
 ## Storage HTML Contract
 

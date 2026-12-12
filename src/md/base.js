@@ -18,7 +18,7 @@ const BOOT_BASE = (() => {
 })();
 
 /** 包版本号(与 package.json 的 version 一致,回归里有断言):懒加载资源在没有 ?v= 可取时用它当缓存串 */
-export const ASSET_VERSION = '1.10.0';
+export const ASSET_VERSION = '1.10.1';
 
 /**
  * 懒加载三方库的缓存串(2026-12-12 审计)。编辑器自己的脚本是按 ?v=日期码 引入的,它再去加载的

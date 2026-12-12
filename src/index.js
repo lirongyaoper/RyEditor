@@ -70,7 +70,7 @@ import { TyporaRules, wrapSelectionWithPair, WRAP_PAIRS } from './extensions/typ
 import { LryMermaid, LryFold, LryFoldHead, LryFoldBody, LryCols, LryCol, LryStatus, LryFileCard } from './extensions/yuque-nodes.js';
 import { LryTaskList, LryTaskItem } from './extensions/task-list.js';
 /* v1.6.1 列表样式:无序列表扩展出项目符号属性,有序列表归一旧内容的 start="" */
-import { LryBulletList, LryOrderedList, listAt, setListAttrs, currentMarker, listLevel, bulletListClass, bulletStyleOf, normalizeStart, normalizeOrderedType, orderedTypeStyle, BULLET_STYLES, ORDERED_TYPES } from './extensions/list-style.js';
+import { LryBulletList, LryOrderedList, listAt, listsInRange, setListAttrs, currentMarker, listLevel, bulletListClass, bulletStyleOf, normalizeStart, normalizeOrderedType, orderedTypeStyle, BULLET_STYLES, ORDERED_TYPES } from './extensions/list-style.js';
 import { RowHandle, moveTopBlock, duplicateTopBlock, topBlockIndexAt, moveVisibleUnit, moveTopRange } from './ui/row-handle.js';
 import { LryParagraph, LryHeading, LryBlockquote, PageBreak, BlockStyleCommands, FirstLineIndent } from './extensions/blocks.js';
 import { LryImage, LryVideo, LryAudio, LryIframe, LryAttachment, LryAnchor } from './extensions/media.js';
@@ -102,7 +102,7 @@ import { DIALOGS, filterShortcuts, SHORTCUT_GROUPS } from './ui/dialogs.js';
 import { mountBubbleMenu } from './ui/bubble.js';
 import { openColorPanel } from './ui/color.js';
 import { uploadFile, isImageFile, isRemoteImage, replaceImageSrc, transferRemoteImages } from './upload.js';
-import { toast, popover, closePopover, closeDialogsOf, registerUiOwner, h, copyText } from './ui/dom.js';
+import { toast, popover, closePopover, closeDialogsOf, registerUiOwner, h, copyText, pageKey } from './ui/dom.js';
 import { mountMarkdownMode } from './md/mode.js';
 import { mountSlashMenu } from './md/slash-menu.js';
 import {
@@ -152,7 +152,7 @@ import { svgForExport, isSvgImageTextUnsafe } from './diagram/export.js';
 import { TOOL_ICON, TOOLS } from './diagram/canvas-tools.js';
 import './styles/lry-editor.css';
 
-export const VERSION = '1.10.0';
+export const VERSION = '1.10.1';
 
 function buildExtensions(options) {
   return [
@@ -1117,7 +1117,7 @@ if (typeof window !== 'undefined') {
       wrapSelectionWithPair, WRAP_PAIRS, panguText, fixCnPunctuation, activeHeadingPos, currentBlockLabel,
       applyMath, selectedMath, setMathForm, FORMULA_PALETTE,
       /* v1.6.1 列表样式 */
-      listAt, setListAttrs, currentMarker, listLevel, bulletListClass, bulletStyleOf, normalizeStart, normalizeOrderedType, orderedTypeStyle, BULLET_STYLES, ORDERED_TYPES,
+      listAt, listsInRange, setListAttrs, currentMarker, listLevel, bulletListClass, bulletStyleOf, normalizeStart, normalizeOrderedType, orderedTypeStyle, BULLET_STYLES, ORDERED_TYPES,
       /* v1.7.0 审计轮 */
       looksLikeMarkdown, looksLikeCode, shouldAutoLinkUrl, isRemoteImage, replaceImageSrc,
       pasteBeforeHeading,
@@ -1141,7 +1141,8 @@ if (typeof window !== 'undefined') {
       trackPaste, changedRangeOf, pasteOptionsOf, selectPastedRange, STRIP_MARKS, parseDelimited, tsvTableJson,
       normalizeCompressConfig, shouldCompress, filterShortcuts, SHORTCUT_GROUPS,
       uploadFile, /* 回归里直接走上传入口(附件通道不压缩 / 各实例各用各的压缩配置) */
-      toast /* 兜底提示条 */
+      toast, /* 兜底提示条 */
+      pageKey /* 本地存储记录的页面身份(路径 + 查询串) */
     },
     enumerable: false
   });

@@ -132,6 +132,38 @@ export function listAt(selection, typeName) {
 }
 
 /**
+ * 这次要设置的列表是哪几个(设置列表样式、判断"在不在列表里"、面板显示当前样式,三处共用这一份口径):
+ *   空选区:光标所在最内层的那一个;
+ *   有选区:选区范围内最外层的同类列表,同一分支里光标所在的仍取最内层那个。
+ *
+ * 选区贴着列表外沿时(Ctrl+A 全选;选区端点落在列表前后的块边界上),选区起点不在任何列表里,但范围内的列表
+ * 照样算。2026-12-12:此前判断"在不在列表里"只看选区起点——全选后选样式被当成"不在列表里"又切换了一次:
+ * 整篇是列表的文稿,列表直接被拆回段落;列表夹在段落之间的,整篇被套进一个新列表;同时报"请把光标放到要设置的内容上"
+ * @param {EditorState} state
+ * @param {string} typeName
+ * @returns {{depth:number,node:Node,pos:number}[]} 按文档顺序排列;没有则空数组
+ */
+export function listsInRange(state, typeName) {
+  const type = state.schema.nodes[typeName];
+  const inner = listAt(state.selection, typeName);
+  if (!type) return [];
+  const { from, to } = state.selection;
+  if (from === to) return inner ? [inner] : [];
+  const out = [];
+  let collectedEnd = -1;
+  state.doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type !== type) return true;
+    if (pos < collectedEnd) return false; /* 已收集列表的内部 */
+    const end = pos + node.nodeSize;
+    if (inner && pos < inner.pos && end > inner.pos) return true; /* 光标所在列表的外层:让位给最内层 */
+    out.push({ depth: state.doc.resolve(pos).depth + 1, node, pos });
+    collectedEnd = end;
+    return false;
+  });
+  return out;
+}
+
+/**
  * 该列表的嵌套层级(顶层为 1):数祖先链里有几个同类型列表。
  * 与样式表的 `ol ol` / `ul ul` 选择器同口径(任意祖先同类型即算深一级)。
  * @param {ResolvedPosition} $from
@@ -154,9 +186,7 @@ export function currentMarker(typeName, $from, depth, attrs) {
 }
 
 /**
- * 给选区涉及的列表设置属性,一个事务(一步撤销)。
- *   空选区:只改光标所在最内层的那一个列表(嵌套时外层不动);
- *   有选区:选区范围内最外层的同类列表全部修改,同一分支里光标所在的仍取最内层那个。
+ * 给选区涉及的列表设置属性,一个事务(一步撤销)。改哪些列表见 listsInRange。
  * @param {object} changes 要写入的属性;值为 null 表示清除
  * @returns {boolean} 是否有改动
  */
@@ -170,12 +200,8 @@ export function setListAttrs(ed, typeName, changes) {
 /* 纯事务版(2026-12-09 审计):供"先转列表再套样式"并进同一条 chain——
    此前 ensureList 与 setListAttrs 各自 dispatch,一次操作要按两次 Ctrl+Z */
 export function applyListAttrs(tr, state, typeName, changes) {
-  const type = state.schema.nodes[typeName];
-  if (!type) return false;
-  const { from, to } = state.selection;
-  const inner = listAt(state.selection, typeName);
   let touched = false;
-  const apply = (pos, node) => {
+  listsInRange(state, typeName).forEach(({ pos, node }) => {
     const next = { ...node.attrs };
     let changed = false;
     Object.keys(changes).forEach((k) => {
@@ -184,21 +210,7 @@ export function applyListAttrs(tr, state, typeName, changes) {
     if (!changed) return;
     tr.setNodeMarkup(pos, undefined, next);
     touched = true;
-  };
-  if (from === to) {
-    if (inner) apply(inner.pos, inner.node);
-  } else {
-    let collectedEnd = -1;
-    state.doc.nodesBetween(from, to, (node, pos) => {
-      if (node.type !== type) return true;
-      if (pos < collectedEnd) return false; /* 已收集列表的内部 */
-      const end = pos + node.nodeSize;
-      if (inner && pos < inner.pos && end > inner.pos) return true; /* 光标所在列表的外层:让位给最内层 */
-      apply(pos, node);
-      collectedEnd = end;
-      return false;
-    });
-  }
+  });
   return touched;
 }
 

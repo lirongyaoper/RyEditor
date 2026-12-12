@@ -1,13 +1,13 @@
 /**
  * 自动保存与多版本历史快照(2026-11-15;v1.5.0 升级 5 版本快照):
- * - 变更后防抖 2s 写 localStorage 最新草稿(键含路径+字段名)
+ * - 变更后防抖 2s 写 localStorage 最新草稿(键 = 页面身份 + 字段名;页面身份见 dom.js 的 pageKey:路径 + 查询串)
  * - 历史快照:最多保留 5 个版本,总量约 2MB 上限(超出丢最旧);
  *   触发条件:内容字数变动 ≥ 200 字,或距上一快照 ≥ 10 分钟且内容有变化
  * - 再次进入:有最新草稿且与初始内容不同 → 顶部恢复条(恢复/放弃)
  * - 状态栏「历史版本」按钮:查看/预览/恢复/删除快照(恢复前自动备份当前内容,可回退)
  * - readonly 态不装配;表单提交清空工作草稿;销毁时解绑 submit 监听
  */
-import { h, dialog, toast } from './dom.js';
+import { h, dialog, toast, pageKey } from './dom.js';
 import { hookNativeSubmit, unhookNativeSubmit } from './native-submit.js';
 
 export const SNAP_MAX_COUNT = 5;
@@ -72,7 +72,9 @@ export function mountAutosave(inst) {
   if (inst.options.readonly === true) return;
   /* 同一页面里多个实例绑定了同名字段(2026-12-08 审计):草稿键撞车会让草稿、恢复条与历史快照互相覆盖,
      恢复条会把另一个实例的内容灌进当前实例。第二个起追加序号——创建顺序稳定,刷新后各实例仍认得回自己的草稿 */
-  const rawKey = 'lry-autosave-' + location.pathname + '-' + (inst.textarea.name || 'content');
+  /* 草稿键 = 页面身份 + 字段名。页面身份带上查询串(2026-12-12):只看路径时,后台各页面路径相同、靠查询串区分的
+     (index.php?m=…&id=…)所有编辑页共用一份草稿——在一篇内容里留下未提交的改动,打开另一篇甚至"添加内容"都会弹出它的恢复条 */
+  const rawKey = 'lry-autosave-' + pageKey() + '-' + (inst.textarea.name || 'content');
   let baseKey = rawKey;
   for (let n = 2; liveKeys.has(baseKey); n++) baseKey = rawKey + '-' + n;
   liveKeys.add(baseKey);

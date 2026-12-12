@@ -75,7 +75,7 @@ node demo/_serve.mjs        # → http://localhost:8123/demo/
 
 > `dist/` 须与 `third-party/` 一同部署:showdown / mermaid / KaTeX / highlight.js 都在运行时按需加载,基址由上面 `<script src>` 的路径推断(`…/dist/` 的上一级)。目录结构不同时,在引入编辑器脚本前设置 `window.LRY_EDITOR_BASE = '/static/lry-editor/'`;代码高亮资源可单独用 `window.LRY_EDITOR_HIGHLIGHT_BASE` 覆写。发布端需要还原画板布局时,再按需加载 `dist/lry-diagram-layout.js`(全局 `window.LryDiagramLayout`)。
 >
-> **缓存**:这些运行时加载的库,地址都带缓存串——取引入编辑器脚本时的 `?v=`(如 `dist/lry-editor.js?v=1.10.0` → `third-party/highlight/highlight.min.js?v=1.10.0`),没有 `?v=` 时用包版本号;升级编辑器后请同步升这个 `?v=`,浏览器才不会继续用旧的三方库。需要单独控制时设 `window.LRY_EDITOR_ASSET_VER`。
+> **缓存**:这些运行时加载的库,地址都带缓存串——取引入编辑器脚本时的 `?v=`(如 `dist/lry-editor.js?v=1.10.1` → `third-party/highlight/highlight.min.js?v=1.10.1`),没有 `?v=` 时用包版本号;升级编辑器后请同步升这个 `?v=`,浏览器才不会继续用旧的三方库。需要单独控制时设 `window.LRY_EDITOR_ASSET_VER`。
 
 默认 **memory 适配器**:图片存 dataURI(开箱即用)、AI 为演示 mock —— 适合 Demo 与评估。
 
@@ -137,6 +137,8 @@ LRYEditor.get('content')  // 按字段名取实例
 > **页面默认项**:不方便逐个传参的页面(例如编辑器由服务端模板统一输出),可以在引入实例前声明 `window.LRY_EDITOR_DEFAULTS = { contentMarks: true }`,本页之后创建的实例都以它为默认;逐次 `create()` 传入的配置优先。
 
 **提示条**:编辑器的操作反馈(上传失败、已复制、地址不合法…)走 `toast()`——宿主页面有 `layer.msg` 或 `LRY.toast` 时用它们的,否则用内置的兜底提示条(视口顶部居中、纯文本、到点淡出,`.lry-toast-box`)。要接管显示,在引入编辑器前定义 `window.LRY = { toast(msg, type) }`(`type` 为 `'error'` / `'success'` / 空)。
+
+**自动保存与历史版本**:改动后 2 秒把草稿写进浏览器 `localStorage`,另留最近 5 份历史快照;`autosave: false` 关闭。记录按「页面身份 + 字段名」存,**页面身份 = 路径 + 查询串**(v1.10.1 起,此前只取路径):后台各页面路径相同、靠查询串区分时(如 `index.php?m=…&id=…`),不同内容的编辑页各有各的草稿,不会互相弹出恢复条。升级前在这类地址下共用的旧草稿(键 `lry-autosave-<路径>-<字段名>`)不会再被读到,留在浏览器里无害。
 
 ## 存储 HTML 契约(与前端渲染解耦)
 

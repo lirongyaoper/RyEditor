@@ -2,7 +2,7 @@ KaTeX(随包,许可证见同目录 LICENSE;npm dist 原样拷贝):katex.min.js /
 2026-12-12(v1.10.0)起 contrib/mhchem.min.js 随包:编辑器加载 KaTeX 后接着加载它,\ce{H2O} 这类化学式才能渲染
      (此前开源包不带它,化学式在编辑器里是红色报错)。加载失败不算错——不用化学式的人无感。
 katex.min.css 改动两处:
-  1. 字体地址带包版本串 url(fonts/X.woff2?v=1.10.0)(共 40 处)——由 scripts/version-third-party-assets.mjs
+  1. 字体地址带包版本串 url(fonts/X.woff2?v=<package.json 的 version>,共 40 处)——由 scripts/version-third-party-assets.mjs
      在 npm run build 前自动改写(幂等):字体是样式表里按相对地址引用的,不带版本串的话 KaTeX 升级后
      浏览器会拿缓存里的旧字体去配新样式表。换新版 katex.min.css 后跑一次构建即可。
   2. @font-face 的 font-display 由 block 改为 swap(共 20 处,等同上游的 katex-swap.css):block 时字体下载完成前

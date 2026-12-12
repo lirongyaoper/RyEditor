@@ -38,7 +38,7 @@ import { hookNativeSubmit, unhookNativeSubmit } from './ui/native-submit.js';
 import { setImageCompressOptions, imageCompressOptions } from './ui/image-compress.js';
 import './styles/lry-editor-lite.css';
 
-export const VERSION = '1.10.0';
+export const VERSION = '1.10.1';
 
 /* 剪贴板里除了文件没有别的(没有文字、没有富文本) */
 function onlyFiles(cd) {

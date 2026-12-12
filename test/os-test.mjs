@@ -2003,7 +2003,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
  * ==================================================================== */
 {
   const ver = (n) => JSON.parse(fs.readFileSync(new URL('../node_modules/' + n + '/package.json', import.meta.url), 'utf8')).version;
-  ok(w.LRYEditor.VERSION === '1.10.0' && ver('@tiptap/core') === '3.35.2' && ver('prosemirror-view') === '1.44.3', 'v1.10.0 内核:Tiptap 3.35.2 / prosemirror-view 1.44.3(' + w.LRYEditor.VERSION + ' / ' + ver('@tiptap/core') + ' / ' + ver('prosemirror-view') + ')');
+  ok(w.LRYEditor.VERSION === PKG_VERSION && ver('@tiptap/core') === '3.35.2' && ver('prosemirror-view') === '1.44.3', 'v1.10.0 内核:Tiptap 3.35.2 / prosemirror-view 1.44.3(' + w.LRYEditor.VERSION + ' / ' + ver('@tiptap/core') + ' / ' + ver('prosemirror-view') + ')');
   ok(!fs.existsSync(new URL('../node_modules/lowlight/package.json', import.meta.url)) && !fs.existsSync(new URL('../node_modules/@tiptap/extension-highlight/package.json', import.meta.url)), 'v1.10.0 依赖:代码里早就不 import 的 lowlight / extension-highlight 已从依赖里去掉');
 
   /* 目录块实时预览(纯视图) */
@@ -2174,6 +2174,169 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   d2.window.close();
 }
 
+
+/* =====================================================================
+ * v1.10.1(与站内同步,2026-12-12):三条已知问题——全选后给列表选样式会把列表拆掉 /
+ * 制表符转成的表格点「粘贴为文本」贴坏 / 自动保存的草稿键跨页共用;另:代码块开头的「仅保留文本」、
+ * 选完列表样式焦点交还编辑区、两头写反的区间。修 bug 的断言在 1.10.0 的产物上都失败(对旧产物跑过)
+ * ==================================================================== */
+{
+  /* ---- 列表样式:选区贴着列表外沿(Ctrl+A 之后是 AllSelection,起点不在任何列表里) ---- */
+  const L1 = mk('ls1101', '<p>aaa</p><p>bbb</p>', { autosave: false });
+  await tick(60);
+  const htmlOf = (x) => x.editor.getHTML();
+  const ctrlA = (x) => { x.editor.view.focus(); x.editor.view.dom.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true })); };
+  const isAll = (x) => { const s = x.editor.state.selection; return s.from === 0 && s.to === x.editor.state.doc.content.size; };
+  const clickIn = (x, sel) => { const b = x.wrapper.querySelector(sel); if (!b) throw new Error('没有 ' + sel); b.click(); };
+  const BM = '[data-cmd="insertunorderedlist"]', BC = '[data-cmd="insertunorderedlist:style"]', OC = '[data-cmd="insertorderedlist:style"]';
+  const panel = () => ({ on: [...doc.querySelectorAll('.lry-ls-pop .lry-ls-opt.lry-ls-on')].map((b) => b.title), start: (doc.querySelector('.lry-ls-pop .lry-ls-start') || {}).value || null });
+  const pick = (title) => { const b = doc.querySelector('.lry-ls-pop .lry-ls-opt[title="' + title + '"]'); if (!b) throw new Error('面板里没有 ' + title); b.click(); };
+  ok(typeof I.listsInRange === 'function', 'v1.10.1 _internals.listsInRange 已导出');
+  /* 用户报的步骤:全选 → 做成列表 → 点小箭头选样式 */
+  ctrlA(L1);
+  ok(isAll(L1), 'v1.10.1 (前置)Ctrl+A 后是全选(0..文末)');
+  clickIn(L1, BM);
+  ok(htmlOf(L1) === '<ul><li><p>aaa</p></li><li><p>bbb</p></li></ul>' && isAll(L1), 'v1.10.1 (前置)做成列表后选区仍贴着列表外沿(' + htmlOf(L1) + ')');
+  clickIn(L1, BC);
+  ok(panel().on.join() === '实心圆', 'v1.10.1 列表样式:全选时面板照样高亮当前符号(此前不高亮)');
+  pick('方块');
+  ok(htmlOf(L1) === '<ul class="lry-list-square"><li><p>aaa</p></li><li><p>bbb</p></li></ul>', 'v1.10.1 列表样式:全选后选样式,列表保住并套上样式(此前被拆回段落)(' + htmlOf(L1) + ')');
+  ok(!w.__toasts.some((t) => /请把光标放到要设置的内容上/.test(t)), 'v1.10.1 列表样式:没有"请把光标放到要设置的内容上"的报错');
+  /* 文稿本身就是列表:全选后选样式 */
+  L1.editor.commands.setContent('<ul><li><p>甲</p></li><li><p>乙</p></li></ul>');
+  ctrlA(L1);
+  clickIn(L1, BC);
+  L1.editor.view.dom.blur(); /* 用鼠标点工具栏时焦点落在小箭头按钮上 */
+  pick('空心圆');
+  ok(htmlOf(L1) === '<ul class="lry-list-circle"><li><p>甲</p></li><li><p>乙</p></li></ul>', 'v1.10.1 列表样式:现成的列表全选后选样式,列表保住(此前直接被拆回段落)(' + htmlOf(L1) + ')');
+  ok(doc.activeElement === L1.editor.view.dom, 'v1.10.1 列表样式:选完样式焦点交还编辑区(此前留在工具栏按钮上,选完按 Ctrl+Z、打字都没反应)');
+  /* 列表夹在段落之间:只给列表换样式 */
+  L1.editor.commands.setContent('<p>头</p><ul><li><p>甲</p></li></ul><p>尾</p>');
+  ctrlA(L1);
+  clickIn(L1, BC);
+  pick('短横线');
+  ok(htmlOf(L1) === '<p>头</p><ul class="lry-list-dash"><li><p>甲</p></li></ul><p>尾</p>', 'v1.10.1 列表样式:混合文稿全选只换列表的样式,段落不动(此前整篇被套进一个新列表)(' + htmlOf(L1) + ')');
+  /* 有序列表:当前序号样式与起始编号 */
+  L1.editor.commands.setContent('<ol start="4" type="a" style="list-style-type: lower-alpha;"><li><p>甲</p></li></ol>');
+  ctrlA(L1);
+  clickIn(L1, OC);
+  ok(panel().on.join() === '小写字母' && panel().start === '4', 'v1.10.1 列表样式:全选时面板高亮「小写字母」、起始编号显示 4(此前不高亮、显示成 1)' + JSON.stringify(panel()));
+  pick('小写罗马');
+  ok(htmlOf(L1) === '<ol start="4" type="i" style="list-style-type: lower-roman;"><li><p>甲</p></li></ol>', 'v1.10.1 列表样式:换序号样式,列表与起始编号都保住(' + htmlOf(L1) + ')');
+  /* 全选的内容里没有这类列表:先转成列表,再套上样式 */
+  L1.editor.commands.setContent('<p>aaa</p><p>bbb</p>');
+  ctrlA(L1);
+  clickIn(L1, BC);
+  pick('方块');
+  ok(htmlOf(L1) === '<ul class="lry-list-square"><li><p>aaa</p></li><li><p>bbb</p></li></ul>', 'v1.10.1 列表样式:全选纯段落直接选样式,转出的列表带上了样式(此前样式没套上,还报错)(' + htmlOf(L1) + ')');
+  L1.destroy();
+  await tick(60);
+
+  /* ---- 粘贴选项浮条:贴入内容两端是表格 / 列表 / 引用 / 代码块 ---- */
+  const P1 = mk('po1101', '<p></p>', { autosave: false, adapter: probe });
+  await tick(60);
+  const TBL = '<table><tr><td>A</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table>';
+  /* 空段落里贴制表符文本 → 表格 →「粘贴为文本」(用户报的那条;此前整段文字被塞进第一个表头单元格) */
+  paste(P1, 1, { 'text/plain': '甲\t乙\n丙\t丁' });
+  await tick(420);
+  ok(/<table/.test(P1.getContent()) && !!chipBtn('粘贴为文本'), 'v1.10.1 (前置)空段落里贴制表符文本,落地成表格并出浮条(' + P1.getContent().slice(0, 60) + ')');
+  chipBtn('粘贴为文本').click();
+  await tick(260);
+  ok(P1.getContent() === '<p>甲\t乙</p><p>丙\t丁</p>', 'v1.10.1 制表符表格:「粘贴为文本」整段换成两行文字(' + JSON.stringify(P1.getContent()) + ')');
+  /* 表格型富文本 →「仅保留文本」 */
+  P1.setContent('<p></p>');
+  paste(P1, 1, { 'text/html': TBL, 'text/plain': 'A\tB\nC\tD' });
+  await tick(420);
+  chipBtn('仅保留文本').click();
+  await tick(260);
+  ok(P1.getContent() === '<p>A\tB</p><p>C\tD</p>', 'v1.10.1 表格型富文本:「仅保留文本」整段换成文字(' + JSON.stringify(P1.getContent()) + ')');
+  /* 两端是列表(含嵌套)/ 引用块:不留壳 */
+  P1.setContent('<p></p>');
+  paste(P1, 1, { 'text/html': '<ul><li>项一<ul><li>子项</li></ul></li><li>项二</li></ul>', 'text/plain': '项一\n子项\n项二' });
+  await tick(420);
+  chipBtn('仅保留文本').click();
+  await tick(260);
+  ok(P1.getContent() === '<p>项一</p><p>子项</p><p>项二</p>', 'v1.10.1 列表型富文本:「仅保留文本」逐项成段(此前留下列表壳)(' + JSON.stringify(P1.getContent()) + ')');
+  P1.setContent('<p></p>');
+  paste(P1, 1, { 'text/html': '<blockquote><p>引用一</p><p>引用二</p></blockquote>', 'text/plain': '引用一\n引用二' });
+  await tick(420);
+  chipBtn('仅保留文本').click();
+  await tick(260);
+  ok(P1.getContent() === '<p>引用一</p><p>引用二</p>', 'v1.10.1 引用块:「仅保留文本」逐行成段(此前引用块原样留下)(' + JSON.stringify(P1.getContent()) + ')');
+  /* 贴入内容以代码块开头(此前后面所有文字全进了代码块) */
+  P1.setContent('<p></p>');
+  paste(P1, 1, { 'text/html': '<pre><code class="language-js">let a = 1;\nlet b = 2;</code></pre><p>后</p>', 'text/plain': 'let a = 1;\nlet b = 2;\n后' });
+  await tick(420);
+  chipBtn('仅保留文本').click();
+  await tick(260);
+  ok(P1.getContent() === '<p>let a = 1;</p><p>let b = 2;</p><p>后</p>', 'v1.10.1 代码块开头:「仅保留文本」代码块与后面的段落都逐行成段(' + JSON.stringify(P1.getContent()) + ')');
+  /* 光标在引用块的文字末尾贴表格:文字换在原处 */
+  P1.setContent('<blockquote><p>旧</p></blockquote>');
+  let endOld = -1;
+  P1.editor.state.doc.descendants((n, p) => { if (endOld < 0 && n.isText && n.text === '旧') endOld = p + 1; });
+  paste(P1, endOld, { 'text/html': TBL, 'text/plain': 'A\tB\nC\tD' });
+  await tick(420);
+  chipBtn('仅保留文本').click();
+  await tick(260);
+  ok(P1.getContent() === '<blockquote><p>旧</p><p>A\tB</p><p>C\tD</p></blockquote>', 'v1.10.1 引用块文字末尾贴表格:换成引用块里的段落,旧内容不动(此前表格壳留在引用块里)(' + JSON.stringify(P1.getContent()) + ')');
+  /* selectPastedRange:两头写反的区间与正序一致;从末尾往回退时碰到装着起点的容器就停 */
+  P1.editor.commands.setContent('<p>前</p><hr><p><strong>甲</strong></p><hr><hr><p>后</p>');
+  { const tr = P1.editor.state.tr; const r = I.selectPastedRange(tr, 9, 3);
+    ok(tr.steps.length === 2 && tr.doc.textContent === '前甲后' && r.from === 4 && r.to === 5, 'v1.10.1 selectPastedRange:两头写反的区间与正序结果一致(此前不动文档)' + JSON.stringify([tr.steps.length, r])); }
+  P1.editor.commands.setContent('<p>头</p><ul><li><p>旧甲</p></li></ul>' + TBL + '<p>尾</p>');
+  { let p0 = -1; P1.editor.state.doc.descendants((n, p) => { if (p0 < 0 && n.isText && n.text === '旧甲') p0 = p + 1; });
+    const tr = P1.editor.state.tr; const r = I.selectPastedRange(tr, p0, tr.doc.content.size - 4);
+    ok(tr.steps.length === 1 && tr.doc.textContent === '头旧甲尾' && r.from === p0 && r.to === p0, 'v1.10.1 selectPastedRange:起点在列表项的文字里、终点在列表后面,只删表格,装着起点的列表不动' + JSON.stringify([tr.steps.length, tr.doc.textContent, r])); }
+  P1.destroy();
+  await tick(60);
+
+  /* ---- 自动保存的草稿键:页面身份 = 路径 + 查询串(后台各页面路径相同、靠查询串区分时不再串) ---- */
+  const pk1101 = typeof I.pageKey === 'function' ? I.pageKey() : null;
+  ok(pk1101 === '/', 'v1.10.1 _internals.pageKey:页面身份 = 路径 + 查询串(' + pk1101 + ')');
+  const distSrc1101 = fs.readFileSync(new URL('../dist/lry-editor.js', import.meta.url), 'utf8');
+  const win1101 = (url) => {
+    const d = new JSDOM('<body><form><div id="h"></div></form></body>', { runScripts: 'outside-only', pretendToBeVisual: true, url });
+    const x = d.window;
+    x.Range.prototype.getClientRects = () => [];
+    x.Range.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 });
+    x.eval(distSrc1101);
+    return x;
+  };
+  const FOLD1101 = '<h1>标题</h1><p>正文</p><p>第二段</p>';
+  /* 在 A 页改一笔(或折叠一个标题板块)、离开页面前落盘;本地存储原样带到 B 页(同一个浏览器)再开编辑器 */
+  const carry1101 = async (urlA, urlB, fold) => {
+    const a = win1101(urlA);
+    const ia = a.LRYEditor.create({ mount: a.document.querySelector('#h'), textarea: 'content', value: fold ? FOLD1101 : '<p>文章甲</p>' });
+    await tick(60);
+    if (fold) { ia.wrapper.querySelector('.lry-hfold').click(); await tick(80); }
+    else { ia.editor.commands.insertContent('未提交的改动'); a.dispatchEvent(new a.Event('pagehide')); }
+    await tick(80);
+    const store = {};
+    Object.keys(a.localStorage).forEach((k) => { store[k] = a.localStorage.getItem(k); });
+    const b = win1101(urlB);
+    Object.keys(store).forEach((k) => b.localStorage.setItem(k, store[k]));
+    const ib = b.LRYEditor.create({ mount: b.document.querySelector('#h'), textarea: 'content', value: fold ? FOLD1101 : '<p>文章乙</p>' });
+    await tick(120);
+    const out = {
+      keysA: Object.keys(store).sort(),
+      bar: !!b.document.querySelector('.lry-autosave-bar'),
+      hist: (b.document.querySelector('.lry-status-btn[title^="查看/恢复"]') || {}).textContent || '',
+      hidden: ib.wrapper.querySelectorAll('.lry-node-hidden').length
+    };
+    ia.destroy(); ib.destroy();
+    a.close(); b.close();
+    return out;
+  };
+  { const r = await carry1101('http://localhost/index.php?m=content&c=index&a=edit&catid=6&id=1', 'http://localhost/index.php?m=content&c=index&a=edit&catid=6&id=2');
+    ok(r.keysA.join().indexOf('lry-autosave-/index.php?m=content&c=index&a=edit&catid=6&id=1-content') === 0, 'v1.10.1 草稿键带上查询串(' + JSON.stringify(r.keysA) + ')');
+    ok(!r.bar && r.hist === '历史版本', 'v1.10.1 路径相同、查询串不同的两个编辑页:不再弹出上一篇的恢复条,历史版本也不串(此前各编辑页共用一份草稿)'); }
+  { const r = await carry1101('http://localhost/index.php?m=content&c=index&a=edit&id=1', 'http://localhost/index.php?m=content&c=index&a=add&catid=6');
+    ok(!r.bar, 'v1.10.1「添加内容」页不再弹出编辑页的恢复条'); }
+  { const r = await carry1101('http://localhost/a/edit.html', 'http://localhost/a/edit.html');
+    ok(r.keysA.join() === 'lry-autosave-/a/edit.html-content,lry-autosave-/a/edit.html-content-snaps' && r.bar, 'v1.10.1 (护栏)没有查询串的页面:键与 1.10.0 相同,同一页重新打开恢复条照常出现 ' + JSON.stringify(r)); }
+  { const r = await carry1101('http://localhost/index.php?m=content&c=index&a=edit&id=1', 'http://localhost/index.php?m=content&c=index&a=edit&id=2', true);
+    ok(r.keysA.filter((k) => /lry-hfold-/.test(k)).join() === 'lry-hfold-/index.php?m=content&c=index&a=edit&id=1-content' && r.hidden === 0, 'v1.10.1 标题折叠记录的键同样带上查询串,另一篇不会被上一篇的记录折叠 ' + JSON.stringify(r)); }
+}
 
 console.log('PASS ' + pass + ' / FAIL ' + fail);
 process.exit(fail ? 1 : 0);

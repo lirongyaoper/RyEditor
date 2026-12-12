@@ -1222,6 +1222,91 @@ try {
     await sleep(700);
     ok(/<strong>正文甲<\/strong>/.test(await page.evaluate(() => window.s110.getContent())), 'v1.10.0 源码栏的加粗并回正文');
     await rm110('s110');
+
+    /* ---- v1.10.1(与站内同步,2026-12-12):三条已知问题的真实按键 / 鼠标复核。jsdom 那套见 os-test.mjs 末段 ---- */
+    /* 真实 Ctrl+A:先用鼠标点进文字里(编辑器拿到焦点),再按键。coordsAtPos 的矩形不一定带 height,纵坐标取 top / bottom 中点 */
+    const ctrlA1101 = async (id, pos) => {
+      let focused = false;
+      for (let i = 0; i < 4 && !focused; i++) {
+        await page.evaluate((id, pos) => { document.getElementById(id).scrollIntoView({ block: 'center', behavior: 'instant' }); window[id].editor.commands.setTextSelection(pos); }, id, pos);
+        await sleep(120);
+        const c = await page.evaluate((id, pos) => { const r = window[id].editor.view.coordsAtPos(pos); return { x: r.left, y: (r.top + r.bottom) / 2 }; }, id, pos);
+        if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) throw new Error('点击坐标无效:' + JSON.stringify(c));
+        await page.mouse.click(c.x, c.y);
+        await sleep(320);
+        focused = await page.evaluate((id) => window[id].editor.view.hasFocus(), id);
+      }
+      await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control');
+      await sleep(280);
+      return page.evaluate((id) => { const s = window[id].editor.state.selection; return { focused: window[id].editor.view.hasFocus(), from: s.from, to: s.to, size: window[id].editor.state.doc.content.size }; }, id);
+    };
+    const keyZ = async () => { await page.keyboard.down('Control'); await page.keyboard.press('z'); await page.keyboard.up('Control'); await sleep(320); };
+    const panelOn1101 = () => page.evaluate(() => [...document.querySelectorAll('.lry-ls-pop .lry-ls-opt.lry-ls-on')].map((b) => b.title).join());
+    const ulOf1101 = (id) => page.evaluate((id) => { const el = document.querySelector('#' + id + ' .ProseMirror > ul'); return el ? getComputedStyle(el).listStyleType : null; }, id);
+
+    /* 全选后给列表选样式:现成的列表保住,样式在页面上真的生效 */
+    await mk110('l1101', '<ul><li><p>甲</p></li><li><p>乙</p></li></ul>');
+    const a1 = await ctrlA1101('l1101', 4);
+    ok(a1.focused && a1.from === 0 && a1.to === a1.size, 'v1.10.1 (前置)点进文字、真实 Ctrl+A:选区是全选 ' + JSON.stringify(a1));
+    ok(await click110('#l1101 [data-cmd="insertunorderedlist:style"]'), 'v1.10.1 真实鼠标点小箭头');
+    const on1 = await panelOn1101();
+    ok(on1 === '实心圆', 'v1.10.1 面板高亮当前符号(此前全选时不高亮,' + on1 + ')');
+    ok(await click110('.lry-ls-pop .lry-ls-opt[title="空心圆"]'), 'v1.10.1 真实鼠标点「空心圆」');
+    const r1 = await page.evaluate(() => window.l1101.editor.getHTML());
+    ok(r1 === '<ul class="lry-list-circle"><li><p>甲</p></li><li><p>乙</p></li></ul>' && (await ulOf1101('l1101')) === 'circle', 'v1.10.1 全选后选样式:列表保住并真的显示成空心圆(此前被拆回段落)' + JSON.stringify([r1, await ulOf1101('l1101')]));
+    /* 用户报的步骤:全选 → 做成列表 → 选样式;选完按真实 Ctrl+Z */
+    await mk110('l1102', '<p>aaa</p><p>bbb</p>');
+    await ctrlA1101('l1102', 2);
+    ok(await click110('#l1102 [data-cmd="insertunorderedlist"]'), 'v1.10.1 真实鼠标点「无序列表」');
+    const made2 = await page.evaluate(() => window.l1102.editor.getHTML());
+    ok(made2 === '<ul><li><p>aaa</p></li><li><p>bbb</p></li></ul>', 'v1.10.1 (前置)做成列表 ' + made2);
+    await sleep(650); /* 隔开历史分组:下面要量"套样式"这一步自己的一步撤销 */
+    ok(await click110('#l1102 [data-cmd="insertunorderedlist:style"]') && await click110('.lry-ls-pop .lry-ls-opt[title="方块"]'), 'v1.10.1 真实鼠标点小箭头、点「方块」');
+    const sq2 = await page.evaluate(() => window.l1102.editor.getHTML());
+    ok(sq2 === '<ul class="lry-list-square"><li><p>aaa</p></li><li><p>bbb</p></li></ul>' && (await ulOf1101('l1102')) === 'square', 'v1.10.1 做成列表后全选选样式:列表保住并显示成方块 ' + JSON.stringify([sq2, await ulOf1101('l1102')]));
+    await keyZ();
+    const un2 = await page.evaluate(() => window.l1102.editor.getHTML());
+    ok(un2 === '<ul><li><p>aaa</p></li><li><p>bbb</p></li></ul>', 'v1.10.1 选完样式后真实键盘 Ctrl+Z 一步回到不带样式的列表(此前焦点留在工具栏按钮上,Ctrl+Z 没反应)' + un2);
+    await rm110('l1101'); await rm110('l1102');
+
+    /* 空段落里贴制表符文本 → 表格 → 真实鼠标点「粘贴为文本」→ 真实 Ctrl+Z */
+    await mk110('p1101', '<p></p>');
+    await page.evaluate(() => {
+      const i = window.p1101;
+      i.editor.commands.setTextSelection(1);
+      i.editor.view.focus();
+      const dt = new DataTransfer();
+      dt.setData('text/plain', '甲\t乙\n丙\t丁');
+      i.editor.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    });
+    await sleep(500);
+    const landed = await page.evaluate(() => window.p1101.getContent());
+    ok(/<table/.test(landed) && /<th>甲<\/th>/.test(landed), 'v1.10.1 (前置)贴成表格 ' + landed.slice(0, 60));
+    ok(await click110('.lry-paste-opt button'), 'v1.10.1 真实鼠标点浮条上的「粘贴为文本」');
+    const asText = await page.evaluate(() => ({ html: window.p1101.getContent(), chip: !!document.querySelector('.lry-paste-opt') }));
+    ok(asText.html === '<p>甲\t乙</p><p>丙\t丁</p>' && !asText.chip, 'v1.10.1 「粘贴为文本」:表格整段换成两行文字,浮条收起(此前文字被塞进第一个表头单元格、表格塌成空壳)' + JSON.stringify(asText));
+    await keyZ();
+    const backT = await page.evaluate(() => window.p1101.getContent());
+    ok(backT === landed, 'v1.10.1 真实键盘 Ctrl+Z 一步回到表格');
+    await rm110('p1101');
+
+    /* 草稿键 = 路径 + 查询串:同一个演示页带不同的查询串,当作两篇内容。真实导航触发 pagehide 落盘 */
+    await page.evaluateOnNewDocument(() => { window.addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), true); });
+    const openDemo = async (q) => {
+      await page.goto(base + '/demo/index.html' + q, { waitUntil: 'networkidle0', timeout: 60000 });
+      await page.waitForFunction(() => !!(window.LRYEditor && LRYEditor.get && LRYEditor.get('demo_content') && LRYEditor.get('demo_content').editor), { timeout: 20000 }).catch(() => {});
+      await sleep(400);
+    };
+    await openDemo('?id=1');
+    await page.evaluate(() => { const ed = LRYEditor.get('demo_content').editor; ed.commands.focus('end'); ed.commands.insertContent('未提交的改动'); });
+    await sleep(250);
+    await openDemo('?id=2');
+    const d2 = await page.evaluate(() => ({ bar: !!document.querySelector('.lry-autosave-bar'), keys: Object.keys(localStorage).filter((k) => /^lry-autosave-/.test(k) && !/-snaps$/.test(k)).sort() }));
+    ok(d2.keys.indexOf('lry-autosave-/demo/index.html?id=1-demo_content') !== -1, 'v1.10.1 草稿键带上查询串 ' + JSON.stringify(d2.keys));
+    ok(!d2.bar, 'v1.10.1 同一路径、另一个查询串的页面:不弹上一篇的恢复条(此前后台各编辑页共用一份草稿)' + JSON.stringify(d2));
+    await openDemo('?id=1');
+    const d1 = await page.evaluate(() => !!document.querySelector('.lry-autosave-bar'));
+    ok(d1, 'v1.10.1 (护栏)同一篇重新打开:恢复条照常出现');
   }
 
   ok(pageErrors.length === 0, '全程零 pageerror(' + pageErrors.slice(0, 3).join(' | ') + ')');

@@ -8,13 +8,14 @@
  *   嵌套在容器(高亮块、列表项、表格单元格…)里的标题按"同一父节点里的兄弟块"界定板块
  * - 守卫:任何操作让光标落进被隐藏的块(查找跳转、撤销、接口插入、在折叠标题末尾回车…)时自动展开该板块;
  *   文字块末尾按 Delete、紧跟隐藏块的行首按 Backspace 只展开不删(否则会把看不见的内容并进来 / 删掉)
- * - 折叠状态按"级别|标题文字|同文第几次出现"记进 localStorage(键 = 路径 + 字段名,同自动保存),并带一份
+ * - 折叠状态按"级别|标题文字|同文第几次出现"记进 localStorage(键 = 页面身份 + 字段名,同自动保存;页面身份 = 路径 + 查询串),并带一份
  *   标题目录指纹——换了一篇文稿(同一路径的新建页)指纹对不上就不会误折叠;只读实例不折叠、不记录
  */
 import { Plugin, PluginKey, TextSelection, NodeSelection, Selection } from '@tiptap/pm/state';
 import { Mapping } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { Extension } from '@tiptap/core';
+import { pageKey } from './dom.js';
 
 export const foldKey = new PluginKey('lryHeadingFold');
 const FOLD_STORE_PREFIX = 'lry-hfold-';
@@ -134,7 +135,7 @@ export function outlineSig(doc) {
   return s.length.toString(36) + '-' + (h >>> 0).toString(36);
 }
 
-/* 记录键 = 路径 + 字段名(与自动保存同法)。同一页面多个实例绑同名字段时键会撞车:第二个实例起追加序号。
+/* 记录键 = 页面身份 + 字段名(与自动保存同法,页面身份见 dom.js 的 pageKey)。同一页面多个实例绑同名字段时键会撞车:第二个实例起追加序号。
    序号按实例记(不按 textarea 元素):textarea 传的是名字时,后建的实例会复用先建的实例那块隐藏 textarea,
    按元素记会让两个实例认成同一个 */
 const usedStoreKeys = new Set();
@@ -147,7 +148,7 @@ function storeKey(editor) {
     if (!ta || !ta.nodeType || editor.isEditable === false || typeof location === 'undefined') return null;
     let key = storeKeys.get(inst);
     if (key) return key;
-    const base = FOLD_STORE_PREFIX + location.pathname + '-' + (ta.name || 'content');
+    const base = FOLD_STORE_PREFIX + pageKey() + '-' + (ta.name || 'content');
     key = base;
     for (let n = 2; usedStoreKeys.has(key); n++) key = base + '-' + n;
     usedStoreKeys.add(key);
