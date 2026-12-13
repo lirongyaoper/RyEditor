@@ -10,12 +10,14 @@
  *       编辑态由 NodeView 按 KaTeX 渲染(ui/math-nodeview.js),双击/回车进入公式对话框。
  * 脚注:sup.lry-fn / sup.lry-fn-label / p.lry-fn-def(由 LryParagraph cls 承载)
  *       / div.lry-footnotes 容器。
+ * 目录:p.lry-toc,文字 [TOC]。原子块,编辑态由 NodeView 画出实时目录(ui/toc-preview.js)。
  */
 import { Node } from '@tiptap/core';
 import { TextSelection, NodeSelection } from '@tiptap/pm/state';
 import { codeBlockNodeView } from '../ui/codeblock-nodeview.js';
 import { codeHighlightPlugin } from '../ui/code-highlight.js';
 import { mathNodeView, MATH_TYPES } from '../ui/math-nodeview.js';
+import { tocNodeView, isTocMarkerEl } from '../ui/toc-preview.js';
 import { openFormulaDialog } from '../ui/formula.js';
 import { parseBrushClass, buildBrushClass, brushFromDom, CODE_WRAP_RE } from './brush.js';
 
@@ -397,5 +399,80 @@ export const LryFootnotes = Node.create({
   },
   renderHTML({ HTMLAttributes }) {
     return ['div', { ...HTMLAttributes, class: 'lry-footnotes' }, 0];
+  }
+});
+
+/* 斜杠面板「目录」:插入目录块,光标落到它后面的文字块里(后面没有段落 / 标题就补一个空段落)。
+   2026-12-13 之前是 insertContent 一段 HTML,光标停在标记文字末尾——用户接着回车打字,新段落继承了
+   段落类名又成了一个目录块,"目录块越回车越多"(见 ui/toc-preview.js 顶部)。 */
+function insertToc() {
+  return ({ state, tr, dispatch, editor }) => {
+    /* 只读实例不执行(Tiptap 的命令本身不看可编辑性,UI 入口在只读时进不来,API 调用得自己拦) */
+    if (!editor || editor.isEditable === false) return false;
+    const tocType = state.schema.nodes.lryToc;
+    if (!tocType) return false;
+    if (!dispatch) return true;
+    /* 选区里有内容先删掉,后面只按"光标在哪"处理 */
+    if (!tr.selection.empty) tr.deleteSelection();
+    const sel = tr.selection;
+    const $pos = tr.doc.resolve(sel.from);
+    const toc = tocType.create();
+    let tocPos;
+    let caret = -1;
+    if ($pos.parent.inlineContent) {
+      const atStart = $pos.pos === $pos.start();
+      /* 光标在文字块开头:目录落在这个块前面,后面的字不动,光标留在原处 */
+      if (atStart) tocPos = $pos.before();
+      else {
+        /* 在文字中间:从光标处劈开,目录落在两半之间;在末尾:直接落在后面 */
+        if ($pos.pos !== $pos.end()) tr.split($pos.pos, 1);
+        tocPos = $pos.pos + 1;
+      }
+    } else {
+      /* 整块选中的节点:目录落在它后面 */
+      tocPos = sel.to;
+    }
+    tr.insert(tocPos, toc);
+    if (!($pos.parent.inlineContent && $pos.pos === $pos.start())) {
+      const after = tocPos + toc.nodeSize;
+      const next = tr.doc.resolve(after).nodeAfter;
+      const paragraph = state.schema.nodes.paragraph;
+      if (next && (next.type === paragraph || next.type.name === 'heading')) caret = after + 1;
+      else {
+        tr.insert(after, paragraph.create());
+        caret = after + 1;
+      }
+    } else {
+      caret = sel.from + toc.nodeSize;
+    }
+    tr.setSelection(TextSelection.create(tr.doc, caret));
+    tr.scrollIntoView();
+    return true;
+  };
+}
+
+/* 目录块:<p class="lry-toc">[TOC]</p>(2026-12-13 由带类名的段落改成原子块,缘由见 ui/toc-preview.js 顶部)。
+   只认内容正好是 [TOC] 的;类名还在、文字却不是标记的段落是旧版搅乱之后留下的正文,交给 LryParagraph
+   (类名在那边的 parseHTML 里摘掉) */
+export const LryToc = Node.create({
+  name: 'lryToc',
+  group: 'block',
+  atom: true,
+  parseHTML() {
+    return [{
+      tag: 'p.lry-toc',
+      getAttrs: (el) => (isTocMarkerEl(el) ? {} : false),
+      /* 同公式节点:压过 LryParagraph 的裸 p 规则 */
+      priority: MATH_PARSE_PRIORITY
+    }];
+  },
+  renderHTML() {
+    return ['p', { class: 'lry-toc' }, '[TOC]'];
+  },
+  addNodeView() {
+    return tocNodeView();
+  },
+  addCommands() {
+    return { insertToc };
   }
 });

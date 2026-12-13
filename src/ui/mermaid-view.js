@@ -64,9 +64,13 @@ export function insertDiagram(ed, src) {
 export function mermaidNodeView() {
   /* Tiptap v3 NodeView 工厂签名:对象参数 */
   return ({ node, view, getPos, editor }) => {
-    const readonly = editor.isEditable === false;
+    /* 只读判定每次现取,不在建视图时取一次就定死(2026-12-12 第 6 轮审计):此前 readonly 只在创建时取了
+       一次,运行中 setEditable(false/true) 画板不跟随——只读实例里留着能改文档的可视化画布,
+       恢复可编辑后画布又出不来。初始装配用的那一拍取一次,之后一律走 readonlyNow() */
+    const readonlyNow = () => editor.isEditable === false;
+    const readonly = readonlyNow();
     /* 只读时不给画布(画布能改内容):流程图 / 思维导图 / 类图在只读实例里按只读预览处理 */
-    const canVisual = (k) => VISUAL_KINDS.indexOf(k) >= 0 && !readonly;
+    const canVisual = (k) => VISUAL_KINDS.indexOf(k) >= 0 && !readonlyNow();
     const doc = view.dom.ownerDocument;
 
     const badge = h('span', { class: 'lry-mermaid-badge' });
@@ -286,7 +290,7 @@ export function mermaidNodeView() {
 
     /* ---------- 顶栏 ---------- */
     const setMode = (mode) => {
-      if (readonly) return;
+      if (readonlyNow()) return;
       if (mode === 'source') {
         if (canvas) canvas.endEdit(true);
         hiddenLayout = parseLayout(src());
@@ -364,10 +368,11 @@ export function mermaidNodeView() {
       dirBtn.textContent = dir === 'LR' ? '横向' : '纵向';
       dirBtn.title = '当前' + (dir === 'LR' ? '横向' : '纵向') + ' · 点击切换方向';
       dirBtn.setAttribute('data-dir', dir);
-      [undoBtn, redoBtn, zoomOut, zoomIn, fitBtn, resetBtn, exportBtn, fsBtn, delBtn, dirBtn].forEach((b) => { b.disabled = b.disabled || readonly; });
+      [undoBtn, redoBtn, zoomOut, zoomIn, fitBtn, resetBtn, exportBtn, fsBtn, delBtn, dirBtn].forEach((b) => { b.disabled = b.disabled || readonlyNow(); });
       wrap.classList.toggle('lry-diagram-mode-visual', st.mode === 'visual');
       wrap.classList.toggle('lry-diagram-mode-source', st.mode === 'source');
-      chooser.hidden = !!st.kind || readonly;
+      wrap.classList.toggle('lry-diagram-ro', readonlyNow()); /* 只读类跟随当下状态(setEditable 也会走到这里) */
+      chooser.hidden = !!st.kind || readonlyNow();
       hint.hidden = !(st.mode === 'visual' && visual && st.empty && !st.busy);
       hint.textContent = (canvas && canvas.emptyHint) || '画板是空的——点击这里添加第一个节点';
       loading.hidden = !(st.mode === 'visual' && st.busy);
@@ -388,6 +393,24 @@ export function mermaidNodeView() {
       if (e.key === 'Escape' && wrap.classList.contains('lry-diagram-fs') && !(canvas && canvas.sel)) toggleFs(false);
     });
     load({ keepHistory: false });
+
+    /* 运行中切可编辑性(setEditable 不产生文档事务,节点视图不会被更新)要跟过来(2026-12-12 第 6 轮审计):
+       只读时收掉画布按只读预览处理(画布能改文档),恢复可编辑时重建画布——load() 自己按 canVisual
+       (现取的只读值)决定走画布还是静态渲染。与代码块顶栏同款:只在只读值真的变了时才动 */
+    /* 初值取创建时的只读值:编辑器的 update 事件在每一笔事务上都触发,初值留空会让与可编辑性无关的第一次事务
+       (打开页面、setContent)也重装一遍——load() 开头把"暂不支持 / 出图失败"的标记清零,源码模式里那句说明
+       随之消失(2026-12-12 真实浏览器复核:含 Markdown 字符串的思维导图、含 namespace 的类图都落到了源码模式
+       却不说明原因) */
+    let lastEditable = readonlyNow();
+    const onEdUpdate = () => {
+      const ro = readonlyNow();
+      if (ro === lastEditable) return;
+      lastEditable = ro;
+      /* 源码模式里没有画布:只读类与顶栏按钮跟着变就够,不重装(重装要重渲预览,还会清掉上面的说明) */
+      if (st.mode === 'source') { syncBar(); return; }
+      load({ keepHistory: false });
+    };
+    if (editor && typeof editor.on === 'function') editor.on('update', onEdUpdate);
 
     return {
       dom: wrap,
@@ -411,6 +434,7 @@ export function mermaidNodeView() {
       },
       ignoreMutation() { return true; },
       destroy() {
+        if (editor && typeof editor.off === 'function') editor.off('update', onEdUpdate);
         destroyCanvas();
         if (srcTimer) clearTimeout(srcTimer);
         if (wrap.classList.contains('lry-diagram-fs')) { doc.body.style.overflow = prevBodyOverflow || ''; doc.body.classList.remove('lry-diagram-fs-on'); }

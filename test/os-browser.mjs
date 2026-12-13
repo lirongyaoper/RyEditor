@@ -285,8 +285,30 @@ try {
     window.__inst.editor.view.dom.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: 50, clientY: 200 }));
   });
   await sleep(400);
-  const dropped = await page.evaluate(() => ({ html: window.__inst.getContent(), pill: !!document.querySelector('.lry-upload-pill') }));
-  ok(/<video[^>]*src="data:video\/mp4;base64,/.test(dropped.html) && !dropped.pill, '拖入视频:经适配器插入 video,进度条已移除');
+  const dropped = await page.evaluate(() => ({ html: window.__inst.getContent(), pill: !!document.querySelector('.lry-upload-pill'), toast: [...document.querySelectorAll('.lry-toast-box .lry-toast')].map((t) => t.textContent).join(' | ') }));
+  /* 默认 memory 适配器拖入视频(v1.10.2 起明确拒绝):data: 的视频地址不在编辑器的地址白名单里——以前插得进去、重新打开就没了;
+     站内 v1.10.2 给插入命令也加了校验之后变成一声不吭什么都没发生(真实浏览器里复现:拖完文档不变、没有任何提示)。
+     现在适配器直接说明原因 */
+  ok(!/<video/.test(dropped.html) && !dropped.pill && /内存适配器只把图片存成 dataURI/.test(dropped.toast), '拖入视频(默认 memory 适配器,v1.10.2 起):明确提示原因、不插入,进度条已移除 ' + JSON.stringify(dropped.toast));
+  /* 返回真实地址的适配器:视频照常经适配器插入 */
+  await page.evaluate(() => {
+    window.__demoAdapter = window.__inst.options.adapter;
+    window.__inst.options.adapter = Object.assign({}, window.__demoAdapter, {
+      upload: async (file) => ({ url: '/demo/' + file.name, title: file.name, size: file.size, filetype: 2 })
+    });
+  });
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['video-bytes'], 'v.mp4', { type: 'video/mp4' }));
+    window.__inst.editor.view.dom.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: 50, clientY: 200 }));
+  });
+  await sleep(400);
+  const dropped2 = await page.evaluate(() => {
+    const out = { html: window.__inst.getContent(), pill: !!document.querySelector('.lry-upload-pill'), toast: [...document.querySelectorAll('.lry-toast-box .lry-toast')].map((t) => t.textContent).join(' | ') };
+    window.__inst.options.adapter = window.__demoAdapter;
+    return out;
+  });
+  ok(/<video[^>]*src="\/demo\/v.mp4"/.test(dropped2.html) && !dropped2.pill && /已上传并插入/.test(dropped2.toast), '拖入视频(返回站内地址的适配器):经适配器插入 video,进度条已移除 ' + JSON.stringify([dropped2.html.slice(0, 90), dropped2.toast]));
   await page.evaluate(() => { window.__inst.editor.view.focus(); });
   const ib = await page.evaluate(() => { const b = document.querySelector('.lry-editor [data-cmd=insertimage]'); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
   await page.mouse.click(ib.x, ib.y);
@@ -995,13 +1017,24 @@ try {
       const blob = await (await fetch(src)).blob();
       const file = new File([blob], 'big.jpg', { type: 'image/jpeg' });
       document.body.insertAdjacentHTML('beforeend', '<div id="cmp_a"></div><div id="cmp_b"></div>');
-      /* 先建的实例关掉压缩,后建的用默认:配置必须各用各的(此前存在模块级全局变量里,"以后建的为准") */
-      const A = LRYEditor.create({ mount: '#cmp_a', textarea: 'cmp_a_t', value: '<p>a</p>', autosave: false, compressImage: false });
-      const B = LRYEditor.create({ mount: '#cmp_b', textarea: 'cmp_b_t', value: '<p>b</p>', autosave: false });
+      /* 先建的实例关掉压缩,后建的用默认:配置必须各用各的(此前存在模块级全局变量里,"以后建的为准")。
+         适配器用记录入参的桩:这一组量的是"交给适配器的文件",与适配器怎么存无关(默认 memory 适配器 v1.10.2 起
+         不再接受 filetype 2 的交付) */
+      const seen = [];
+      const rec = {
+        name: 'rec',
+        async upload(f, _p, extra) { seen.push({ filetype: extra.filetype, size: f.size, type: f.type }); return { url: '/rec/' + extra.filetype + '.jpg', title: f.name, size: f.size, filetype: extra.filetype }; },
+        async list() { return { list: [], total: 0 }; },
+        async catch() { return { state: 'ERROR', list: [] }; },
+        async ai() { return ''; }
+      };
+      const A = LRYEditor.create({ mount: '#cmp_a', textarea: 'cmp_a_t', value: '<p>a</p>', autosave: false, compressImage: false, adapter: rec });
+      const B = LRYEditor.create({ mount: '#cmp_b', textarea: 'cmp_b_t', value: '<p>b</p>', autosave: false, adapter: rec });
       const up = async (inst, filetype) => {
+        const n = seen.length;
         const r = await LRYEditor._internals.uploadFile(file, { filetype }, inst);
-        const b64 = String(r.url).split(',')[1] || '';
-        return { mime: /^data:([^;,]+)/.exec(String(r.url))[1], bytes: Math.floor(b64.length * 3 / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0), compressed: !!r.compressed };
+        const s = seen[n] || {};
+        return { mime: s.type, bytes: s.size, compressed: !!r.compressed };
       };
       const out = { size: file.size, att: await up(A, 2), imgA: await up(A, 1), imgB: await up(B, 1) };
       A.destroy(); B.destroy();
@@ -1146,14 +1179,16 @@ try {
       return { n: items.length, text: items.map((i) => i.textContent), w: Math.round(r.width), h: Math.round(r.height), pad: items.map((i) => getComputedStyle(i).paddingLeft) };
     });
     ok(kt.n === 3 && kt.text.join('|') === '第一章|小节一|细节' && kt.w > 300 && kt.h > 50 && parseFloat(kt.pad[0]) < parseFloat(kt.pad[1]) && parseFloat(kt.pad[1]) < parseFloat(kt.pad[2]), 'v1.10.0 目录块实时预览:列出标题、按层级缩进 ' + JSON.stringify([kt.n, kt.w, kt.h, kt.pad]));
-    /* 先在目录块里打字([TOC] 之后),把后面的标题整体往后推,再点条目:位置要现取 */
-    await page.evaluate(() => { const inst = window.k110; inst.editor.view.dispatch(inst.editor.state.tr.insertText('插在前面', 6, 6)); });
+    /* 先在目录块后面的正文里打字,把后面的标题整体往后推,再点条目:位置要现取
+       (v1.10.4 起目录块是原子节点、标记文字不可编辑:这一步原来是在 [TOC] 文字里打字)。
+       位置:目录 0~1、<h1>第一章</h1> 1~6、<p>正文甲</p> 6~11(文字 7~10) */
+    await page.evaluate(() => { const inst = window.k110; inst.editor.view.dispatch(inst.editor.state.tr.insertText('插在前面', 7, 7)); });
     await sleep(200);
     ok(await click110('#k110 .lry-toc-item', 2), 'v1.10.0 真实鼠标点目录第三条');
     await sleep(250);
     const kj = await page.evaluate(() => { const ed = window.k110.editor; return { parent: ed.state.selection.$from.parent.type.name, text: ed.state.selection.$from.parent.textContent, out: window.k110.getContent() }; });
     ok(kj.parent === 'heading' && kj.text === '细节', 'v1.10.0 目录预览:前面加过字之后再点,光标仍到「细节」 ' + JSON.stringify([kj.parent, kj.text]));
-    ok(/<p class="lry-toc">\[TOC\]插在前面<\/p>/.test(kj.out), 'v1.10.0 目录预览:标记文字照常可编辑 ' + kj.out.slice(0, 40));
+    ok(/<p class="lry-toc">\[TOC\]<\/p><h1>第一章<\/h1><p>插在前面正文甲<\/p>/.test(kj.out), 'v1.10.0 目录预览(v1.10.4 改:目录块不可编辑):目录块原样,字落在后面的正文里 ' + kj.out.slice(0, 60));
     await rm110('k110');
 
     /* 可见性标记:真实键盘一个字一个字敲 */
@@ -1307,6 +1342,868 @@ try {
     await openDemo('?id=1');
     const d1 = await page.evaluate(() => !!document.querySelector('.lry-autosave-bar'));
     ok(d1, 'v1.10.1 (护栏)同一篇重新打开:恢复条照常出现');
+  }
+
+
+  /* =====================================================================
+   * v1.10.2(与站内同步,2026-12-12 ~ 13):第 6 轮审计里只有真实浏览器才量得全的部分。
+   * 同步自站内 browser-v27.js 的 A / A2 / B / C / D / E 段(站内 62 条 → 这里 54 条;
+   * 没带过来的:F 真实页面的资源版本串 / 前台渲染器缓存串 —— 开源包没有站内页面与前台渲染器)。
+   * 计时断言(A / A2)阈值整体放宽:修复后本机实测零点几秒,阈值给到数秒,量的是"不再超线性",
+   * 不是精确性能;括号里保留修复前的实测值作对照。
+   * 站内套件自带静态服务与合成实测页;这里沿用本套件的 page + base:打开 /demo/__blank.html
+   * (只有编辑器脚本、没有代码块的干净页面)再在页面里建实例。
+   * ==================================================================== */
+  {
+    await page.goto(base + '/demo/__blank.html', { waitUntil: 'networkidle0', timeout: 60000 });
+    await sleep(400);
+
+    const mk27 = async (value) => {
+      await page.evaluate((v) => {
+        if (window.__b27) { try { window.__b27.destroy(); } catch (e) { /* ignore */ } }
+        const old = document.getElementById('b27host');
+        if (old) old.remove();
+        const d = document.createElement('div');
+        d.id = 'b27host';
+        document.body.appendChild(d);
+        window.__b27 = LRYEditor.create({ mount: d, textarea: 'b27ta', height: 420, value: v || '', autosave: false });
+      }, value);
+      await sleep(320);
+    };
+    const ev27 = (fn, arg) => page.evaluate(fn, arg);
+    /* 表格的序列化在旧产物上带 colgroup / min-width:比对时抹平(新版不带,抹不抹都一样) */
+    const html27 = () => ev27(() => window.__b27.getContent().replace(/<table style="min-width: \d+px;"><colgroup>[\s\S]*?<\/colgroup>/g, '<table>'));
+    const setDoc27 = async (c, pos) => {
+      await ev27((a) => {
+        const ed = window.__b27.editor;
+        ed.commands.setContent(a.c);
+        if (a.pos != null) ed.commands.setTextSelection(a.pos);
+        ed.view.focus();
+      }, { c, pos });
+      await sleep(150);
+    };
+    /* 真实鼠标点一个元素:先滚进视口,等弹层 / 布局落位一帧,再按矩形中心取点 */
+    const click27 = async (sel, nth) => {
+      const has = await ev27((s, n) => {
+        const el = document.querySelectorAll(s)[n || 0];
+        if (!el) return false;
+        el.scrollIntoView({ block: 'center' });
+        return true;
+      }, sel, nth || 0);
+      if (!has) return false;
+      await sleep(150);
+      const pt = await ev27((s, n) => {
+        const r = document.querySelectorAll(s)[n || 0].getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }, sel, nth || 0);
+      await page.mouse.click(pt.x, pt.y);
+      return true;
+    };
+    const focused27 = () => ev27(() => document.activeElement === window.__b27.editor.view.dom);
+    const timeIt27 = (k, s, opt) => ev27((a) => {
+      const M = LRYEditor._internals;
+      const t = performance.now();
+      let o;
+      try { o = String(M[a.k](a.s, a.opt)); } catch (e) { o = 'ERR ' + e.message; }
+      return { ms: Math.round(performance.now() - t), head: o.slice(0, 40) };
+    }, { k, s, opt: opt || undefined });
+
+    await mk27('<p>x</p>');
+    const ver27 = await ev27(() => window.LRYEditor.VERSION);
+    ok(ver27 === PKG_VERSION, 'v1.10.2 页面跑的确实是本包产物(版本 ' + ver27 + ')');
+
+    /* showdown 平时懒加载(进 Markdown 分栏才拉):走一次编辑器自己的懒加载,顺便钉住"包里带的是维护版" */
+    await ev27(async () => { await window.__b27.mdApi.toggle(); });
+    await page.waitForFunction(() => !!(window.showdown && window.showdown.lryBuild), { timeout: 10000 });
+    await ev27(async () => { await window.__b27.mdApi.toggle(); });
+    await sleep(500);
+    const build27 = await ev27(() => (window.showdown && window.showdown.lryBuild) || '');
+    ok(build27 === '2.1.0-lry.2', 'v1.10.2 编辑器懒加载到的 showdown 是本包 third-party/ 的维护版(标识 ' + JSON.stringify(build27) + ')');
+
+    /* ---- A. 报告点名的二次方回溯:真实 Chromium 里的耗时(修复前 20 秒级) ---- */
+    {
+      const rep = (s, n) => s.repeat(n);
+      const t1 = await timeIt27('markdownToHtml', rep('a<b c\n', 3000));
+      ok(t1.ms < 3000 && t1.head.indexOf('ERR') !== 0, "v1.10.2 'a<b c\\n' 重复 3000 次(18KB)整条 md→HTML:" + t1.ms + 'ms(阈值放宽到 3 秒;修复前 20.6 秒)');
+      const t2 = await timeIt27('markdownToHtml', rep('<div\n', 4000));
+      ok(t2.ms < 3000 && t2.head.indexOf('ERR') !== 0, "v1.10.2 '<div\\n' 重复 4000 次(20KB)整条 md→HTML:" + t2.ms + 'ms(阈值放宽到 3 秒;修复前 21.8 秒)');
+      const t3 = await timeIt27('decodeLabel', rep('<a', 64000));
+      ok(t3.ms < 1500 && t3.head.indexOf('ERR') !== 0, "v1.10.2 流程图标签里的 '<a' 重复 6.4 万个:" + t3.ms + 'ms(阈值放宽到 1.5 秒;修复前 2.8 秒)');
+      const t4 = await timeIt27('layoutKind', rep('%%{', 96000));
+      ok(t4.ms < 1500 && t4.head.indexOf('ERR') !== 0, 'v1.10.2 编辑器同款的图型判定,没有闭合的 %%{ 重复 9.6 万个:' + t4.ms + 'ms(阈值放宽到 1.5 秒;修复前 2.3 秒)');
+    }
+    { /* 布局层产物(dist/lry-diagram-layout.js,开源包同样随包发布):按渲染器的取法加载一份,再在它上面跑 */
+      await page.addScriptTag({ url: base + '/dist/lry-diagram-layout.js?v=b27' });
+      const lay = await ev27(() => {
+        const D = window.LryDiagramLayout;
+        const t = performance.now();
+        const k = D.layoutKind('%%{'.repeat(96000));
+        const ms = Math.round(performance.now() - t);
+        const iso = D.tidyLayout([{ w: 10, h: 10, children: [2] }, { w: 10, h: 10, children: [] }, { w: 10, h: 10, children: [1] }]);
+        return { ms, k, iso: iso.map((p) => Array.isArray(p) && p.every(Number.isFinite)) };
+      });
+      ok(lay.ms < 1500, 'v1.10.2 布局层产物里的图型判定同样不超线性:' + lay.ms + 'ms(阈值放宽到 1.5 秒)');
+      ok(lay.iso.every(Boolean), 'v1.10.2 布局层产物:挂不到树上的节点也有位置(此前 undefined,每篇内容的渲染都可能在这里抛错)' + JSON.stringify(lay.iso));
+      const cyc = await ev27(() => {
+        const D = window.LryDiagramLayout;
+        const c = D.tidyLayout([{ w: 10, h: 10, children: [1] }, { w: 10, h: 10, children: [0] }, { w: 10, h: 10, children: [] }]);
+        return c.every((p) => Array.isArray(p));
+      });
+      ok(cyc, 'v1.10.2 布局层产物:成环的输入不终止的问题已修(修复前的产物会把页面拖死,不在它上面实跑)');
+    }
+
+    /* ---- A2. showdown 维护版:原先残留的超线性输入在真实 Chromium 里的耗时 ---- */
+    {
+      const rep = (s, n) => s.repeat(n);
+      /* 先拿一条小的大致量一下:慢的那一份(上游原版)上不实跑下面的大输入,会把页面拖死 */
+      const canary = await timeIt27('markdownToHtml', rep('[', 30000));
+      ok(canary.ms < 800 && canary.head.indexOf('ERR') !== 0, 'v1.10.2 showdown 探针:3 万个 [ 不到 0.8 秒(' + canary.ms + 'ms,阈值放宽;上游原版约 1 秒,维护版零点几秒)');
+      if (canary.ms < 800) {
+        const cases = [
+          ["'![' 重复 5 万个(100KB)", '!['.repeat(50000), '修复前 12.3 秒'],
+          ["'[' 重复 10 万个(100KB)", '['.repeat(100000), '修复前 10.2 秒'],
+          ["'-' 重复 20 万个(200KB,元数据头)", '-'.repeat(200000), '修复前 10.2 秒'],
+          ["'<ul><li></li></ul>' 重复 1 万个(180KB)", '<ul><li></li></ul>'.repeat(10000), '修复前 9.3 秒'],
+          ["'<b \"x' 重复 4 万个(200KB)", '<b "x'.repeat(40000), '修复前 7.9 秒'],
+          ["'[a](b' 重复 2 万个(100KB)", '[a](b'.repeat(20000), '修复前两分钟出不来'],
+          ["'</p>' 重复 4 万个(160KB)", '</p>'.repeat(40000), '修复前 7 秒上下'],
+          ["'![](![]( =x)' 重复 1 万个(120KB)", '![](![]( =x)'.repeat(10000), '做维护版时才发现的一条'],
+          ['反引号 8000 个(代码跨度)', '`'.repeat(8000), '上游原版 21 秒'],
+          ["'>' 加空格重复 1000 个(引用块嵌套 1000 层,才 2KB)", '> '.repeat(1000) + 'x', '上游原版 253 秒'],
+          ['制表符 3.2 万个(Setext 标题)', '\t'.repeat(32000) + '·', '上游原版 7 秒'],
+          ['竖线 3.2 万个(表格)', '|'.repeat(32000), '上游原版约 1 秒'],
+          ["'http://' 加 'a.' 重复 1.6 万次再加引号(自动链接)", 'http://' + 'a.'.repeat(16000) + '"', '上游原版 2.1 秒'],
+          ['列表逐行多缩进两格 2000 行(列表嵌套 2000 层)', Array.from({ length: 2000 }, (_, i) => ' '.repeat(i * 2) + '- x').join('\n'), '上游原版内存耗尽']
+        ];
+        for (let i = 0; i < cases.length; i++) {
+          const r = await timeIt27('markdownToHtml', cases[i][1]);
+          ok(r.ms < 3000 && r.head.indexOf('ERR') !== 0, 'v1.10.2 showdown ' + cases[i][0] + ':' + r.ms + 'ms(阈值统一放宽到 3 秒;' + cases[i][2] + ')');
+        }
+        /* 安全:危险地址、属性里的引号,走整条链路(markdown → HTML)都不能进 HTML。
+           有没有事件属性要在真实 DOM 上查:转义之后 &quot;onmouseover=&quot; 是属性值里的文字,按字符串找会误报 */
+        const probe = (s) => ev27((src) => {
+          const html = String(window.LRYEditor._internals.markdownToHtml(src, { rich: true }));
+          /* 放进惰性文档里查:那里的 <img> 不会真的去取(挂在当前文档上的话,带引号地址的那张图会发请求、
+             失败后被套件当成噪声记一笔)。查的是属性与事件,不依赖图片有没有加载 */
+          const d = document.implementation.createHTMLDocument('').createElement('div');
+          d.innerHTML = html;
+          return {
+            html,
+            handlers: [...d.querySelectorAll('*')].filter((el) => [...el.attributes].some((a) => /^on/i.test(a.name))).map((el) => el.outerHTML.slice(0, 80)),
+            links: [...d.querySelectorAll('a, img')].map((el) => el.getAttribute('href') || el.getAttribute('src'))
+          };
+        }, s);
+        const js = await probe('[x](javascript:alert(1)) ![y](javascript:alert(2))');
+        ok(js.links.length === 0 && js.handlers.length === 0, 'v1.10.2 showdown 整条链路:javascript: 的链接与图片不生成(' + JSON.stringify(js.html.slice(0, 80)) + ')');
+        const inj = await probe('[x](http://a/"onmouseover="alert(1)) ![y](http://a/b.png"onerror="alert(1))');
+        ok(inj.handlers.length === 0 && inj.links.length === 2, 'v1.10.2 showdown 整条链路:地址里的双引号被转义,链接还在、塞不进事件属性(' + JSON.stringify(inj.html.slice(0, 120)) + ')');
+        const fence = await probe('```js"onclick="alert(1)\ncode\n```');
+        ok(fence.handlers.length === 0 && fence.html.indexOf('"onclick') < 0, 'v1.10.2 showdown 整条链路:代码块语言串里的引号塞不进 class(' + JSON.stringify(fence.html.slice(0, 80)) + ')');
+      } else {
+        ok(false, 'v1.10.2 showdown 探针超时,其余各条不在慢的那一份上实跑');
+      }
+    }
+
+    /* ---- B. 粘贴选项浮条:真实鼠标点浮条按钮、真实键盘 Ctrl+Z 与打字 ---- */
+    const chip27 = (label) => ev27((l) => {
+      const chip = document.querySelector('.lry-paste-opt');
+      const b = chip && [...chip.querySelectorAll('button')].find((x) => x.textContent === l);
+      return b ? b.textContent : null;
+    }, label);
+    const pasteThen27 = async (doc, pos, data, label) => {
+      await setDoc27(doc, pos);
+      await sleep(650); /* setContent 与贴入隔开:ProseMirror 历史把 500ms 内相邻的改动并成一步 */
+      await ev27((d) => {
+        const dt = new DataTransfer();
+        if (d.text) dt.setData('text/plain', d.text);
+        if (d.html) dt.setData('text/html', d.html);
+        window.__b27.editor.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      }, data);
+      await sleep(750); /* 同上:隔开,才能单独撤销"重贴"这一笔 */
+      const landed = await html27();
+      const shown = await chip27(label);
+      if (shown) {
+        await click27('.lry-paste-opt button:nth-child(' + (label === '清除文字样式' ? '3' : '2') + ')');
+        await sleep(300);
+      }
+      return { landed, shown, after: await html27() };
+    };
+    {
+      const r = await pasteThen27('<p>旧后</p>', 1, { html: '<ul><li>贴一</li><li>贴二</li></ul>', text: '贴一\n贴二' }, '仅保留文本');
+      ok(r.shown === '仅保留文本', 'v1.10.2 (前置)段落开头贴列表:浮条上有「仅保留文本」 ' + r.landed);
+      ok(r.after === '<p>贴一</p><p>贴二</p><p>旧后</p>', 'v1.10.2 真实鼠标点「仅保留文本」:旧文字回到它自己的段落里(此前点完旧文字没了) ' + r.after);
+      await page.keyboard.down('Control'); await page.keyboard.press('z'); await page.keyboard.up('Control');
+      await sleep(300);
+      ok((await html27()) === r.landed, 'v1.10.2 真实键盘 Ctrl+Z:一步回到富文本落地后的样子(撤回与重贴是一笔事务)');
+      await page.keyboard.down('Control'); await page.keyboard.press('z'); await page.keyboard.up('Control');
+      await sleep(300);
+      ok((await html27()) === '<p>旧后</p>', 'v1.10.2 再按一次 Ctrl+Z:回到粘贴之前(贴入本身是另一步)');
+    }
+    {
+      const doc27 = '<table><tbody><tr><td><p>旧前</p></td><td>旧后</td></tr></tbody></table>';
+      await setDoc27(doc27, null);
+      const cellEnd = await ev27(() => { let p = -1; window.__b27.editor.state.doc.descendants((n, q) => { if (p < 0 && n.isText && n.text === '旧前') p = q + n.text.length; }); return p; });
+      const r = await pasteThen27(doc27, cellEnd, { html: '<ul><li>贴一</li><li>贴二</li></ul>', text: '贴一\n贴二' }, '仅保留文本');
+      ok(r.shown === '仅保留文本' && r.after === '<table><tbody><tr><td><p>旧前</p><p>贴一</p><p>贴二</p></td><td>旧后</td></tr></tbody></table>',
+        'v1.10.2 单元格的段落末尾贴列表再点「仅保留文本」:文字换在单元格的原段落后面(此前文字另起一份、原列表壳留在原地) ' + r.after);
+    }
+    {
+      /* 段落中间贴列表:重贴之后接着真实打字,字要落在重贴出来的最后一段里 */
+      await setDoc27('<p>旧前旧中旧后</p>', 3);
+      await ev27(() => {
+        const dt = new DataTransfer();
+        dt.setData('text/html', '<ul><li>贴一</li><li>贴二</li></ul>');
+        dt.setData('text/plain', '贴一\n贴二');
+        window.__b27.editor.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      });
+      await sleep(750);
+      await click27('.lry-paste-opt button:nth-child(2)');
+      await sleep(300);
+      await page.keyboard.type('新');
+      await sleep(200);
+      const out = await html27();
+      ok(out === '<p>旧前</p><p>贴一</p><p>贴二新</p><p>旧中旧后</p>', 'v1.10.2 段落中间贴列表后点「仅保留文本」、接着打字:光标在重贴的文字末尾、前后旧文字都在(此前光标落到后半段的开头) ' + out);
+    }
+    {
+      const R27 = (t) => '<span style="color:#ff0000">' + t + '</span>';
+      const r = await pasteThen27('<p><span style="color:green">旧后</span></p>', 1, { html: '<ul><li>' + R27('贴一') + '</li><li>' + R27('贴二') + '</li></ul>', text: '贴一\n贴二' }, '清除文字样式');
+      ok(r.shown === '清除文字样式', 'v1.10.2 (前置)贴入带颜色的列表:浮条上有「清除文字样式」');
+      ok(/贴二<\/span><span style="color: green;">旧后<\/span><\/li>/.test(r.landed), 'v1.10.2 (前置)贴入后:光标后面的旧文字被并进了列表的最后一项 ' + r.landed);
+      ok(/贴二(<\/span>)?<span style="color: green;">旧后<\/span><\/li><\/ul>/.test(r.after) && !/rgb\(255, 0, 0\)/.test(r.after), 'v1.10.2 真实鼠标点「清除文字样式」:贴入的文字样式清掉、旧文字原来的颜色还在(此前旧文字的颜色也一起清了) ' + r.after);
+    }
+
+    /* ---- C. 焦点归还:工具栏命令 / 对话框确认 / 自动排版 / 专注菜单之后,真实键盘打字落在编辑区 ---- */
+    {
+      await setDoc27('<p>甲</p>', 2);
+      await click27('#b27host [data-cmd="indent"]');
+      ok(await focused27(), 'v1.10.2 真实鼠标点工具栏「增加缩进」之后:焦点在编辑区(此前留在按钮上)');
+      await page.keyboard.type('乙丙');
+      await sleep(200);
+      let out = await html27();
+      ok(out.indexOf('乙丙') > 0 && out.indexOf('甲') < out.indexOf('乙丙'), 'v1.10.2 缩进之后接着真实打字:字落在正文里 ' + out);
+      const indBefore = await ev27(() => window.__b27.editor.state.doc.firstChild.attrs.indentLeft);
+      await page.keyboard.press('Space');
+      await page.keyboard.press('Enter');
+      await sleep(250);
+      out = await html27();
+      const indAfter = await ev27(() => { const d = window.__b27.editor.state.doc; return [d.childCount, d.child(0).attrs.indentLeft, d.child(1) ? d.child(1).attrs.indentLeft : null]; });
+      ok(indAfter[0] === 2 && indAfter[1] === indBefore && out.indexOf('乙丙 ') > 0, 'v1.10.2 接着按空格、回车:只是正常输入(多出一个段落),没有再触发一次按钮(第一段的缩进没有再加一层)' + JSON.stringify(indAfter) + ' ' + out);
+    }
+    {
+      await setDoc27('<p>甲</p>', 2);
+      await click27('#b27host [data-cmd="link"]');
+      await sleep(300);
+      ok(await ev27(() => !!document.querySelector('.lry-dialog-overlay')), 'v1.10.2 (前置)链接对话框打开了');
+      await ev27(() => { const i = document.querySelector('.lry-dialog-overlay input.lry-input'); if (i) i.focus(); });
+      await page.keyboard.type('https://x.com/a');
+      await click27('.lry-dialog-foot .lry-btn-primary');
+      await sleep(300);
+      ok(await focused27(), 'v1.10.2 填完地址点「确定」之后:焦点在编辑区(此前回到工具栏的链接按钮上)');
+      await page.keyboard.type('丁');
+      await sleep(200);
+      const out = await html27();
+      ok(/丁/.test(out) && (await ev27(() => !document.querySelector('.lry-dialog-overlay'))), 'v1.10.2 确定之后接着真实打字:字落在正文里,对话框没被再打开 ' + out);
+    }
+    {
+      await setDoc27('<p>甲</p>', 2);
+      await click27('#b27host [data-cmd="link"]');
+      await sleep(300);
+      await click27('.lry-dialog-foot .lry-btn:not(.lry-btn-primary)');
+      await sleep(300);
+      ok(await ev27(() => document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-cmd') === 'link'), 'v1.10.2 (基线也过:护栏型)点「取消」:焦点回到打开它的那个按钮');
+    }
+    {
+      await setDoc27('<p>甲</p><p></p><p></p><p>乙</p>', null);
+      await click27('#b27host [data-cmd="autotypeset"]');
+      await sleep(250);
+      const go = '.lry-popover .lry-btn-primary, .lry-pop .lry-btn-primary';
+      const has = await ev27((s) => !!document.querySelector(s), go);
+      if (has) {
+        await click27(go);
+        await sleep(300);
+        ok(await focused27(), 'v1.10.2 自动排版「立即执行」之后:焦点在编辑区(此前掉到 body)');
+        await page.keyboard.type('戊');
+        await sleep(200);
+        ok((await html27()).indexOf('戊') > 0, 'v1.10.2 自动排版之后接着真实打字:字落在正文里');
+      } else {
+        ok(false, 'v1.10.2 (前置)没找到自动排版面板的「立即执行」按钮');
+      }
+    }
+    {
+      await setDoc27('<p>甲</p>', 2);
+      await click27('#b27host [data-cmd="focusmode"]');
+      await sleep(250);
+      const item = '.lry-popover .lry-menu-item, .lry-pop .lry-menu-item';
+      const has = await ev27((s) => !!document.querySelector(s), item);
+      if (has) {
+        await click27(item);
+        await sleep(350);
+        ok(await focused27(), 'v1.10.2 专注 / 打字机菜单里选完一项:焦点在编辑区(此前掉到 body)');
+        await page.keyboard.type('己');
+        await sleep(200);
+        ok((await html27()).indexOf('己') > 0, 'v1.10.2 专注菜单选完接着真实打字:字落在正文里');
+      } else {
+        ok(false, 'v1.10.2 (前置)没打开专注 / 打字机菜单');
+      }
+      await ev27(() => { try { window.__b27.writingApi.setFocus(false); window.__b27.writingApi.setTypewriter(false); } catch (e) { /* ignore */ } });
+    }
+
+    /* ---- D. 表格序列化不带 colgroup(真实页面上的编辑器 DOM 照旧有) ---- */
+    {
+      await setDoc27('<table><tr><th>甲</th></tr><tr><td>1</td></tr></table>', null);
+      const raw = await ev27(() => window.__b27.getContent());
+      ok(raw === '<table><thead><tr><th>甲</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>', 'v1.10.2 真实页面上 getContent() 不带 colgroup 与 min-width ' + raw);
+      ok(await ev27(() => { const t = document.querySelector('#b27host table'); return !!(t && t.querySelector('colgroup')); }), 'v1.10.2 (基线也过:护栏型)编辑区里表格的 DOM 照旧带着节点视图自己生成的 colgroup');
+    }
+
+    /* ---- E. 宿主页面自己先载了 highlight.js:代码主题调色板照样加载 ---- */
+    {
+      const p3 = await browser.newPage();
+      p3.on('pageerror', (e) => pageErrors.push('pageerror(E): ' + e.message));
+      await p3.setViewport({ width: 1280, height: 900 });
+      await p3.goto(base + '/demo/__blank.html', { waitUntil: 'networkidle0', timeout: 60000 });
+      await sleep(400);
+      await p3.evaluate(() => {
+        const d = document.createElement('div');
+        d.id = 'hl27host';
+        document.body.appendChild(d);
+      });
+      /* 宿主先载 highlight.js(取同一份包内文件),此时调色板还没加载,再建带代码块的实例 */
+      await p3.addScriptTag({ url: base + '/third-party/highlight/highlight.min.js' });
+      const pre = await p3.evaluate(() => ({ hljs: !!window.hljs, ver: window.hljs && window.hljs.versionString, themes: !!window.LryCodeThemes, styled: !!document.querySelector('style[data-lry-code-themes="editor"]') }));
+      ok(pre.hljs && !pre.themes && !pre.styled, 'v1.10.2 (前置)宿主只载了 highlight.js(' + pre.ver + '),包里的调色板还没加载');
+      await p3.evaluate(() => {
+        window.__hl27 = LRYEditor.create({ mount: '#hl27host', textarea: 'hl27ta', height: 300, autosave: false, value: '<p>说明</p><pre class="brush:js;toolbar:false;">let a = 1;</pre>' });
+      });
+      await p3.waitForFunction(() => !!document.querySelector('style[data-lry-code-themes="editor"]'), { timeout: 15000 }).catch(() => {});
+      await sleep(400);
+      const hl = await p3.evaluate(() => {
+        const k = document.querySelector('#hl27host .lry-codebox .hljs-keyword');
+        const found = [];
+        LRYEditor._internals.tokenize('let a = 1;', 'js').forEach((t) => found.push(t.cls));
+        return {
+          hljs: !!window.hljs, ver: window.hljs && window.hljs.versionString, themes: !!window.LryCodeThemes,
+          styled: !!document.querySelector('style[data-lry-code-themes="editor"]'),
+          urls: performance.getEntriesByType('resource').map((e) => e.name.replace(/^https?:\/\/[^/]+/, '')).filter((u) => /third-party\/highlight/.test(u)),
+          kw: k ? getComputedStyle(k).color : '', deco: found
+        };
+      });
+      ok(hl.hljs && hl.themes && hl.styled, 'v1.10.2 宿主已先载 highlight.js(' + hl.ver + '):包里的代码主题调色板照样加载并注入(此前直接判"已就绪",调色板永远不加载)' + JSON.stringify([hl.themes, hl.styled]));
+      ok(hl.urls.some((u) => /lry-code-themes\.js\?v=/.test(u)) && !hl.urls.some((u) => /highlight\.min\.js\?v=/.test(u)), 'v1.10.2 调色板取自包内 third-party/highlight/(带缓存串),highlight.js 没有被重复加载 ' + JSON.stringify(hl.urls));
+      ok(/rgb\(/.test(hl.kw), 'v1.10.2 (基线也过:护栏型)代码块的关键字按调色板着色 ' + hl.kw);
+      ok(hl.deco.length > 0 && !hl.deco.some((c) => /^hljs-language:/.test(c)), 'v1.10.2 代码高亮的装饰里没有 "hljs-language:xxx" 这种带冒号的类名 ' + JSON.stringify(hl.deco));
+      await p3.evaluate(() => {
+        try { window.__hl27.destroy(); } catch (e) { /* ignore */ }
+        const d = document.getElementById('hl27host');
+        if (d) d.remove();
+      });
+      await p3.close();
+    }
+
+    /* 收尾:实例与挂载点收掉,不留浮层 */
+    await ev27(() => { try { window.__b27.destroy(); } catch (e) { /* ignore */ } });
+    await ev27(() => { const d = document.getElementById('b27host'); if (d) d.remove(); });
+    await page.keyboard.press('Escape');
+    await sleep(150);
+  }
+
+  /* =====================================================================
+   * v1.10.4(与站内同步,2026-12-13):目录块 —— 真实键盘 / 鼠标下才量得准的部分。
+   * 同步自站内 browser-v30.js 的 A ~ J 段(站内 93 条 → 这里 67 条;
+   * 没带过来的:K 前台渲染器 lry-content-render.js、L 真实登录页面 —— 开源包没有前台渲染器与站内页面)。
+   * A 段里用户报的那一步用真实键盘原样重放;退格 / 删除 / 方向键与分割线、分页符逐步对比。
+   * 真实按键之前都等焦点真的落到编辑区(Tiptap 的 commands.focus() 下一帧才 view.focus(),不等会偶发丢第一下按键)。
+   * 同样沿用本套件的 page + base:/demo/__blank.html 上建实例。
+   * ==================================================================== */
+  {
+    await page.goto(base + '/demo/__blank.html', { waitUntil: 'networkidle0', timeout: 60000 });
+    await sleep(400);
+
+    const TOC = '<p class="lry-toc">[TOC]</p>';
+    const J30 = (v) => JSON.stringify(v);
+    const ev30 = (fn, a, b) => page.evaluate(fn, a, b);
+    const mk30 = async (value, extra) => {
+      await page.evaluate((v, x) => {
+        if (window.__t30) { try { window.__t30.destroy(); } catch (e) { /* ignore */ } }
+        const old = document.getElementById('t30host');
+        if (old) old.remove();
+        const d = document.createElement('div');
+        d.id = 't30host';
+        document.body.appendChild(d);
+        window.__t30 = LRYEditor.create(Object.assign({ mount: d, textarea: 't30ta', height: 460, value: v || '', autosave: false }, x || {}));
+      }, value, extra || {});
+      await sleep(350);
+    };
+    /* 文档与选区现状(只读实例一样能读) */
+    await ev30(() => {
+      window.__t30api = {
+        state() {
+          const inst = window.__t30;
+          const ed = inst.editor;
+          const out = [];
+          ed.state.doc.forEach((n) => { out.push(n.type.name + ':' + n.textContent); });
+          const s = ed.state.selection;
+          const p = s.$from.parent;
+          return {
+            html: inst.getContent(),
+            blocks: out,
+            boxes: document.querySelectorAll('#t30host .lry-toc-box').length,
+            items: [...document.querySelectorAll('#t30host .lry-toc-item')].map((i) => ((i.className.match(/lry-toc-(l\d)/) || [])[1] || '?') + ' ' + i.textContent),
+            empty: !!document.querySelector('#t30host .lry-toc-empty'),
+            selected: document.querySelectorAll('#t30host .ProseMirror-selectednode').length,
+            sel: { type: s.node ? 'node' : (s.$from.parent.inlineContent ? 'text' : 'other'), node: s.node ? s.node.type.name : '', parent: p.type.name, text: p.textContent.slice(0, 12), offset: s.$from.parentOffset, focused: document.activeElement === ed.view.dom }
+          };
+        },
+        /* 选区的种类(与分割线对比用):node:<类型> / text / other */
+        selKind() { const s = window.__t30.editor.state.selection; return s.node ? 'node:' + s.node.type.name : (s.$from.parent.inlineContent ? 'text' : 'other'); },
+        kinds() { const out = []; window.__t30.editor.state.doc.forEach((n) => out.push(n.type.name)); return out; },
+        caret(block, off) {
+          const ed = window.__t30.editor;
+          let acc = 0, i = 0, pos = 1;
+          ed.state.doc.forEach((n) => { if (i === block) pos = acc + 1 + (off || 0); acc += n.nodeSize; i++; });
+          ed.commands.setTextSelection(pos);
+          ed.commands.focus();
+          return pos;
+        },
+        caretEnd(block) {
+          const ed = window.__t30.editor;
+          let acc = 0, i = 0, pos = 1;
+          ed.state.doc.forEach((n) => { if (i === block) pos = acc + 1 + n.textContent.length; acc += n.nodeSize; i++; });
+          ed.commands.setTextSelection(pos);
+          ed.commands.focus();
+          return pos;
+        },
+        caretLast() { const d = window.__t30.editor.state.doc; return this.caretEnd(d.childCount - 1); },
+        /* 真实 paste 事件 */
+        pasteText(text) {
+          const dt = new DataTransfer();
+          dt.setData('text/plain', text);
+          window.__t30.editor.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+        },
+        pasteHtml(html) {
+          const dt = new DataTransfer();
+          dt.setData('text/html', html);
+          window.__t30.editor.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+        }
+      };
+    });
+    const state30 = () => ev30(() => window.__t30api.state());
+    const selKind30 = () => ev30(() => window.__t30api.selKind());
+    const kinds30 = () => ev30(() => window.__t30api.kinds());
+    const caret30 = (block, off) => ev30((b, o) => window.__t30api.caret(b, o), block, off);
+    const caretEnd30 = (block) => ev30((b) => window.__t30api.caretEnd(b), block);
+    const caretLast30 = () => ev30(() => window.__t30api.caretLast());
+    const pasteText30 = (t) => ev30((x) => window.__t30api.pasteText(x), t);
+    const pasteHtml30 = (h) => ev30((x) => window.__t30api.pasteHtml(x), h);
+    /* 真实鼠标点一个元素:先滚进视口中部,等一帧,再按它自己的矩形取点(pick = [水平比例, 垂直比例]) */
+    const click30 = async (sel, nth, pick) => {
+      const has = await ev30((s, n) => {
+        const el = document.querySelectorAll(s)[n || 0];
+        if (!el) return false;
+        el.scrollIntoView({ block: 'center' });
+        return true;
+      }, sel, nth || 0);
+      if (!has) return false;
+      await sleep(150);
+      const pt = await ev30((s, n, p) => {
+        const r = document.querySelectorAll(s)[n || 0].getBoundingClientRect();
+        const fx = p ? p[0] : 0.5, fy = p ? p[1] : 0.5;
+        return { x: r.left + r.width * fx, y: r.top + r.height * fy };
+      }, sel, nth || 0, pick || null);
+      await page.mouse.click(pt.x, pt.y);
+      return true;
+    };
+    /* 鼠标移到第 idx 个顶层块这一行,返回这一行行柄(不透明的那一个)的中心 */
+    const hover30 = async (idx) => {
+      const pt = await ev30((i) => {
+        const ed = window.__t30.editor;
+        let acc = 0, k = 0, at = 0;
+        ed.state.doc.forEach((n) => { if (k === i) at = acc; acc += n.nodeSize; k++; });
+        const el = ed.view.nodeDOM(at);
+        if (!el) return null;
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return { x: r.left + 40, y: r.top + 6, top: r.top };
+      }, idx);
+      if (!pt) return null;
+      await page.mouse.move(pt.x, pt.y - 80);
+      await sleep(150);
+      await page.mouse.move(pt.x, pt.y);
+      await sleep(500);
+      return ev30((top) => {
+        const hs = [...document.querySelectorAll('#t30host button.lry-row-handle:not(.lry-next-add)')].filter((h) => getComputedStyle(h).opacity !== '0');
+        const h = hs.find((x) => { const r = x.getBoundingClientRect(); return r.top >= top - 40 && r.top <= top + 50; }) || null;
+        if (!h) return null;
+        const r = h.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }, pt.top);
+    };
+    /* 行柄菜单项的屏幕坐标:先把菜单滚进视口(菜单很长,靠下的项可能在视口外),等一帧再量 */
+    const menuItem30 = async (text) => {
+      const has = await ev30((t) => {
+        const els = [...document.querySelectorAll('.lry-row-menu .lry-menu-item')].filter((e) => e.textContent.trim().startsWith(t) && e.offsetParent !== null);
+        const e = els[els.length - 1];
+        if (!e) return false;
+        e.scrollIntoView({ block: 'center' });
+        return true;
+      }, text);
+      if (!has) return null;
+      await sleep(200);
+      return ev30((t) => {
+        const els = [...document.querySelectorAll('.lry-row-menu .lry-menu-item')].filter((e) => e.textContent.trim().startsWith(t) && e.offsetParent !== null);
+        const e = els[els.length - 1];
+        const r = e.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }, text);
+    };
+    const menuLabels30 = () => ev30(() => [...document.querySelectorAll('.lry-row-menu .lry-menu-item')].map((e) => e.textContent.trim()));
+    /* 真实按键之前先等焦点真的落到编辑区(Tiptap 的 commands.focus() 在下一帧才 view.focus()) */
+    const ready30 = () => page.waitForFunction(() => {
+      const i = window.__t30;
+      return !!(i && !i._destroyed && document.activeElement === i.editor.view.dom);
+    }, { timeout: 3000 });
+    const press30 = async (key) => { await ready30(); await page.keyboard.press(key); };
+    const type30 = async (text) => { await ready30(); await page.keyboard.type(text); };
+    const ctrlA30 = async () => {
+      await ready30();
+      await page.keyboard.down('Control');
+      await page.keyboard.press('a');
+      await page.keyboard.up('Control');
+    };
+
+    /* ==================== A. 用户报的那一步,真实键盘原样重放 ==================== */
+    {
+      await mk30('<p>fffff</p>');
+      await caretEnd30(0);
+      await press30('Enter');
+      await type30('/toc');
+      await sleep(400);
+      await press30('Enter');
+      await sleep(400);
+      let s = await state30();
+      ok(s.blocks.map((b) => b.split(':')[0]).join(',') === 'paragraph,lryToc,paragraph', 'v1.10.4 目录 真实键盘 /toc 插入后:一个目录块,后面跟着一个空段落(此前光标停在标记文字末尾) ' + J30(s.blocks));
+      ok(s.boxes === 1, 'v1.10.4 目录 目录框只有 1 个');
+      ok(s.sel.type === 'text' && s.sel.parent === 'paragraph' && s.sel.text === '' && s.sel.focused, 'v1.10.4 目录 光标落在目录块后面的空段落里、编辑器保持焦点 ' + J30(s.sel));
+      ok(s.html === '<p>fffff</p>' + TOC + '<p></p>', 'v1.10.4 目录 存库内容 ' + s.html);
+      for (const t of ['dffdfd f', 'gdfdd', 'gdfdf d', 'dtrdffdf']) {
+        await press30('Enter');
+        await type30(t);
+      }
+      await sleep(300);
+      s = await state30();
+      ok(s.boxes === 1, 'v1.10.4 目录 接着回车 + 打字 4 轮:目录框仍然只有 1 个(此前 5 个)');
+      ok(s.html === '<p>fffff</p>' + TOC + '<p></p><p>dffdfd f</p><p>gdfdd</p><p>gdfdf d</p><p>dtrdffdf</p>', 'v1.10.4 目录 打的每一行都在普通段落里(此前全是带 lry-toc 类名的目录段落) ' + s.html);
+      /* 别名「/目录」同样走得通 */
+      await mk30('<p>正文</p>');
+      await caretEnd30(0);
+      await press30('Enter');
+      await type30('/目录');
+      await sleep(400);
+      await press30('Enter');
+      await sleep(400);
+      s = await state30();
+      ok(s.html === '<p>正文</p>' + TOC + '<p></p>', 'v1.10.4 目录 斜杠面板打「/目录」:同样插入,光标在后面的空段落 ' + s.html);
+    }
+
+    /* ==================== B. 退格 / 删除 / 回车 / 打字:与分割线、分页符逐步对比 ==================== */
+    {
+      const ATOMS = [['目录块', TOC, 'lryToc'], ['分割线', '<hr>', 'horizontalRule'], ['分页符', '<p data-lry-pagebreak>_lry_content_page_</p>', 'lryPageBreak']];
+      const run = async (atom) => {
+        const out = {};
+        /* B-a 原子块后面是空段落:退格 ×2 */
+        await mk30('<p>上文</p>' + atom + '<p></p><h2>标题甲</h2><p>下文</p>');
+        await caret30(2, 0);
+        await press30('Backspace');
+        await sleep(150);
+        out.bs1 = await selKind30();
+        await press30('Backspace');
+        await sleep(150);
+        out.bs2 = await state30();
+        /* B-b 前面一段的末尾按 Delete */
+        await mk30('<p>上文</p>' + atom + '<p>下文</p>');
+        await caretEnd30(0);
+        await press30('Delete');
+        await sleep(150);
+        out.del = await state30();
+        /* B-c 选中后回车 / 打字(先用退格选中) */
+        await mk30('<p>上文</p>' + atom + '<p></p><h2>标题甲</h2>');
+        await caret30(2, 0);
+        await press30('Backspace');
+        await sleep(150);
+        out.selKind = await selKind30();
+        await press30('Enter');
+        await sleep(150);
+        out.enter = await state30();
+        await caret30(2, 0);
+        await press30('Backspace');
+        await sleep(150);
+        await type30('xyz');
+        await sleep(150);
+        out.type = await state30();
+        return out;
+      };
+      const res = {};
+      for (const [, html, key] of ATOMS) res[key] = await run(html);
+      const T = res.lryToc;
+      ok(T.bs1 === 'node:lryToc', 'v1.10.4 目录 目录块后面空段落的开头按退格:先选中目录块(不直接删) ' + J30(T.bs1));
+      ok(T.bs2.html === '<p>上文</p><h2>标题甲</h2><p>下文</p>', 'v1.10.4 目录 再按一次退格:整块删掉,别的不动 ' + T.bs2.html);
+      ok(T.bs2.sel.type === 'text' && T.bs2.sel.parent === 'heading', 'v1.10.4 目录 删完光标落在后面的标题开头 ' + J30(T.bs2.sel));
+      ok(T.del.html === '<p>上文</p><p>下文</p>', 'v1.10.4 目录 目录块前面一段的末尾按 Delete:目录块删掉 ' + T.del.html);
+      ok(T.enter.html === '<p>上文</p>' + TOC + '<p></p><h2>标题甲</h2>', 'v1.10.4 目录 选中的目录块上按回车:在它后面开一个空段落,目录块还在 ' + T.enter.html);
+      ok(T.enter.sel.type === 'text' && T.enter.sel.parent === 'paragraph' && T.enter.sel.text === '', 'v1.10.4 目录 回车后光标在新段落里 ' + J30(T.enter.sel));
+      ok(T.type.html === '<p>上文</p><p>xyz</p><h2>标题甲</h2>', 'v1.10.4 目录 选中的目录块上直接打字:目录块被替换成这段文字 ' + T.type.html);
+      for (const key of ['horizontalRule', 'lryPageBreak']) {
+        const X = res[key];
+        /* 把原子块自己的节点名抹成 X 再比:只看结构与选区种类 */
+        const norm = (list) => list.map((b) => b.replace(/^(lryToc|horizontalRule|lryPageBreak)(?=$|:)/, 'X')).join(',');
+        ok([T.bs1.replace(/^node:\w+$/, 'node'), norm(T.bs2.blocks)] .join('|') === [X.bs1.replace(/^node:\w+$/, 'node'), norm(X.bs2.blocks)].join('|'),
+          'v1.10.4 目录 与' + (key === 'horizontalRule' ? '分割线' : '分页符') + '对比:退格 ×2 之后选区种类与文档结构一样 ' + J30([T.bs1, T.bs2.blocks, X.bs1, X.bs2.blocks]));
+        ok(norm(T.del.blocks) === norm(X.del.blocks), 'v1.10.4 目录 与' + (key === 'horizontalRule' ? '分割线' : '分页符') + '对比:Delete 之后的文档结构一样 ' + J30([T.del.blocks, X.del.blocks]));
+        ok([norm(T.enter.blocks), norm(T.type.blocks)].join(' | ') === [norm(X.enter.blocks), norm(X.type.blocks)].join(' | '), 'v1.10.4 目录 与' + (key === 'horizontalRule' ? '分割线' : '分页符') + '对比:选中后回车 / 打字的文档结构一样 ' + J30([T.enter.blocks, T.type.blocks, X.enter.blocks, X.type.blocks]));
+      }
+    }
+
+    /* ==================== C. 真实鼠标点目录框 ==================== */
+    {
+      await mk30('<p>上文</p>' + TOC + '<h2>标题甲</h2><p>下文</p>');
+      await caret30(0, 0);
+      ok(await click30('#t30host .lry-toc-box', 0, [0.8, 0.2]), 'v1.10.4 目录 真实鼠标点目录框的空白处');
+      await sleep(200);
+      let s = await state30();
+      ok(s.sel.type === 'node' && s.sel.node === 'lryToc' && s.sel.focused, 'v1.10.4 目录 点目录框选中整个目录块、编辑器有焦点(此前点了没反应,光标留在原处) ' + J30(s.sel));
+      ok(s.selected === 1, 'v1.10.4 目录 选中的目录块带选中样式类');
+      const border = await ev30(() => getComputedStyle(document.querySelector('#t30host .lry-toc-box')).borderTopColor);
+      ok(/26, 179, 148/.test(border), 'v1.10.4 目录 选中时目录框边框变色 ' + border);
+      ok(s.html === '<p>上文</p>' + TOC + '<h2>标题甲</h2><p>下文</p>', 'v1.10.4 目录 点目录不改内容');
+      await press30('Backspace');
+      await sleep(150);
+      ok((await state30()).html === '<p>上文</p><h2>标题甲</h2><p>下文</p>', 'v1.10.4 目录 点完直接按退格:整块删掉');
+      await mk30('<p>上文</p>' + TOC + '<h2>标题甲</h2><p>下文</p>');
+      ok(await click30('#t30host .lry-toc-item', 0), 'v1.10.4 目录 真实鼠标点目录条目');
+      await sleep(200);
+      s = await state30();
+      ok(s.sel.type === 'text' && s.sel.parent === 'heading' && s.sel.text === '标题甲' && s.sel.focused, 'v1.10.4 目录 点条目光标到了这个标题里、编辑器保持焦点 ' + J30(s.sel));
+      ok(s.boxes === 1, 'v1.10.4 目录 点完预览还在');
+    }
+
+    /* ==================== D. 方向键进出目录块:与分割线逐步对比 ==================== */
+    {
+      const run = async (atom) => {
+        const out = [];
+        await mk30(atom + '<h2>标题甲</h2><p>正文</p>');
+        await caretEnd30(2);
+        for (const k of ['ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft']) {
+          await press30(k);
+          await sleep(100);
+          out.push(await selKind30());
+        }
+        await mk30('<p>上文</p>' + atom + '<p>下文</p>');
+        await caretEnd30(0);
+        for (const k of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft']) {
+          await press30(k);
+          await sleep(100);
+          out.push(await selKind30());
+        }
+        return out.map((x) => x.replace(/^node:(lryToc|horizontalRule)$/, 'node'));
+      };
+      const t = await run(TOC);
+      const h = await run('<hr>');
+      ok(J30(t) === J30(h), 'v1.10.4 目录 同一组方向键:目录块与分割线每一步之后的选区种类完全一样 ' + J30(t));
+      ok(t[1] === 'node' && t[0] === 'text', 'v1.10.4 目录 正文里按上到标题、再按上选中目录块');
+    }
+
+    /* ==================== E. 粘贴(真实 paste 事件) ==================== */
+    {
+      await mk30('<p>上文</p>' + TOC + '<p>下文</p>');
+      await caretEnd30(0);
+      await pasteText30('粘贴进来的一段字');
+      await sleep(250);
+      ok((await state30()).html === '<p>上文粘贴进来的一段字</p>' + TOC + '<p>下文</p>', 'v1.10.4 目录 光标在上一段末尾粘贴纯文本:并进上一段,目录块不动、不被并进去');
+      /* 后面是"非空"段落时,开头按退格是直接删掉目录块(同分割线,见 B 段的 Delete);要选中它得从上一段末尾按右 */
+      await caretEnd30(0);
+      await press30('ArrowRight');
+      await sleep(150);
+      ok((await selKind30()) === 'node:lryToc', 'v1.10.4 目录 从上一段末尾按右:选中目录块');
+      await caret30(2, 0);
+      await press30('Backspace');
+      await sleep(150);
+      ok((await state30()).html === '<p>上文粘贴进来的一段字</p><p>下文</p>', 'v1.10.4 目录 (对照)非空段落开头按一次退格:目录块直接删掉(同分割线),段落里的字不动');
+      await ev30(() => window.__t30.editor.commands.undo());
+      await sleep(150);
+      ok((await state30()).html.indexOf(TOC) >= 0, 'v1.10.4 目录 撤销:目录块回来');
+      await caretEnd30(0);
+      await press30('ArrowRight');
+      await sleep(150);
+      ok((await selKind30()) === 'node:lryToc', 'v1.10.4 目录 重新选中目录块');
+      await pasteHtml30('<p>贴在选中目录块上</p>');
+      await sleep(250);
+      ok((await state30()).html === '<p>上文粘贴进来的一段字</p><p>贴在选中目录块上</p><p>下文</p>', 'v1.10.4 目录 选中的目录块上粘贴:目录块被替换 ' + (await state30()).html);
+      await mk30('<p>上文</p>');
+      await caretEnd30(0);
+      await press30('Enter');
+      await pasteHtml30(TOC);
+      await sleep(250);
+      let s = await state30();
+      ok(s.blocks.some((x) => x.startsWith('lryToc')) && s.boxes === 1, 'v1.10.4 目录 粘贴 <p class="lry-toc">[TOC]</p>:进来是一个目录块 ' + J30(s.blocks));
+      await mk30('<p>上文</p>');
+      await caretEnd30(0);
+      await pasteText30('[TOC]');
+      await sleep(250);
+      s = await state30();
+      ok(s.html === '<p>上文[TOC]</p>' && s.boxes === 0, 'v1.10.4 目录 粘贴纯文本 "[TOC]":就是文字,不成目录块 ' + s.html);
+    }
+
+    /* ==================== F. 存量内容 ==================== */
+    {
+      await mk30('<p>上文</p><p class="lry-toc">dffdfd f</p><p>下文</p>');
+      let s = await state30();
+      ok(s.html === '<p>上文</p><p>dffdfd f</p><p>下文</p>' && s.boxes === 0, 'v1.10.4 目录 类名还在、文字是别的:当正文,再保存时类名摘掉(此前:画目录框,发布后这段字被藏掉) ' + s.html);
+      await mk30('<p class="lry-toc"></p><p>下文</p>');
+      s = await state30();
+      ok(s.html === '<p></p><p>下文</p>' && s.boxes === 0, 'v1.10.4 目录 旧版把标记文字删光留下的空目录段落:变空段落(此前:一个永久的空目录框) ' + s.html);
+      await mk30('<p class="intro lry-toc">[TOC]</p><h2>甲</h2>');
+      s = await state30();
+      ok(s.html === TOC + '<h2>甲</h2>' && J30(s.items) === J30(['l2 甲']), 'v1.10.4 目录 带别的前置类名的目录:认成目录块 ' + J30(s.items));
+      await mk30('<p>[TOC]</p><h2>甲</h2>');
+      s = await state30();
+      ok(s.html === '<p>[TOC]</p><h2>甲</h2>' && s.boxes === 0, 'v1.10.4 目录 没有类名的 [TOC]:就是一段文字 ' + s.html);
+    }
+
+    /* ==================== G. 目录随标题变化(真实键盘 / 鼠标) ==================== */
+    {
+      const DOC = TOC + '<p>引言</p><h2>标题甲</h2><p>正文一</p><h2>标题乙</h2><p>正文二</p>';
+      await mk30(DOC);
+      let s = await state30();
+      ok(J30(s.items) === J30(['l2 标题甲', 'l2 标题乙']), 'v1.10.4 目录 起始两个标题 ' + J30(s.items));
+      ok(await click30('#t30host .lry-toc-item', 1), 'v1.10.4 目录 真实鼠标点第二条');
+      await sleep(200);
+      await type30('补');
+      await sleep(250);
+      ok(J30((await state30()).items) === J30(['l2 标题甲', 'l2 补标题乙']), 'v1.10.4 目录 真实键盘改标题文字:目录跟着变');
+      /* ProseMirror 历史会把 500ms 内相邻的改动并成一步:每步之间隔开,撤销才只退这一步 */
+      await sleep(700);
+      /* 用命令把第二个标题改回正文(工具栏「正文」走的就是它):目录里要消失 */
+      await ev30(() => window.__t30.editor.commands.setParagraph());
+      await sleep(250);
+      ok(J30((await state30()).items) === J30(['l2 标题甲']), 'v1.10.4 目录 标题改回正文:目录里跟着消失(此前留着不动,点它跳到下一段)');
+      await sleep(700);
+      await ev30(() => window.__t30.editor.commands.undo());
+      await sleep(250);
+      ok(J30((await state30()).items) === J30(['l2 标题甲', 'l2 补标题乙']), 'v1.10.4 目录 撤销:目录恢复');
+      /* 行柄删掉一个标题(标题不紧挨目录块) */
+      const hd = await hover30(2);
+      ok(!!hd, 'v1.10.4 目录 鼠标移到「标题甲」这一行出得来行柄 ' + J30(hd));
+      if (hd) {
+        await page.mouse.click(hd.x, hd.y);
+        await sleep(350);
+        const it = await menuItem30('删除行');
+        ok(!!it, 'v1.10.4 目录 行柄菜单里有「删除行」');
+        if (it) {
+          await page.mouse.click(it.x, it.y);
+          await sleep(300);
+        }
+      }
+      ok(J30((await state30()).items) === J30(['l2 补标题乙']), 'v1.10.4 目录 行柄删掉「标题甲」:目录里跟着消失(此前留着不动)');
+      /* 真实键盘敲 "# " 新增一个一级标题 */
+      await caretLast30();
+      await press30('Enter');
+      await type30('# 新标题');
+      await sleep(400);
+      ok(J30((await state30()).items) === J30(['l2 补标题乙', 'l1 新标题']), 'v1.10.4 目录 在文末敲「# 新标题」:目录里按文档顺序多出一级标题 ' + J30((await state30()).items));
+      /* 全选删除:目录框跟着收走 */
+      await ctrlA30();
+      await press30('Delete');
+      await sleep(250);
+      s = await state30();
+      ok(s.boxes === 0 && s.html === '<p></p>', 'v1.10.4 目录 全选删除:目录框收走、没有残留条目 ' + s.html);
+    }
+
+    /* ==================== H. 行柄菜单 ==================== */
+    {
+      await mk30('<p>上文</p>' + TOC + '<p>下文</p>');
+      let hd = await hover30(1);
+      ok(!!hd, 'v1.10.4 目录 鼠标移到目录块这一行:出得来行柄 ' + J30(hd));
+      let labels = [];
+      if (hd) {
+        await page.mouse.click(hd.x, hd.y);
+        await sleep(350);
+        labels = await menuLabels30();
+      }
+      ok(['创建副本', '删除行', '上移块', '下移块'].every((t) => labels.some((l) => l.startsWith(t))), 'v1.10.4 目录 目录块的行柄菜单:创建副本 / 删除行 / 上移 / 下移 ' + J30(labels));
+      ok(!labels.some((t) => /^(标题 H\d|引用|有序列表|无序列表|代码块)/.test(t)), 'v1.10.4 目录 没有"转成标题 / 引用 / 列表 / 代码块"这些依赖文字的项 ' + J30(labels));
+      let it = await menuItem30('创建副本');
+      ok(!!it, 'v1.10.4 目录 点得到「创建副本」');
+      if (it) {
+        await page.mouse.click(it.x, it.y);
+        await sleep(300);
+      }
+      let s = await state30();
+      ok(s.html === '<p>上文</p>' + TOC + TOC + '<p>下文</p>' && s.boxes === 2, 'v1.10.4 目录 创建副本:两个目录块、两份目录 ' + s.html);
+      hd = await hover30(2);
+      if (hd) {
+        await page.mouse.click(hd.x, hd.y);
+        await sleep(350);
+        it = await menuItem30('删除行');
+        if (it) {
+          await page.mouse.click(it.x, it.y);
+          await sleep(300);
+        }
+      }
+      s = await state30();
+      ok(s.html === '<p>上文</p>' + TOC + '<p>下文</p>' && s.boxes === 1, 'v1.10.4 目录 行柄删掉副本:剩一份 ' + s.html);
+    }
+
+    /* ==================== I. 只读实例 ==================== */
+    {
+      await mk30('<p>上文</p>' + TOC + '<h2>标题甲</h2><p>下文</p>', { readonly: true });
+      /* 只读实例不可聚焦(编辑区 contenteditable="false"):像访客那样用鼠标点进正文再按键 */
+      ok(await click30('#t30host .ProseMirror p', 0), 'v1.10.4 目录 鼠标点进只读实例的正文');
+      await sleep(150);
+      for (const k of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'Backspace', 'Delete', 'Enter']) {
+        await page.keyboard.press(k);
+        await sleep(80);
+      }
+      await page.keyboard.type('字');
+      await sleep(200);
+      let s = await state30();
+      ok(s.html === '<p>上文</p>' + TOC + '<h2>标题甲</h2><p>下文</p>', 'v1.10.4 目录 只读实例:键盘改不了内容');
+      ok(!s.sel.node && s.boxes === 1, 'v1.10.4 目录 只读实例:选区没停在目录块上;目录照样画 ' + J30(s.sel));
+      await click30('#t30host .lry-toc-box', 0, [0.8, 0.2]);
+      await sleep(200);
+      s = await state30();
+      ok(!s.sel.node && s.boxes === 1, 'v1.10.4 目录 只读实例:点目录框不选中它 ' + J30(s.sel));
+      await click30('#t30host .lry-toc-item', 0);
+      await sleep(200);
+      s = await state30();
+      ok(s.sel.parent !== 'heading', 'v1.10.4 目录 只读实例:点目录条目不把选区带进标题 ' + J30(s.sel));
+      ok(s.boxes === 1, 'v1.10.4 目录 只读实例:目录框还在');
+    }
+
+    /* ==================== J. 外观 ==================== */
+    {
+      await mk30('<h1>第一章</h1>' + TOC + '<h2>小节一</h2><p>正文甲</p><h2>小节二</h2>');
+      const look = await ev30(() => {
+        const p = document.querySelector('#t30host p.lry-toc');
+        const m = p.querySelector('.lry-toc-mark');
+        const b = p.querySelector('.lry-toc-box');
+        const r = b.getBoundingClientRect();
+        return {
+          fs: getComputedStyle(p).fontSize, color: getComputedStyle(p).color, ce: p.getAttribute('contenteditable'),
+          mark: m ? m.textContent : '(没有 [TOC] 标记元素)',
+          w: Math.round(r.width), h: Math.round(r.height),
+          border: getComputedStyle(b).borderTopWidth,
+          items: document.querySelectorAll('#t30host .lry-toc-item').length
+        };
+      });
+      ok(parseFloat(look.fs) <= 13 && look.ce === 'false' && look.mark === '[TOC]', 'v1.10.4 目录 [TOC] 标记小字灰色、整块不可编辑 ' + J30(look));
+      ok(look.w > 300 && look.h > 60 && look.border !== '0px' && look.items === 3, 'v1.10.4 目录 画成一个带边框的目录框、列出 3 个标题 ' + J30(look));
+    }
+
+    /* 收尾:实例与挂载点收掉,行柄菜单 / 弹层不残留 */
+    await page.keyboard.press('Escape');
+    await ev30(() => { try { window.__t30.destroy(); } catch (e) { /* ignore */ } });
+    await ev30(() => { const d = document.getElementById('t30host'); if (d) d.remove(); });
+    await sleep(150);
   }
 
   ok(pageErrors.length === 0, '全程零 pageerror(' + pageErrors.slice(0, 3).join(' | ') + ')');

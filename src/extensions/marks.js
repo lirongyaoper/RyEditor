@@ -58,7 +58,9 @@ export const FontBorder = Mark.create({
       tag: 'span',
       getAttrs(el) {
         const style = styleToObj(el.getAttribute('style'));
-        return style.border && /(^|;)\s*border\s*:/.test(el.getAttribute('style') || '') ? {} : false;
+        /* 属性名不分大小写(2026-12-12 第 6 轮审计):Word 一类来源写的是 BORDER:,此前这条正则只认小写,
+           存量 <span style="BORDER: 2px dashed red"> 载入即被当成普通 span,边框整条丢失 */
+        return style.border && /(^|;)\s*border\s*:/i.test(el.getAttribute('style') || '') ? {} : false;
       }
     }];
   },

@@ -41,7 +41,7 @@ The editing area is the finished layout: how text is set, how table cells are me
 - **Local image compression before upload** (Feishu / Yuque style): raster images over 2MB are scaled down proportionally to a 2560px longest side in the browser before uploading, usually cutting the payload to under a tenth; GIF, SVG and small images go up untouched, transparent PNG / WebP prefer WebP, and the result is only used if it actually got smaller (`compressImage: false` disables, or `{ minBytes, maxSide, quality }` tunes it)
 - **Keyboard shortcut panel `Ctrl+Shift+/`** (Feishu / Notion style): the help dialog is a searchable, grouped shortcut reference (Editing / Format / Insert / Navigate / Other) that can be searched by feature name
 - **Code block color themes**: the "theme" dropdown in a code block's toolbar switches between ten palettes (GitHub light / GitHub dark / One Light / One Dark / Monokai / Dracula / Nord / Tokyo Night / VS Code Dark+ / Solarized Light). The chosen theme is written into the `brush` class as `theme:xxx` and saved with the content; "site default" follows the host page's default theme (`window.LRY_EDITOR_DEFAULT_CODE_THEME`, otherwise the stylesheet's one-dark)
-- **Live table-of-contents preview**: the `[TOC]` block inserted from the slash menu now lists every heading right in the editor (indented by level) and updates as you add, remove, reword or re-level headings; click an entry to jump to that heading. View only — the saved content is still `[TOC]`, rendered by your front end
+- **Table of contents**: the `[TOC]` block inserted from the slash menu lists every heading right in the editor (indented by level) and updates as you add, remove, reword or re-level headings; click an entry to jump to that heading. The block is a standalone, non-editable unit (since v1.10.4): after inserting, the caret lands in the paragraph after it, and Backspace / Delete removes the whole block like a horizontal rule — previously it was just a paragraph carrying a class name, so every Enter spawned another one. The saved content is still `<p class="lry-toc">[TOC]</p>`, rendered by your front end
 - **Writing shortcuts in the Markdown source pane**: `Tab` / `Shift+Tab` indent / outdent the whole line, `Ctrl/⌘ + B / I / K` bold / italic / link — the same keys as on the rich-text side
 - **Session writing stats**: the stats panel behind the word count gains "written this session" and "time this session" (counted from the first character typed; deletions are not subtracted)
 - **Visibility-tag visualization** (`contentMarks: true`, off by default): tags such as `[hide]…[/hide]`, `[login]…[/login]` and `[points=N]…[/points]` used by forums / paid content are shown as "visible after reply / after login / unlock for N points" badges with a tinted background over the enclosed text, and unpaired tags are flagged in red. How the tags are parsed stays with the host system — the editor only displays them and never changes the content
@@ -74,9 +74,9 @@ Or include `dist/` directly:
 
 > Deploy `third-party/` next to `dist/`: showdown / mermaid / KaTeX / highlight.js are lazy-loaded at runtime, with the base path inferred from the `<script src>` above (the parent of `…/dist/`). If your layout differs, set `window.LRY_EDITOR_BASE = '/static/lry-editor/'` before loading the editor script; the highlight resources can be overridden separately via `window.LRY_EDITOR_HIGHLIGHT_BASE`. To restore canvas layout on the published page, optionally load `dist/lry-diagram-layout.js` (`window.LryDiagramLayout`).
 >
-> **Caching**: every runtime-loaded library carries a cache-busting string — taken from the `?v=` of the editor `<script>` (`dist/lry-editor.js?v=1.10.1` → `third-party/highlight/highlight.min.js?v=1.10.1`), falling back to the package version. When you upgrade the editor, bump that `?v=` as well so browsers stop reusing the old libraries. Override with `window.LRY_EDITOR_ASSET_VER` if you need separate control.
+> **Caching**: every runtime-loaded library carries a cache-busting string — taken from the `?v=` of the editor `<script>` (`dist/lry-editor.js?v=1.10.4` → `third-party/highlight/highlight.min.js?v=1.10.4`), falling back to the package version. When you upgrade the editor, bump that `?v=` as well so browsers stop reusing the old libraries. Override with `window.LRY_EDITOR_ASSET_VER` if you need separate control.
 
-The default **memory adapter** stores images as dataURI and serves a mock AI — perfect for demos and evaluation.
+The default **memory adapter** stores images as dataURI (PNG / JPEG / GIF / WebP / BMP only) and serves a mock AI — perfect for demos and evaluation. Video / audio / attachment files need real backend URLs: that is the step where you plug in `createUrlAdapter` or a custom adapter.
 
 ## Connecting a Real Backend (Adapters)
 
@@ -191,14 +191,15 @@ npm install
 npm run build         # dist/lry-editor.js (full, IIFE single file)
 npm run build:lite    # dist/lry-editor-lite.js (lite edition)
 npm run build:diagram # dist/lry-diagram-layout.js (shared published-page layout)
-npm run release       # release: run the three builds above, delete old *.tgz in the project root, then build RyEditor-<version>.tgz
+npm run build:showdown # rebuild the bundled, self-maintained showdown (third-party/showdown/src → showdown.js and showdown.esm.js; append -- --check to verify only)
+npm run release       # release: run the first three builds above, delete old *.tgz in the project root, then build RyEditor-<version>.tgz
 npm test              # jsdom regression (contract / adapter pass-through / feature entry points)
 npm run test:browser  # real-browser regression (needs a local Chromium: CHROME_PATH, else ~/.cache/ms-playwright)
 ```
 
 ## License
 
-- MIT. Bundled runtime libs: showdown / mermaid / KaTeX are MIT, highlight.js is BSD-3-Clause; license texts are in `third-party/mermaid.LICENSE`, `third-party/katex/LICENSE` and `third-party/highlight/LICENSE`. The third-party list is in [LICENSE](LICENSE).
+- MIT. Bundled runtime libs: showdown (self-maintained 2.1.0-lry.2 on top of upstream 2.1.0; changes documented in `third-party/showdown/PATCHES.md`) / mermaid / KaTeX are MIT, highlight.js is BSD-3-Clause; license texts are in `third-party/showdown/upstream/LICENSE`, `third-party/mermaid.LICENSE`, `third-party/katex/LICENSE` and `third-party/highlight/LICENSE`. The third-party list is in [LICENSE](LICENSE).
 - **Important**: If you use this rich text plugin in a project related to you, please be sure to write to me with a simple thank-you to encourage me to continue updating and optimizing this project(contact@lirongyaoper.com).
 
 ---

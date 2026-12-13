@@ -70,7 +70,9 @@ const isPoint = (p) => Array.isArray(p) && p.length === 2 && num(p[0], null) !==
 const strList = (v, max) => v === undefined || (Array.isArray(v) && v.length <= max && v.every((x) => typeof x === 'string'));
 /* style 行里 fill 之外的声明(stroke:#333、stroke-dasharray: 5 5):字母数字与 # % ( ) , . : 空格,
    且不能是 url( / expression / javascript 这类能带出外部资源或脚本的写法 */
-const STYLE_RE = /^[a-zA-Z0-9#%\s,.:()-]+$/;
+/* 空白只认空格和制表符(2026-12-12 第 6 轮审计):原来写的 \s 连换行也收,styleRest 里带上换行
+   就等于往流程图源码里插任意一条语句(direction LR、style B fill:red 都进得来);下面的 STYLE_BAD 只挡关键字 */
+const STYLE_RE = /^[a-zA-Z0-9#% \t,.:()-]+$/;
 const STYLE_BAD = /url\s*\(|javascript|expression|import|behaviou?r|@/i;
 const styleRest = (v) => (typeof v === 'string' && v.length <= 200 && STYLE_RE.test(v) && !STYLE_BAD.test(v) ? v : '');
 const optStyle = (v) => v === undefined || (typeof v === 'string' && v.length <= 200 && STYLE_RE.test(v) && !STYLE_BAD.test(v));

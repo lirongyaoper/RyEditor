@@ -122,6 +122,7 @@ export function openBookmarkDialog(inst, opts) {
 export function openRenameTabDialog(ed, tabsPos, idx, currentTitle) {
   const nameIn = textField('页签标题', currentTitle || '');
   dialog({
+    owner: ed.lryInst || null,
     title: '重命名页签',
     width: '340px',
     body: field('标题', nameIn),

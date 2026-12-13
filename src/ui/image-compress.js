@@ -85,6 +85,21 @@ export function compressionInfoOf(file) {
   return (file && typeof file === 'object' && compressedInfo.get(file)) || null;
 }
 
+/** 图片里有没有透明像素:缩成 32×32 抽样看 alpha(整幅读太占内存;缩小后边缘混出来的半透明像素足够说明问题) */
+function hasTransparency(bitmap) {
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = 32; cv.height = 32;
+    const c = cv.getContext('2d');
+    if (!c || typeof c.getImageData !== 'function') return false;
+    c.clearRect(0, 0, 32, 32);
+    c.drawImage(bitmap, 0, 0, 32, 32);
+    const d = c.getImageData(0, 0, 32, 32).data;
+    for (let i = 3; i < d.length; i += 4) { if (d[i] < 255) return true; }
+  } catch (e) { /* 读不到像素:当不透明 */ }
+  return false;
+}
+
 /**
  * 上传前压缩。返回新 File;不需要压 / 压不了 / 没变小时返回 null(调用方按原文件上传)。
  * @param {File} file
@@ -111,7 +126,10 @@ export async function compressImageForUpload(file, cfg) {
     if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(bitmap, 0, 0, outW, outH);
     let type = 'image/jpeg';
-    if (ALPHA.test(String(file.type || '').toLowerCase())) {
+    /* 文件没有 MIME 类型、或类型报错时再看两处(2026-12-12 第 6 轮审计):此前只信 MIME——没有类型的透明 PNG 被压成
+       JPEG,透明的地方成了黑底。扩展名像带透明的格式,或者缩略抽样里真有半透明像素,都按带透明处理 */
+    const alphaName = /\.(?:png|webp|avif|bmp|gif)$/i.test(String(file.name || ''));
+    if (ALPHA.test(String(file.type || '').toLowerCase()) || alphaName || hasTransparency(bitmap)) {
       /* 带透明通道的源:能编 WebP 就用 WebP(体积小且保透明),不能就保持 PNG */
       type = String(canvas.toDataURL('image/webp')).indexOf('data:image/webp') === 0 ? 'image/webp' : 'image/png';
     }

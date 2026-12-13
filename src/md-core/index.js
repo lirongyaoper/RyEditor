@@ -815,33 +815,86 @@ UE._mdPipeline = (function () {
     var HTML_BLOCK_TAGS = ["pre", "div", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "table", "dl", "ol", "ul",
         "script", "noscript", "form", "fieldset", "iframe", "math", "style", "section", "header", "footer", "nav",
         "article", "aside", "address", "audio", "canvas", "figure", "hgroup", "output", "video", "p"];
+    var RE_SPACE = /\s/, RE_LINE_END = /[\n\r\u2028\u2029]/;
+    /* 行首(JS 多行模式的 ^):串首,或 \n \r \u2028 \u2029 之后。返回这一行缩进的起点 */
+    function lineLead(md, s) {
+        while (s > 0 && (md.charAt(s - 1) === " " || md.charAt(s - 1) === "\t")) s--;
+        return s === 0 || RE_LINE_END.test(md.charAt(s - 1)) ? s : -1;
+    }
     function extractHtmlBlocks(md, state) {
         for (var t = 0; t < HTML_BLOCK_TAGS.length; t++) {
             var tag = HTML_BLOCK_TAGS[t];
-            var open = new RegExp("^([ \\t]*)<" + tag + "\\b[^>]*>", "gim");
-            var pair = new RegExp("<" + tag + "\\b[^>]*>|</" + tag + "\\s*>", "gi");
-            /* 这一种标签的全部命中先收集齐,最后一次性重建(2026-12-09 晚复审):此前每命中一块就把整篇 md
-               切成三段再拼回去,块数一多就是二次方——1.2 万个 <p> 块(才 140KB 输入)把 JS 堆吃到 4GB 直接崩 */
-            var cuts = [];
-            var from = 0;
-            for (var guard = 0; guard < 5000; guard++) {
-                open.lastIndex = from;
-                var m = open.exec(md);
-                if (!m) break;
-                var depth = 1;
-                pair.lastIndex = m.index + m[0].length;
-                var pm, closeEnd = -1;
-                while ((pm = pair.exec(md))) {
-                    depth += pm[0].charAt(1) === "/" ? -1 : 1;
-                    if (depth <= 0) { closeEnd = pm.index + pm[0].length; break; }
+            /* 2026-12-12 第 6 轮审计:改成线性,口径不变。
+               此前的两条正则 <tag\b[^>]*>、<\/tag\s*> 后面都要跟一个 >,全文没有 > 时每走到一个 <tag 都要一路吃到
+               文末再逐字符回退;配对又是从每个行首的起始标签往后数层数,数不到闭合只把起点挪后 1 个字符再找——
+               '<div\n'×4000(20KB)要 19 秒。现在:
+                 ① 只认标签的头(不往后吃),> 用 indexOf 找;找不到 > 说明后面不会再有记号,直接停;
+                 ② 每个位置"往后数层数会数到哪一个闭合"用一次预演算好,不为每个起始标签各扫一遍全文。
+               起始仍只认行首(可带缩进)的 <tag …>,闭合仍是与它配对(同名标签按层计数)的那个,找不到的不动 */
+            var head = new RegExp("</?" + tag + "\\b", "gi");
+            /* 全部标签头,三格一组:[起点, 名字之后的位置, 是否闭合] */
+            var heads = [], m;
+            while ((m = head.exec(md))) {
+                heads.push(m.index, m.index + m[0].length, md.charAt(m.index + 1) === "/" ? 1 : 0);
+            }
+            var nh = heads.length / 3, h, s, q, gt = -1, tokEnd = 0;
+            /* 记号(与原正则逐字符一致):起始 <tag …> 到名字之后的第一处 > 为止;闭合 </tag …>;落在前一个记号里的头不单独算 */
+            var tokens = [];
+            for (h = 0; h < nh; h++) {
+                s = heads[h * 3]; q = heads[h * 3 + 1];
+                if (s < tokEnd) continue;
+                if (heads[h * 3 + 2]) {
+                    while (RE_SPACE.test(md.charAt(q))) q++;
+                    if (md.charAt(q) !== ">") continue;
+                    tokens.push(s, q + 1, 1);
+                    tokEnd = q + 1;
+                } else {
+                    if (gt < q) {
+                        gt = md.indexOf(">", q);
+                        if (gt < 0) break;
+                    }
+                    tokens.push(s, gt + 1, 0);
+                    tokEnd = gt + 1;
                 }
-                if (closeEnd < 0) { from = m.index + 1; continue; }
-                cuts.push({ start: m.index, body: m.index + m[1].length, end: closeEnd, indent: m[1] });
-                from = closeEnd;
+            }
+            var count = tokens.length / 3, k, v;
+            /* D[k] = 前 k 个记号里的"闭合数 − 起始数";在第 i 个记号之前放一个起始标签,它数到 0 的那一处
+               就是 D 第一次回到 D[i] + 1 的地方(上一步必是闭合记号)。closer[i] = 那个闭合记号的下标,没有 = -1 */
+            var D = [0], closer = new Array(count), pending = new Array(2 * count + 1);
+            for (k = 0; k < count; k++) D.push(D[k] + (tokens[k * 3 + 2] ? 1 : -1));
+            for (k = 0; k <= count; k++) {
+                v = D[k] + count;
+                if (pending[v - 1]) {
+                    while (pending[v - 1].length) closer[pending[v - 1].pop()] = k - 1;
+                }
+                (pending[v] || (pending[v] = [])).push(k);
+            }
+            for (k = 0; k < count; k++) { if (closer[k] === undefined) closer[k] = -1; }
+            /* 行首的起始标签;落在已摘走的块里面的不再看 */
+            var cuts = [], last = 0, ti = 0, lead, closeEnd, c;
+            gt = -1;
+            for (h = 0; h < nh; h++) {
+                if (heads[h * 3 + 2]) continue;
+                s = heads[h * 3]; q = heads[h * 3 + 1];
+                if (gt < q) {
+                    gt = md.indexOf(">", q);
+                    if (gt < 0) break;
+                }
+                lead = lineLead(md, s);
+                if (lead < 0 || lead < last) continue;
+                while (ti < count && tokens[ti * 3] < gt + 1) ti++;
+                c = ti < count ? closer[ti] : -1;
+                if (c < 0) continue;
+                closeEnd = tokens[c * 3 + 1];
+                /* 连同行首缩进一起摘走(缩进原样交给占位块) */
+                cuts.push({ start: lead, body: s, end: closeEnd, indent: md.slice(lead, s) });
+                last = closeEnd;
             }
             if (!cuts.length) continue;
+            /* 这一种标签的全部命中先收集齐,最后一次性重建(2026-12-09 晚复审:每命中一块就把整篇 md 切成三段
+               再拼回去,块数一多就是二次方——1.2 万个 <p> 块(才 140KB 输入)把 JS 堆吃到 4GB 直接崩) */
             var parts = [];
-            var last = 0;
+            last = 0;
             cuts.forEach(function (c) {
                 parts.push(md.slice(last, c.start));
                 /* 保留缩进(2026-12-09 审计):列表项内的 HTML 块此前占位符落到顶格,
@@ -1393,6 +1446,140 @@ UE._mdPipeline = (function () {
         }
         return i ? out + text.slice(i) : text;
     }
+    /* ---- 图片语法 / 链接地址的保护:长文本用预处理表判定(2026-12-13) ----
+       两条原正则:
+         !\[(?:\\.|[^\]\\\n])*\]\((?:<[^>\n]+>|(?:[^()\s]|\([^()\s]*\))*)(?:\s+=\d*\*?x\d*\*?)?(?:\s+"(?:\\.|[^"\\\n])*")?\s*\)
+         \]\((?:<[^>\n]+>|(?:[^()\s]|\([^()\s]*\))*)(?:\s+"(?:\\.|[^"\\\n])*")?\s*\)
+       地址那一段 (?:[^()\s]|\([^()\s]*\))* 贪心吃完这一串非空白再逐个回退,全文里没有一个能收尾的右括号时,
+       每个起点都要把余下的全文走一遍:'![ 重复 5 万个要走 4 秒。两条规律:
+         - 图片的 alt 从哪里收尾是确定的(\ 后面不是换行就成对跳过去,遇 ] 收尾,遇换行 / 落单的 \ 配不上);
+         - 地址走完后回退不会带来成功:让出来的是普通字符或一整组括号,让出来的位置上既不是 ) 也不是空白。
+       所以"从某个位置起,后面能不能收尾、收到哪"只取决于那之后的文字,从右往左递推一次,之后每个起点 O(1);
+       判成能的那一下仍执行原正则(锚定在起点,一次就中) */
+    var HOLD_LIMIT = 512;
+    var RE_HIMG = /!\[(?:\\.|[^\]\\\n])*\]\((?:<[^>\n]+>|(?:[^()\s]|\([^()\s]*\))*)(?:\s+=\d*\*?x\d*\*?)?(?:\s+"(?:\\.|[^"\\\n])*")?\s*\)/g;
+    var RE_HADDR = /\]\((?:<[^>\n]+>|(?:[^()\s]|\([^()\s]*\))*)(?:\s+"(?:\\.|[^"\\\n])*")?\s*\)/g;
+    var RE_HDIMS = /=\d*\*?x\d*\*?/y;
+    var RE_HTITLE = /"(?:\\.|[^"\\\n])*"/y;
+    function isLineTerm(c) {
+        return c === 10 || c === 13 || c === 8232 || c === 8239;
+    }
+    var holdText = null, holdTab = null;
+    function holdTables(text) {
+        if (holdText === text) return holdTab;
+        var n = text.length, i, c, q, g, r, m;
+        var nws = new Int32Array(n + 2), sp = new Int32Array(n + 2), lt = new Int32Array(n + 2);
+        /* nws[i]:第一处"不是空白"的位置(没有 = 文末);sp[i]:第一处 ( ) 空白(或文末);lt[i]:第一处 > 或行终止符(或文末) */
+        nws[n + 1] = sp[n + 1] = lt[n + 1] = n + 1;
+        for (i = n; i >= 0; i--) {
+            c = i < n ? text.charCodeAt(i) : -1;
+            nws[i] = (c < 0 || !isSpaceChar(c)) ? i : nws[i + 1];
+            sp[i] = (c < 0 || c === 40 || c === 41 || isSpaceChar(c)) ? i : sp[i + 1];
+            lt[i] = (c < 0 || c === 62 || isLineTerm(c)) ? i : lt[i + 1];
+        }
+        /* \s*\):过一段空白之后必须是右括号——收到哪(没有 = -1) */
+        function parenAt(x) {
+            var w = nws[x];
+            return w < n && text.charCodeAt(w) === 41 ? w + 1 : -1;
+        }
+        /* 题目 "(…)" 之后接 \s*\) */
+        function titleThen(x) {
+            RE_HTITLE.lastIndex = x;
+            m = RE_HTITLE.exec(text);
+            return m ? parenAt(x + m[0].length) : -1;
+        }
+        /* 前面已经有过空白:可选的尺寸、可选的题目,然后右括号。e 是空白之后第一个字符 */
+        function tailAfterWsAt(e) {
+            var c2 = e < n ? text.charCodeAt(e) : -1, r, w;
+            if (c2 === 61) { /* "=" */
+                RE_HDIMS.lastIndex = e; /* 正则自带开头的 = */
+                m = RE_HDIMS.exec(text);
+                if (m) {
+                    r = e + m[0].length;
+                    w = nws[r]; /* 尺寸之后还可以再跟一道空白和题目 */
+                    if (w < n && text.charCodeAt(w) === 34) { r = titleThen(w); if (r >= 0) return r; }
+                    return parenAt(r);
+                }
+            }
+            if (c2 === 34) return titleThen(e);
+            return c2 === 41 ? e + 1 : -1;
+        }
+        var tailMemo = {};
+        /* 地址之后那一段 (?:\s+尺寸)?(?:\s+题目)?\s*\):x 在空白上 */
+        function tailWs(x) {
+            var e = nws[x], v;
+            if (tailMemo.hasOwnProperty(e)) return tailMemo[e];
+            v = e >= n ? -1 : tailAfterWsAt(e);
+            tailMemo[e] = v;
+            return v;
+        }
+        /* 同一段,但 x 不在空白上(尖括号地址 > 的后面):尺寸 / 题目前面至少要有一个空白,所以只有两种可能 */
+        function tailNoWs(x) {
+            var c2 = x < n ? text.charCodeAt(x) : -1;
+            if (isSpaceChar(c2)) return tailWs(x);
+            return c2 === 41 ? x + 1 : -1;
+        }
+        var W = new Int32Array(n + 2), A = new Int32Array(n + 2);
+        W[n + 1] = A[n + 1] = -1;
+        for (i = n; i >= 0; i--) {
+            c = i < n ? text.charCodeAt(i) : -1;
+            if (c < 0) { W[i] = -1; A[i] = -1; continue; }
+            if (c === 41) W[i] = i + 1; /* 地址走到这里收住:就是右括号 */
+            else if (isSpaceChar(c)) W[i] = tailWs(i);
+            else if (c === 40) { /* 括号组 \(…\):里面到第一处 ( ) 空白为止,正好是 ) 才成组 */
+                q = sp[i + 1];
+                W[i] = (q < n && text.charCodeAt(q) === 41) ? W[q + 1] : -1;
+            } else {
+                W[i] = W[i + 1];
+                if (c === 60) { /* 尖括号 <…>:先按尖括号试,不行再当普通字符 */
+                    g = lt[i + 1];
+                    if (g > i + 1 && g < n && text.charCodeAt(g) === 62) { r = tailNoWs(g + 1); if (r >= 0) W[i] = r; }
+                }
+            }
+            /* 图片的 alt */
+            if (c === 93) A[i] = i + 1;
+            else if (c === 92) A[i] = (i + 1 < n && !isLineTerm(text.charCodeAt(i + 1))) ? A[i + 2] : -1;
+            else A[i] = isLineTerm(c) ? -1 : A[i + 1];
+        }
+        holdText = text;
+        holdTab = { n: n, W: W, A: A };
+        return holdTab;
+    }
+    function holdImages(text, put) {
+        if (text.length < HOLD_LIMIT || text.indexOf("![") === -1) return text.replace(RE_HIMG, function (all) { return put(all); });
+        var T = holdTables(text), out = "", copied = 0, i = text.indexOf("!["), m, e;
+        while (i !== -1) {
+            e = T.A[i + 2];
+            /* 与全局替换一样:上一次替换掉的区间里不再找起点 */
+            if (i >= copied && e >= 0 && e < T.n && text.charCodeAt(e) === 40 && T.W[e + 1] >= 0) {
+                RE_HIMG.lastIndex = i;
+                m = RE_HIMG.exec(text);
+                if (m && m.index === i) {
+                    out += text.slice(copied, i) + put(m[0]);
+                    copied = i + m[0].length;
+                }
+            }
+            i = text.indexOf("![", e >= 0 ? e : i + 2);
+        }
+        return copied ? out + text.slice(copied) : text;
+    }
+    function holdAddresses(text, put) {
+        if (text.length < HOLD_LIMIT || text.indexOf("](") === -1) return text.replace(RE_HADDR, function (all) { return put(all); });
+        var T = holdTables(text), out = "", copied = 0, i = text.indexOf("]("), m;
+        while (i !== -1) {
+            if (i >= copied && T.W[i + 2] >= 0) {
+                RE_HADDR.lastIndex = i;
+                m = RE_HADDR.exec(text);
+                if (m && m.index === i) {
+                    out += text.slice(copied, i) + put(m[0]);
+                    copied = i + m[0].length;
+                }
+            }
+            i = text.indexOf("](", i + 2);
+        }
+        return copied ? out + text.slice(copied) : text;
+    }
+
     function protect(text, list, state) {
         var put = function (s) {
             list.push(s);
@@ -1402,21 +1589,13 @@ UE._mdPipeline = (function () {
         // 行内公式 <span class="lry-math">…</span> 整段存进占位表、等 showdown 转换完再还原(2026-12-09 晚复审)。
         // 不能用下面的 LRYPT 保护:那只挡本内核自己的行内语法,unprotect 之后内容照旧交给 showdown——
         // 展示形态 \[a+b\] 与回退形态 \(…\) 里的反斜杠被当成 Markdown 转义吃掉,行内公式每往返一次变一次样子
-        text = text.replace(/<span\b[^>]*\blry-math\b[^>]*>[\s\S]*?<\/span>/g, function (all) {
-            return hold(state, all, false);
-        });
+        text = holdMathSpans(text, state);
         // 尖括号自动链接与 HTML 标签（属性值里可能含 $ = : 等字符）
-        text = text.replace(/<(?:[a-zA-Z][\w:-]*(?:\s(?:[^>"']|"[^"]*"|'[^']*')*)?|\/[a-zA-Z][\w:-]*\s*|[a-z][a-z0-9+.-]*:[^\s<>]*)>/g, function (all) {
-            return put(all);
-        });
+        text = protectTags(text, put);
         // 完整图片语法 ![alt](url …):alt 是纯文本属性,不能被公式 / ==高亮== / :emoji: / [^脚注] 改写
-        text = text.replace(/!\[(?:\\.|[^\]\\\n])*\]\((?:<[^>\n]+>|(?:[^()\s]|\([^()\s]*\))*)(?:\s+=\d*\*?x\d*\*?)?(?:\s+"(?:\\.|[^"\\\n])*")?\s*\)/g, function (all) {
-            return put(all);
-        });
+        text = holdImages(text, put);
         // 链接/图片地址 ](…)
-        text = text.replace(/\]\((?:<[^>\n]+>|(?:[^()\s]|\([^()\s]*\))*)(?:\s+"(?:\\.|[^"\\\n])*")?\s*\)/g, function (all) {
-            return put(all);
-        });
+        text = holdAddresses(text, put);
         // 裸 URL
         text = text.replace(/\b(?:https?|ftp):\/\/[^\s<>()"']+/gi, function (all) {
             return put(all);
@@ -1424,8 +1603,143 @@ UE._mdPipeline = (function () {
         return text;
     }
 
+    /* 正则 \s 收的字:空格、\t \n \v \f \r、不间断空格与各路 Unicode 空白、BOM */
+    function isSpaceChar(k) {
+        return k === 32 || (k >= 9 && k <= 13) || k === 160 || k === 5760 || (k >= 8192 && k <= 8202) ||
+            k === 8232 || k === 8233 || k === 8239 || k === 8287 || k === 12288 || k === 65279;
+    }
+    function isWordChar(k) {
+        return (k >= 65 && k <= 90) || (k >= 97 && k <= 122) || (k >= 48 && k <= 57) || k === 95;
+    }
+    function isLetter(k) {
+        return (k >= 65 && k <= 90) || (k >= 97 && k <= 122);
+    }
+    /* 标签名 [\w:-] */
+    function isNameChar(k) {
+        return isWordChar(k) || k === 58 || k === 45;
+    }
+    /* 自动链接的协议名 [a-z0-9+.-](不分大小写) */
+    function isSchemeChar(k) {
+        return isLetter(k) || (k >= 48 && k <= 57) || k === 43 || k === 45 || k === 46;
+    }
+
+    /* 行内公式 <span class="lry-math">…</span>,手写扫描(2026-12-12 第 6 轮审计)。原正则
+       <span\b[^>]*\blry-math\b[^>]*>[\s\S]*?<\/span> 从每个带 lry-math 的 <span 起懒匹配到文末找 </span>:
+       全文没有闭合(或闭合在很后面)时每个起始标签都要把余下的全文扫一遍,'<span class="lry-math">' 重复
+       8700 次(20 万字符,正文上限)要跑十几秒。结果与原正则逐字符相同:
+        - 标签头到第一个 > 为止;> 之后到第一个 </span>;找不到 > 或 </span> 说明后面不会再有匹配,直接停;
+        - 头里没有 lry-math 的,夹在它属性里(同一个 > 之前)的 <span 同样没有,一并跳过 */
+    function holdMathSpans(text, state) {
+        var re = /<span\b/g, out = "", copied = 0, m;
+        while ((m = re.exec(text))) {
+            var gt = text.indexOf(">", m.index);
+            if (gt < 0) break;
+            if (!/\blry-math\b/.test(text.slice(m.index, gt))) { re.lastIndex = gt + 1; continue; }
+            var close = text.indexOf("</span>", gt);
+            if (close < 0) break;
+            var end = close + 7;
+            out += text.slice(copied, m.index) + hold(state, text.slice(m.index, end), false);
+            copied = end;
+            re.lastIndex = end;
+        }
+        return copied ? out + text.slice(copied) : text;
+    }
+
+    /* 尖括号自动链接与 HTML 标签,手写扫描(2026-12-12 第 6 轮审计)。原正则
+       <(?:[a-zA-Z][\w:-]*(?:\s(?:[^>"']|"[^"]*"|'[^']*')*)?|\/[a-zA-Z][\w:-]*\s*|[a-z][a-z0-9+.-]*:[^\s<>]*)>
+       里属性段的 (?:[^>"']|…)* 后面必须跟一个 >:输入里没有 > 时,每走到一个 < 都要一路吃到文末再逐字符回退,
+       'a<b c\n' 重复 3000 次(18KB)要 14.9 秒。分栏源码栏的实时预览、.md 导入(上限 5MB)都直接走到这里,
+       没有粘贴路径那道 Markdown 识别闸门。三条分支与先后次序照旧,结果逐字符相同,只是不为每个 < 各扫一遍:
+        - 属性段吃到文末:这一路上一个引号都没遇到,后面的 < 同样到不了 >,直接停;遇到过引号的,夹在它与
+          第一处引号之间的 < 走的是同一条路(路上没有别的引号),同样白扫,一并跳过——引号里面还可能有 >,
+          所以引号之后的 < 还得各自再看;
+        - 属性段栽在一个没有配对引号的引号上:上一对配对引号之后到这个引号之间既没有引号也没有 >,
+          期间任何 < 起头的起始标签走到属性段同样栽在这个引号上,一并跳过(闭合标签、自动链接两种照常看)。 */
+    /* 长文本:属性段扫描的结果按起点记在表里(2026-12-13)。上面的"跳过"只管到这一处引号为止——引号跨单元
+       两两配对时('<b "x' 重复 4 万个,20 万字符),每个 < 都顺着配对一路走到文末,合起来是二次方(实测 10 秒)。
+       从某个位置起扫描的结果只取决于那之后的文字:从右往左递推一次,之后每个 < 都是 O(1) */
+    var PT_LIMIT = 512;
+    var ptText = null, ptRes = null;
+    function attrResults(text) {
+        if (ptText === text) return ptRes;
+        var n = text.length, res = new Int32Array(n + 2), i, k, r;
+        /* res[i]:从 i 起扫的结果。≥ 1 = 在此收尾(> 之后一位);-1 = 一直到文末;-2 = 栽在这里的引号上 */
+        res[n] = -1;
+        res[n + 1] = -1;
+        for (i = n - 1; i >= 0; i--) {
+            k = text.charCodeAt(i);
+            if (k === 62) res[i] = i + 1;
+            else if (k === 34 || k === 39) {
+                r = text.indexOf(k === 34 ? '"' : "'", i + 1);
+                res[i] = r < 0 ? -2 : res[r + 1];
+            } else res[i] = res[i + 1];
+        }
+        ptText = text;
+        ptRes = res;
+        return res;
+    }
+    function protectTags(text, put) {
+        var long = text.length >= PT_LIMIT && text.indexOf("<") !== -1, res = long ? attrResults(text) : null;
+        var out = "", copied = 0, at = text.indexOf("<"), stopFrom = -1, stopAt = -1, eofStop = -1;
+        while (at !== -1) {
+            var end = -1, p = at + 1, c = text.charCodeAt(p), q, r, k, eof = false;
+            if (c === 47) {
+                /* 闭合标签 </name */
+                if (isLetter(text.charCodeAt(p + 1))) {
+                    for (q = p + 2; isNameChar(text.charCodeAt(q));) q++;
+                    while (isSpaceChar(text.charCodeAt(q))) q++;
+                    if (text.charCodeAt(q) === 62) end = q + 1;
+                }
+            } else if (isLetter(c)) {
+                for (q = p + 1; isNameChar(text.charCodeAt(q));) q++;
+                k = text.charCodeAt(q);
+                if (k === 62) end = q + 1;
+                else if (isSpaceChar(k) && long) {
+                    /* 属性段的结果直接查表 */
+                    if (res[q + 1] > 0) end = res[q + 1];
+                } else if (isSpaceChar(k) && at >= eofStop && !(at >= stopFrom && at < stopAt)) {
+                    /* 属性段:普通字符一路过;引号必须成对(引号里的 > 不算);到 > 为止 */
+                    var quoted = p + 1, firstQuote = -1;
+                    for (q++; end < 0;) {
+                        k = text.charCodeAt(q);
+                        if (k !== k) { eof = true; break; }
+                        if (k === 62) end = q + 1;
+                        else if (k === 34 || k === 39) {
+                            if (firstQuote < 0) firstQuote = q;
+                            r = text.indexOf(k === 34 ? '"' : "'", q + 1);
+                            if (r < 0) { stopFrom = quoted; stopAt = q; break; }
+                            q = r + 1;
+                            quoted = q;
+                        } else q++;
+                    }
+                    if (eof) {
+                        if (firstQuote < 0) break;
+                        eofStop = firstQuote;
+                    }
+                }
+                if (end < 0 && !eof) {
+                    /* 自动链接 <scheme:…>:协议名后面直接跟冒号,到第一个空白 / 尖括号为止 */
+                    for (q = p + 1; isSchemeChar(text.charCodeAt(q));) q++;
+                    if (text.charCodeAt(q) === 58) {
+                        for (r = q + 1; ; r++) {
+                            k = text.charCodeAt(r);
+                            if (k !== k) break;
+                            if (k === 62) { end = r + 1; break; }
+                            if (isSpaceChar(k) || k === 60) break;
+                        }
+                    }
+                }
+            }
+            if (end > 0) {
+                out += text.slice(copied, at) + put(text.slice(at, end));
+                copied = end;
+                at = text.indexOf("<", end);
+            } else at = text.indexOf("<", at + 1);
+        }
+        return copied ? out + text.slice(copied) : text;
+    }
+
     function unprotect(text, list, state) {
-        // 保护区可能嵌套占位（如链接地址里还有 URL），反复还原
         var re = new RegExp("LRYPT" + state.nonce + "x(\\d+)PT", "g");
         for (var n = 0; n < 4 && re.test(text); n++) {
             re.lastIndex = 0;
@@ -1675,8 +1989,27 @@ UE._mdPipeline = (function () {
         return '<div class="lry-footnotes">' + parts.join("") + "</div>";
     }
 
+    /* ---------- showdown:本包自带维护版 ----------
+       showdown 的 npm 正式版从 2022-04 起停在 2.1.0;本包自己维护一份(third-party/showdown.js,版本见 src/version.js,
+       现在是 2.1.0-lry.2;可读源码、维护说明与构建脚本在 third-party/showdown/)。2026-12-12 第 6 轮审计时修掉的两处
+       超线性(行内标签 hashHTMLSpans、递归配对 matchRecursiveRegExp)当时是在这里用 showdown 的注册接口做运行时替换,
+       2026-12-13 起都在库里;之后又做了三轮:性能(标题 / 代码跨度 / 表格 / 自动链接 / 深嵌套等全部线性化)、
+       安全(链接与图片地址里的引号、会执行脚本的协议、代码块语言串、原型键)、现代化(ES 模块源码树)。
+       正常内容的输出与官方原版相同,只有危险或畸形的输入才不同(见 docs/lry-editor/test/run-v29-tests.js)。
+       宿主页面自己先载了一份别的 showdown 时,本包用的是那一份:正常内容结果一样,只是没有这些保护——提示一句 */
+    var foreignShowdownWarned = false;
+    function noteShowdownBuild() {
+        if (foreignShowdownWarned || typeof showdown === "undefined" || !showdown.Converter) return;
+        if (showdown.lryBuild) return;
+        foreignShowdownWarned = true;
+        if (typeof console !== "undefined" && console.warn) {
+            console.warn("[lry-editor] 本页加载的 showdown 不是本包的维护版:没有性能保护(极端输入会卡住),也没有安全修复(链接地址里的引号、会执行脚本的协议会原样进 HTML);请确认 third-party/showdown.js 是本包的文件");
+        }
+    }
+
     // 单层转换：预处理 + showdown（不还原占位符，最外层统一处理）
     function convertLayer(md, state, opts) {
+        noteShowdownBuild();
         var converter = new showdown.Converter(opts);
         var inner = function (sub) {
             if (state.depth >= MAX_DEPTH) {
@@ -2277,7 +2610,9 @@ UE.htmlToMarkdown = (function () {
                 }
             }
         }
-        var tstyle = table.getAttribute("style");
+        /* 表上的 style:只去了 min-width 的不算(2026-12-12 第 6 轮审计):官方序列化曾给每张表都加 style="min-width:…",
+           存量内容里带着它——没有任何信息量,却让每张表都被判成"复杂表格"、只能整张按原始 HTML 导出 */
+        var tstyle = (table.getAttribute("style") || "").replace(/(^|;)\s*min-width\s*:\s*[^;]*/gi, "$1").replace(/^;+|;+$/g, "");
         return !tstyle || !/[;:]/.test(tstyle.replace(/\s/g, ""));
     }
 
@@ -2955,8 +3290,9 @@ UE.htmlToMarkdown = (function () {
                 return (hstyle || hcls) ? '<div ' + (hstyle ? htmlAttr("style", hstyle) + " " : "") + (hcls ? htmlAttr("class", hcls) + " " : "") + 'markdown="1">' +
                     headMd.replace(/\n+$/, "") + "</div>\n\n" : headMd;
             case "p":
-                // 目录
-                if (/\blry-toc\b/.test(cls)) {
+                // 目录:内容正好是 [TOC] 的才算(2026-12-13 审计)。目录在编辑器里曾是一个带类名的普通段落,回车分段会继承类名,
+                // 打进去的字都成了"目录段落"——此前见类名就把整段输出成 [TOC],这些字在导出的 Markdown 里就没了
+                if (/\blry-toc\b/.test(cls) && /^\[toc\]$/i.test((node.textContent || "").replace(/[\u00a0\u200b\ufeff]/g, " ").trim())) {
                     return "[TOC]\n\n";
                 }
                 // 块级公式
@@ -2964,7 +3300,9 @@ UE.htmlToMarkdown = (function () {
                     /* 含空行的公式(2026-12-09 审计):extractDisplayMath 拒绝含空行的 $ 块,
                        回灌被撕成两个普通段落;按存储形态 HTML 块保留 */
                     var mbRaw = (node.textContent || "").trim();
-                    if (ctx.rich && /\n\n/.test(mbRaw)) {
+                    /* 公式里连着两个 $ 的(a$$b,2026-12-12 第 6 轮审计):写成 $$ … $$ 之后,导入时第一对 $$ 在 a 之后就闭合了,
+                       b 被甩成普通文字、末尾的 $$ 成了字面量,回灌成 "<span class=\"lry-math\">\[a\]</span>b<br>$$",再导一次又是另一个样子 */
+                    if (ctx.rich && (/\n\n/.test(mbRaw) || /\$\$/.test(mathTextOf(node)))) {
                         return '<p class="lry-math-block">' + mbRaw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") + "</p>\n\n";
                     }
                     /* 导出成 $$ … $$(2026-12-09 晚复审):此前写成单美元 "$\\ntex\\n$",而导入只认独占行的

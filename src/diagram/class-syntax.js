@@ -32,6 +32,19 @@
  *   - 类名:字母 / 数字 / 下划线 / 中文 / 点;不能含 - $ 空格,不能是保留字(class、note、direction…)
  */
 
+import { stripHtmlTags, trimChars, isWs } from './plain-text.js';
+
+const RE_WS = /\s/;
+/* 去掉值尾的 !important(连同它前面的空白)。
+   不用 /\s*!important\s*$/i:那个 \s* 在一长串空白上,每个位置都要吃到串尾再逐字符回退(二次方) */
+function stripImportant(v) {
+  const s = String(v);
+  const at = s.toLowerCase().lastIndexOf('!important');
+  if (at < 0 || s.slice(at + 10).trim() !== '') return s;
+  return trimChars(s.slice(0, at), isWs);
+}
+
+
 const HEAD_RE = /^classDiagram(-v2)?\s*$/i;
 /* 类名;字母/数字/下划线/中文等语言字符,点只在后面还跟名字字符时才算类名的一部分(拒绝全角标点与表情) */
 const ID_SRC = '[\\p{L}\\p{N}_]+(?:\\.[\\p{L}\\p{N}_]+)*';
@@ -111,7 +124,7 @@ export function decodeText(raw) {
   let s = String(raw || '');
   s = s.replace(/<br\s*\/?>/gi, '\n');
   /* 先剥标签、后单次解实体码:与 Mermaid 的呈现一致(原文里的 <…> 是标签;要显示尖括号得写 #lt;) */
-  s = s.replace(/<\/?[a-zA-Z][^>]*>/g, '');
+  s = stripHtmlTags(s);
   s = s.replace(/&?#(\d+);|&?#([a-zA-Z][a-zA-Z0-9]*);|&([a-zA-Z][a-zA-Z0-9]*);/g, (m, num, hn, an) => {
     if (num !== undefined) return codePoint(+num);
     const c = NAMED[(hn || an).toLowerCase()];
@@ -140,8 +153,12 @@ export function encodeClassLabel(text) {
 
 /** 便签文字(双引号串内):换行写成 <br/> */
 export function encodeNote(text) {
-  const s = String(text === undefined || text === null ? '' : text).replace(/\r\n?/g, '\n').replace(/^[ \t]+|[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '');
-  return escapeAll(s, '#&<>"').replace(/\n/g, '<br/>');
+  const s = String(text === undefined || text === null ? '' : text).replace(/\r\n?/g, '\n')
+    /* 逐行去掉首尾的空格 / 制表符,再压掉连续空行,最后去掉整段首尾的空白(2026-12-12 第 6 轮审计:
+       原来两条首尾空白正则在长空白串上是二次方) */
+    .split('\n').map((line) => trimChars(line, (c) => c === ' ' || c === '\t')).join('\n')
+    .replace(/\n{3,}/g, '\n\n');
+  return escapeAll(trimChars(s, isWs), '#&<>"').replace(/\n/g, '<br/>');
 }
 
 /** 成员文字(单行):花括号会结束类块,换成全角;括号配不配对由 memberProblem 另行校验 */
@@ -367,7 +384,7 @@ export function parseClass(src) {
     const cdef = CLASSDEF_RE.exec(t);
     if (cdef) {
       const f = FILL_RE.exec(cdef[2]);
-      if (f && FILL_OK.test(f[2].trim())) classDefs[cdef[1]] = f[2].replace(/\s*!important\s*$/i, '');
+      if (f && FILL_OK.test(f[2].trim())) classDefs[cdef[1]] = stripImportant(f[2]);
       put({ t: 'l', text: t });
       continue;
     }
@@ -381,7 +398,7 @@ export function parseClass(src) {
     if (stm) {
       const fill = FILL_RE.exec(stm[2]);
       if (fill && FILL_OK.test(fill[2].trim())) {
-        styles.push({ item: put({ t: 'l', text: t, styleId: stm[1] }), id: stm[1], fill: fill[2].replace(/\s*!important\s*$/i, ''), rest: stm[2].replace(FILL_RE, '$1').replace(/^[,;\s]+|[,;\s]+$/g, '') || null }); /* 只写了 fill 的,其余声明为 null */
+        styles.push({ item: put({ t: 'l', text: t, styleId: stm[1] }), id: stm[1], fill: stripImportant(fill[2]), rest: trimChars(stm[2].replace(FILL_RE, '$1'), (c) => c === ',' || c === ';' || isWs(c)) || null }); /* 只写了 fill 的,其余声明为 null */
         continue;
       }
       put({ t: 'l', text: t });

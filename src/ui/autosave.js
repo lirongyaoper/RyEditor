@@ -8,6 +8,7 @@
  * - readonly 态不装配;表单提交清空工作草稿;销毁时解绑 submit 监听
  */
 import { h, dialog, toast, pageKey } from './dom.js';
+import { htmlHasContent, docHasContent } from './content.js';
 import { hookNativeSubmit, unhookNativeSubmit } from './native-submit.js';
 
 export const SNAP_MAX_COUNT = 5;
@@ -19,7 +20,8 @@ const liveKeys = new Set();
 
 /** 纯函数:是否应该记录一个新版本快照 */
 export function shouldTakeSnapshot(lastSnap, html, textLen, now) {
-  if (!html || !String(html).replace(/<[^>]+>/g, '').trim()) return false;
+  /* 有没有内容的口径改成 htmlHasContent(2026-12-12 第 6 轮审计):只有图片这类没文字的文档也记快照 */
+  if (!html || !htmlHasContent(html)) return false;
   if (!lastSnap) return true;
   if (lastSnap.html === html) return false;
   const charDiff = Math.abs((textLen || 0) - (lastSnap.len || 0));
@@ -115,8 +117,10 @@ export function mountAutosave(inst) {
       return;
     }
     /* 正文被清空时不拿空内容覆盖旧草稿(2026-12-08 审计):以前全选删除重写,2 秒后草稿就成了一篇空文档——
-       清空前的内容找不回来,下次打开还会弹"恢复"条,一点就把库里正文顶成空的 */
-    if (!len) return;
+       清空前的内容找不回来,下次打开还会弹"恢复"条,一点就把库里正文顶成空的。
+       "空"的口径按内容节点算(2026-12-12 第 6 轮审计):只有图片 / 公式块 / 分割线 / 表格这类没文字的
+       文档不是空文档,照常写草稿(此前按文字数判断,这些文档的草稿与历史快照全都不落) */
+    if (!docHasContent(inst.editor.state.doc)) return;
     /* 写不进去(浏览器本地存储配额已满)不能一声不吭(2026-12-08 审计):用户以为有草稿兜底,其实没有 */
     if (!writeJson(baseKey, { html, time: Date.now() })) warnQuota();
     const list = loadSnaps();

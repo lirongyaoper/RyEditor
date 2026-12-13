@@ -6,7 +6,7 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { h, popover, closePopover, toast } from './dom.js';
+import { h, popover, closePopover, toast, focusEditorView } from './dom.js';
 
 const writingKey = new PluginKey('lryWritingMode');
 
@@ -78,7 +78,9 @@ export function openWritingMenu(anchor, inst) {
   const item = (label, hint, active, fn) => h('button', {
     type: 'button',
     class: 'lry-menu-item' + (active ? ' lry-menu-active' : ''),
-    onclick: () => { fn(); closePopover(); }
+    /* 选完(菜单随之关闭)把焦点交还编辑区(2026-12-12 第 6 轮审计):此前焦点掉到 body,接着打字没反应。
+       F8/F9 快捷键路径焦点本来就在编辑区,不经过这里 */
+    onclick: () => { fn(); closePopover(); focusEditorView(inst); }
   },
   h('span', { class: 'lry-menu-text' }, (active ? '✓ ' : '') + label),
   h('span', { class: 'lry-menu-hint' }, hint));

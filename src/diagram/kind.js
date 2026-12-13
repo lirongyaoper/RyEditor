@@ -2,6 +2,7 @@
  * 画板图型识别与起始模板(v1.3.0)。纯函数。
  * 编辑器与前台共用一份 Mermaid,这里只回答"这段源码是哪一类图",决定画板块给出哪种编辑形态。
  */
+import { stripMermaidDirectives } from './layout-core.js';
 const KINDS = [
   ['flow', /^(graph|flowchart)\b/i, '流程图'],
   ['mind', /^mindmap\b/i, '思维导图'],
@@ -33,8 +34,8 @@ function firstStatement(src) {
   let text = String(src || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   /* 前导空行后的 YAML frontmatter:--- … --- */
   text = text.replace(/^(?:[ \t]*\n)*---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/, '');
-  /* 多行 Mermaid 指令块 %%{ … }%% */
-  text = text.replace(/%%\{[\s\S]*?\}%%/g, '');
+  /* 多行 Mermaid 指令块 %%{ … }%%(与前台渲染器的 layoutKind 同一个线性实现) */
+  text = stripMermaidDirectives(text);
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const t = lines[i].trim();

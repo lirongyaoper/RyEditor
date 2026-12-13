@@ -67,6 +67,19 @@ export function findFootnoteRefPos(doc, n) {
   return hit;
 }
 
+/* 脚注容器之前、正文里最后一个能放行内节点的位置(该文字块内容的末尾;行内位置)。
+   代码块放不进行内原子节点,跳过(2026-12-12 第 6 轮审计) */
+function lastBodyInlinePos(doc, boxPos) {
+  let off = 0;
+  let hit = null;
+  doc.forEach((child) => {
+    const end = off + child.nodeSize;
+    if (off < boxPos && child.isTextblock && child.type.spec.code !== true) hit = end - 1;
+    off = end;
+  });
+  return hit;
+}
+
 /** 光标处插入脚注引用,并在文末脚注区追加定义行、将光标落入定义行写内容(单事务可一次撤销) */
 export function insertFootnote(ed, initialText) {
   const { state } = ed;
@@ -80,7 +93,27 @@ export function insertFootnote(ed, initialText) {
   const n = nextFootnoteNumber(state.doc);
   const tr = state.tr;
   const sup = schema.nodes.lryFnSup.create({ n });
-  const from = state.selection.to;
+  /* 光标在脚注定义区里时引用不能跟着插进脚注区自己(2026-12-12 第 6 轮审计):此前 Mod+Alt+F 与
+     行柄菜单的「脚注」都没有守卫,引用 sup 被写进 lry-footnotes 里的定义行,前台渲染不出引用。
+     现在落到正文里脚注容器之前最后一个文字块的末尾;容器前面没有这样的块(容器就是全文唯一的块)
+     就在容器前补一个空段落放引用,并提示一句 */
+  let from = state.selection.to;
+  let inBox = false;
+  for (let d = 1; d <= state.selection.$from.depth; d++) {
+    if (state.selection.$from.node(d).type.name === 'lryFootnotes') { inBox = true; break; }
+  }
+  if (inBox) {
+    const box = findFootnotesBox(state.doc);
+    const bodyPos = box ? lastBodyInlinePos(state.doc, box.pos) : null;
+    if (bodyPos === null) {
+      const at = box ? box.pos : 0;
+      tr.insert(at, schema.nodes.paragraph.create());
+      from = at + 1;
+    } else {
+      from = bodyPos;
+    }
+    if (typeof toast === 'function') toast('光标在脚注定义区:脚注引用已插入正文末尾');
+  }
   tr.insert(from, sup);
 
   const defContent = [schema.nodes.lryFnLabel.create({ n }), schema.text(' ' + (initialText || ''))];

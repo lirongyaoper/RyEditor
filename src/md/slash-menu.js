@@ -91,7 +91,7 @@ export function buildGroups() {
       { label: '选项卡', hint: 'tabs', alias: 'tabs tab xuanxiangka biaoqianye xxk', run: (ed) => ed.chain().focus().insertTabs().run() },
       { label: '两栏布局', hint: '▦', alias: 'columns 2col fenlan lianglan', run: (ed) => ed.chain().focus().insertCols(2).run() },
       { label: '三栏布局', hint: '▦', alias: 'columns 3col fenlan sanlan', run: (ed) => ed.chain().focus().insertCols(3).run() },
-      { label: '目录', hint: '[TOC]', alias: 'toc mulu', run: (ed) => ed.chain().focus().insertContent('<p class="lry-toc">[TOC]</p>').run() }
+      { label: '目录', hint: '[TOC]', alias: 'toc mulu', run: (ed) => ed.chain().focus().insertToc().run() }
     ]],
     ['程序员专区', [
       { label: '代码块', hint: '```', alias: 'code codeblock daima dm', run: codeBlock },

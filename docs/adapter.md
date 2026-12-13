@@ -23,8 +23,9 @@ RyEditor 的所有服务端交互(上传/在线管理/远程抓图/AI/书签卡�
 - `filetype`:1=图片,2=文件(视频/音频/文档)
 - 视频/音频/附件拖入或粘贴进编辑器时同样调用 `upload`(`filetype: 2`):返回的 `url` 落入 `<video>` / `<audio>` / 文件卡;不需要此行为时 `create({ dropFiles: false })` 关闭(`.md` 文件始终按 Markdown 导入,不走上传)
 - `onProgress(pct)`:0-100 进度回调(可选)
-- 返回 `url` 必须是可直接放入 `<img src>` / `<a href>` 的地址(dataURI、相对路径、绝对 URL 均可)
-- 返回 dataURI 的适配器同样可用:编辑器解析存量内容时放行栅格图(`png / jpeg / gif / webp / bmp`)的 `data:` 地址,保存后重新载入图片不丢;SVG 等其它 `data:` 类型不解析
+- 返回 `url` 必须过编辑器的地址白名单(v1.10.2 起插入命令与解析入口用同一张):`http(s)` / `ftp(s)` / 站内相对路径;`data:` 地址只放行栅格图(`png / jpeg / gif / webp / bmp`),且只对图片节点——**视频卡、音频卡、附件卡的 `data:` 地址不放行**(保存后重新载入时会被丢弃,所以插入这一步就拦下)。自定义适配器返回白名单之外的地址时,对应的插入命令返回 `false`、文档不变
+- 返回 dataURI 的适配器同样可用(仅限上面五种栅格图):编辑器解析存量内容时放行它们的 `data:` 地址,保存后重新载入图片不丢;SVG 等其它 `data:` 类型不解析
+- 内置的 `memory` 适配器只处理这五种图片;视频 / 音频 / 附件(`filetype: 2`)与 SVG 等其它图片类型会直接抛异常(toast 说明原因)——这类文件需要真实的后端地址,接 `createUrlAdapter` 或自定义适配器
 - 抛异常即上传失败,编辑器 toast 展示 `e.message`
 - 富文本粘贴(从 Word、网页等复制)里带 `data:` 图片时,编辑器会把图片取成 `File` 交给 `upload`(`filetype: 1`),再用返回的 `url` 替换原地址——存量内容不会留下 base64 大图
 - **交给 `upload` 的可能不是用户选的那个原文件**(v1.9.0):超过阈值的栅格图会先在浏览器里等比缩小并重新编码(默认超过 2MB 的缩到最长边 2560,JPEG 质量 0.86;带透明的 PNG / WebP 转 WebP),所以适配器拿到的 `file` 的 `name` / `size` / `type` 可能与原文件不同;GIF、SVG 与小图原样上传,压完没变小也仍传原文件。不需要时 `create({ compressImage: false })` 关闭。单请求上传与分片上传(`upload` / `uploadChunk`)都是压缩之后才调用
@@ -55,7 +56,7 @@ RyEditor 的所有服务端交互(上传/在线管理/远程抓图/AI/书签卡�
 - 入参为 OpenAI 兼容消息数组;返回模型完整文本
 - `options.signal`:取消请求(关闭 AI 面板时会 abort)
 - `options.onDelta(delta)`:流式增量回调;不实现时适配器可在完成后一次性返回完整字符串
-- 流式:内部消费 SSE(参考 `createUrlAdapter` 中 aiUrl 实现,支持 OpenAI `delta.content` 与 `{type:'data'}` 两种帧,并正确处理跨网络包的半包)
+- 流式:内部消费 SSE(参考 `createUrlAdapter` 中 aiUrl 实现,支持 OpenAI `delta.content` 与 `{type:'data'}` 两种帧,并正确处理跨网络包的半包)。v1.10.2 起按 SSE 规范解析:事件之间以空行分隔,同一事件的多行 `data:` 拼成一个载荷,注释行与 `event:` / `id:` / `retry:` 忽略;流在最后一个事件后没打空行就结束,这个事件照样处理;解析不出 JSON 的载荷当纯文本增量;`{type:'error'}` 的载荷按失败处理;HTTP 200 但响应体里一个 `data:` 行都没有(网关直接回一段 JSON / 纯文本)时,把整个响应体当内容。**端点需要在事件之间留空行**(OpenAI 兼容端点都是这样;此前事件之间只隔一个换行也能解析,现在会被当成同一事件的多行 data)。自己实现流式的适配器不受影响:`onDelta` 给什么就上屏什么
 - AI 面板对输出做 mermaid 头部识别(可跳过前置 `%%` 指令/注释)自动转为画板块
 - 结果的插入方式按内容判定:含 Markdown 结构(标题/列表/代码围栏,含 ```` ```mermaid ```` 围栏)的结果转为富文本块插入;纯文本按文本插入,其中的 `<div>` 之类不会被当成标签
 

@@ -50,8 +50,12 @@ export function normalizeLegacyHtml(html, doc) {
   if (!html || !html.includes('<')) return html;
   /* 画板图源保护:mermaid 图源里的 <xxx> 是图形语法不是 HTML 标签,
      先整段转义防止 DOMParser 吃掉(如 A[含<b>标签]) */
-  html = html.replace(/(<pre class="lry-mermaid"[^>]*>)([\s\S]*?)(<\/pre>)/gi, (m, open, body, close) =>
-    open + body.replace(/</g, '&lt;').replace(/>/g, '&gt;') + close);
+  /* 全文没有一处 </pre> 就不必走这条正则(2026-12-12 第 6 轮审计):它的 [\s\S]*? 要一路找到闭合标签,
+     3200 个没闭合的 <pre class="lry-mermaid"> 每一个都要吃到文末,耗时是二次方 */
+  if (/<\/pre[\s>]/i.test(html)) {
+    html = html.replace(/(<pre class="lry-mermaid"[^>]*>)([\s\S]*?)(<\/pre>)/gi, (m, open, body, close) =>
+      open + body.replace(/</g, '&lt;').replace(/>/g, '&gt;') + close);
+  }
   const dom = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
   const root = dom.body;
 
@@ -180,11 +184,11 @@ export function normalizeLegacyHtml(html, doc) {
 /* 能当块、但不能给列表项打头的元素(列表项必须以段落开头) */
 const LEAD_BLOCK = /^(?:TABLE|THEAD|TBODY|TFOOT|TR|PRE|BLOCKQUOTE|HR|H[1-6]|UL|OL|DIV|SECTION|ARTICLE|FIGURE|FIGCAPTION|DETAILS|SUMMARY|HEADER|FOOTER|NAV|ASIDE|DL|FORM|FIELDSET|ADDRESS|P)$/;
 /* 在 HTML 里写作 <p>、在编辑器里却是独立块节点的:块级公式(p.lry-math-block)、分页符(p.lry-pagebreak 或整段只有
-   分页标记文本)。它们同样不能给列表项打头 */
+   分页标记文本)、目录(p.lry-toc,2026-12-13 起是原子块)。它们同样不能给列表项打头 */
 function isPlainParagraph(el) {
   if (!el || el.tagName !== 'P') return false;
   const cls = el.getAttribute('class') || '';
-  if (/\blry-math-block\b|\blry-pagebreak\b/.test(cls) || el.hasAttribute('data-lry-pagebreak')) return false;
+  if (/\blry-math-block\b|\blry-pagebreak\b|\blry-toc\b/.test(cls) || el.hasAttribute('data-lry-pagebreak')) return false;
   return (el.textContent || '').trim() !== '_lry_content_page_';
 }
 /* 对一段 HTML 做列表项占位(粘贴 / 分栏同步这些不经 normalizeLegacyHtml 的入口用)。没有 <li 就原样返回 */

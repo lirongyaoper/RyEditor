@@ -74,12 +74,12 @@ import { LryBulletList, LryOrderedList, listAt, listsInRange, setListAttrs, curr
 import { RowHandle, moveTopBlock, duplicateTopBlock, topBlockIndexAt, moveVisibleUnit, moveTopRange } from './ui/row-handle.js';
 import { LryParagraph, LryHeading, LryBlockquote, PageBreak, BlockStyleCommands, FirstLineIndent } from './extensions/blocks.js';
 import { LryImage, LryVideo, LryAudio, LryIframe, LryAttachment, LryAnchor } from './extensions/media.js';
-import { LryCodeBlock, LryMathInline, LryMathBlock, LryFnSup, LryFnLabel, LryFootnotes } from './extensions/contract-nodes.js';
+import { LryCodeBlock, LryMathInline, LryMathBlock, LryFnSup, LryFnLabel, LryFootnotes, LryToc } from './extensions/contract-nodes.js';
 /* v1.5.0 新内容块 */
 import { LryTabs, LryTabsNav, LryTab, LryTabpane, activeTabIndex, findTabsAt } from './extensions/tabs.js';
 import { LryBookmark } from './extensions/bookmark.js';
 import { WritingMode } from './ui/writing-mode.js';
-import { tocPreviewPlugin } from './ui/toc-preview.js';
+import { tocPlugin } from './ui/toc-preview.js';
 import { contentMarksPlugin } from './ui/content-marks.js';
 import { mountWritingMode } from './ui/writing-mode.js';
 import { insertFootnote, removeFootnoteAndRenumber, jumpToFootnoteDef, jumpToFootnoteRef, nextFootnoteNumber, footnoteContextAt } from './ui/footnote.js';
@@ -90,7 +90,9 @@ import { hostOf, safeSrcUrl, shouldAutoLinkUrl } from './ui/url.js';
 import { pickEl } from './ui/pick-el.js';
 import { hookNativeSubmit, unhookNativeSubmit } from './ui/native-submit.js';
 import { setImageCompressOptions, imageCompressOptions, normalizeCompressConfig, shouldCompress } from './ui/image-compress.js';
-import { mountPasteOptions, trackPaste, changedRangeOf, pasteOptionsOf, selectPastedRange, STRIP_MARKS } from './ui/paste-options.js';
+import { mountPasteOptions, trackPaste, changedRangeOf, pasteOptionsOf, undoPaste, STRIP_MARKS } from './ui/paste-options.js';
+import { copySubtree, materialize } from './diagram/mind-editor.js';
+import { htmlHasContent, docHasContent } from './ui/content.js';
 import { handleTsvPaste, parseDelimited, tsvTableJson } from './md/tsv.js';
 import { markdownToHtml, htmlToMarkdown } from './md-core/index.js';
 import { LryTable, LryTableRow, LryTableCell, LryTableHeader, LryTableResize } from './extensions/table.js';
@@ -111,7 +113,7 @@ import {
   stepOverHidden
 } from './ui/outline.js';
 import { mountAutosave } from './ui/autosave.js';
-import { handleMarkdownPaste, handlePasteEnhance, handleCodeBlockPaste, importMarkdownFile, trackModifiers, looksLikeMarkdown, looksLikeCode } from './md/paste.js';
+import { longestPunctRun, handleMarkdownPaste, handlePasteEnhance, handleCodeBlockPaste, importMarkdownFile, trackModifiers, looksLikeMarkdown, looksLikeCode } from './md/paste.js';
 import { pasteBeforeHeading } from './ui/paste-heading.js';
 import { leaveCodeBlock } from './ui/insert-slot.js';
 import { mountAiPanel } from './ai/panel.js';
@@ -124,7 +126,7 @@ import { indentCode } from './extensions/contract-nodes.js';
 import { setCellBackground, cellBackgroundAt } from './ui/table-ops.js';
 import { normalizeHref } from './ui/dialogs.js';
 import { matchItems, buildGroups, isTrigger } from './md/slash-menu.js';
-import { insertAiResult, looksMarkdown } from './ai/panel.js';
+import { insertAiResult, looksMarkdown, parseSseChunk } from './ai/panel.js';
 import { isWaitingLine } from './ui/row-handle.js';
 import { tokenize, detectLanguage, themeClass } from './ui/code-highlight.js';
 import { applyMath, selectedMath, setMathForm, PALETTE as FORMULA_PALETTE } from './ui/formula.js';
@@ -152,7 +154,7 @@ import { svgForExport, isSvgImageTextUnsafe } from './diagram/export.js';
 import { TOOL_ICON, TOOLS } from './diagram/canvas-tools.js';
 import './styles/lry-editor.css';
 
-export const VERSION = '1.10.1';
+export const VERSION = '1.10.4';
 
 function buildExtensions(options) {
   return [
@@ -190,18 +192,19 @@ function buildExtensions(options) {
     LryTaskList, LryTaskItem, RowHandle,
     OutlinePanel,
     WritingMode,
-    /* 目录块实时预览 + 论坛可见性标记可视化(2026-12-12,都是纯视图装饰,见 ui/toc-preview.js、ui/content-marks.js) */
+    /* 目录块的标题表(实时预览画在节点自己的视图里)+ 论坛可见性标记可视化(2026-12-12,都是纯视图,
+       见 ui/toc-preview.js、ui/content-marks.js) */
     Extension.create({
       name: 'lryContentPreview',
       addProseMirrorPlugins() {
-        return [tocPreviewPlugin(), ...(options.contentMarks ? [contentMarksPlugin()] : [])];
+        return [tocPlugin(), ...(options.contentMarks ? [contentMarksPlugin()] : [])];
       }
     }),
     /* 块级 */
     LryParagraph, LryHeading, LryBlockquote, BlockStyleCommands, PageBreak,
     FirstLineIndent,
     /* 契约节点 */
-    LryCodeBlock, LryMathInline, LryMathBlock, LryFnSup, LryFnLabel, LryFootnotes,
+    LryCodeBlock, LryMathInline, LryMathBlock, LryFnSup, LryFnLabel, LryFootnotes, LryToc,
     /* 嵌入 */
     LryImage, LryVideo, LryAudio, LryIframe, LryAttachment, LryAnchor,
     /* 表格 */
@@ -228,6 +231,8 @@ function buildExtensions(options) {
 }
 
 const instances = new Map();
+/* 正文域 → { display, required, users }:第一次有实例动它时记下的原样,与正在用它的实例数(见 create) */
+const fieldStates = new WeakMap();
 
 /* 焦点在编辑区里的输入控件上(代码块文件名框、画板源码框…):事件目标是在编辑区 DOM 内的 input / textarea / select。
    它们按的是"编辑区上一次的选区"——在文件名框里按退格,正文里光标原来所在的段落被并进上一段(2026-12-08 审计);
@@ -700,7 +705,9 @@ function create(options) {
   /* 页面默认项(2026-12-12):经 form::editor 这类"没有传参入口"的方式创建的实例,宿主页面可以先声明
      window.LRY_EDITOR_DEFAULTS = { contentMarks: true },本页之后创建的编辑器都以它为默认;逐次调用传入的配置优先 */
   const defaults = typeof window !== 'undefined' ? window.LRY_EDITOR_DEFAULTS : null;
-  if (defaults && typeof defaults === 'object') options = Object.assign({}, defaults, options);
+  /* 配置对象拷一份再用(2026-12-12 第 6 轮审计):此前没配页面默认项时就地往调用方的 options 上挂 _compressCfg——
+     调用方把同一个配置对象复用给别的接口 / 拿去比较时,多出来一个它不认识的字段 */
+  options = Object.assign({}, defaults && typeof defaults === 'object' ? defaults : null, options);
   /* 上传前图片压缩的阈值按实例配置刷新(见 ui/image-compress.js) */
   setImageCompressOptions(options.compressImage);
   /* 上传时按实例取(各实例各用各的 create 配置) */
@@ -738,12 +745,29 @@ function create(options) {
     wrapper.parentNode.insertBefore(textarea, wrapper.nextSibling);
   }
   /* 正文域原本的内联 display(2026-12-09 审计):display:none 与 lry-editor-field 都是这里加上的,
-     destroy() 要原样撤掉——此前销毁后表单域仍是隐藏的,宿主想退回普通 textarea 时用户看不到它 */
-  const taDisplay = textarea.style.display;
+     destroy() 要原样撤掉——此前销毁后表单域仍是隐藏的,宿主想退回普通 textarea 时用户看不到它。
+     原样记在正文域自己身上(2026-12-12 第 6 轮审计):同一个正文域先后挂两个实例时,第二个实例看到的"原本的
+     display"已经是第一个加上的 none,它销毁时把正文域永久隐藏;required 同理(先销毁的那个加回去,
+     还在用的那个就被必填域拦住提交)。最后一个实例销毁时才还原 */
+  let taState = fieldStates.get(textarea);
+  if (!taState) {
+    taState = { display: textarea.style.display, required: textarea.hasAttribute('required'), users: 0 };
+    fieldStates.set(textarea, taState);
+  }
+  taState.users++;
+  const taDisplay = taState.display;
+  const taRequired = taState.required;
   /* 隐藏域带 required 会阻断原生表单提交(浏览器要求不可聚焦的必填域有值才能交互式提交:整单被拦、点提交没反应)。
      lite 版 2026-12-09 已处理,full 版一直没同步(2026-12-12 审计);destroy() 时原样加回 */
-  const taRequired = textarea.hasAttribute('required');
   textarea.style.display = 'none';
+  /* 正文域还原:还有别的实例在用它就不动(保持隐藏、不加回 required) */
+  const releaseField = () => {
+    if (--taState.users > 0) return;
+    fieldStates.delete(textarea);
+    textarea.style.display = taDisplay || '';
+    textarea.classList.remove('lry-editor-field');
+    if (taRequired) textarea.setAttribute('required', '');
+  };
   textarea.classList.add('lry-editor-field');
   textarea.removeAttribute('required');
 
@@ -768,9 +792,7 @@ function create(options) {
     } else {
       try { if (editor && !editor.isDestroyed) editor.destroy(); } catch (e2) { /* ignore */ }
       if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
-      textarea.style.display = taDisplay || '';
-      textarea.classList.remove('lry-editor-field');
-      if (taRequired) textarea.setAttribute('required', '');
+      releaseField();
     }
     throw e;
   }
@@ -887,13 +909,13 @@ function create(options) {
     /* 回滚时正文域不能动:里面是页面原有的内容,写回会把它换成编辑器加工过的版本。
        只读实例也不写回(2026-12-12 审计):它从不编辑,写回的只是"载入归一化 + 输出后处理"的产物——
        宿主没让编辑器改内容,销毁时正文域却被换了形态(如 <a name="top">返回顶部</a> 变成 <a name="top"></a>返回顶部) */
-    if (!rollback && !(I.options && I.options.readonly === true)) flush();
-    if (editor && !editor.isDestroyed) editor.destroy();
-    if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+    /* 往下每一项各自兜异常(2026-12-12 第 6 轮审计):销毁途中某一步抛错——最常见的是 editor.destroy() 触发的
+       'destroy' 事件里某个监听抛了——此后外框留在页面上、正文域仍是隐藏的、实例还登记在表里(半拆除) */
+    if (!rollback && !(I.options && I.options.readonly === true)) step(flush);
+    step(() => { if (editor && !editor.isDestroyed) editor.destroy(); });
+    step(() => { if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper); });
     /* 正文域还原:页面原本就隐藏的(服务端输出时就带 display:none)保持隐藏,原本可见的重新可见 */
-    textarea.style.display = taDisplay || '';
-    textarea.classList.remove('lry-editor-field');
-    if (taRequired) textarea.setAttribute('required', '');
+    step(releaseField);
   };
 
   /* ---------- 事件桥:contentChange(旧页面脚本兼容事件名) ---------- */
@@ -934,9 +956,12 @@ function create(options) {
     },
     focus() { if (!instance._destroyed) editor.commands.focus(); },
     blur() { if (!instance._destroyed) editor.commands.blur(); },
-    hasContents() { return instance._destroyed ? !!String(textarea.value).replace(/<[^>]+>/g, '').trim() : !editor.isEmpty; },
+    /* 有没有内容按内容节点算(2026-12-12 第 6 轮审计,见 ui/content.js):只有图片这类没文字的文档也算有内容 */
+    hasContents() { return instance._destroyed ? htmlHasContent(textarea.value) : docHasContent(editor.state.doc); },
     insertHtml(html) {
-      if (instance._destroyed) return false;
+      /* 只读实例不改文档(2026-12-12 第 6 轮审计):Tiptap 的命令不看 editable,只读实例上照样写得进去,
+       随后 getContent() / sync() 再把它写回正文域——只读保护在 API 这一层等于没有 */
+      if (instance._destroyed || !editor.isEditable) return false;
       editor.chain().focus().insertContent(html).run();
       return true;
     },
@@ -948,11 +973,15 @@ function create(options) {
     destroy() {
       if (instance._destroyed) return; /* 重复销毁是空操作 */
       instance._destroyed = true;
-      teardown(false);
-      /* 登记键可能是 options.name(textarea 元素自己没有 name):销毁时按同一个键摘(2026-12-08 审计:
-         以前只按 textarea.name 摘,登记进去的实例永远留在表里,LRYEditor.get() 拿到的是已销毁的实例) */
-      const regKey = textarea.name || options.name;
-      if (regKey && instances.get(regKey) === instance) instances.delete(regKey);
+      try {
+        teardown(false);
+      } finally {
+        /* 收尾途中抛错也要把实例从表里摘掉(2026-12-12 第 6 轮审计):否则 LRYEditor.get() 一直拿到这个已销毁的实例。
+           登记键可能是 options.name(textarea 元素自己没有 name):销毁时按同一个键摘(2026-12-08 审计:
+           以前只按 textarea.name 摘,登记进去的实例永远留在表里) */
+        const regKey = textarea.name || options.name;
+        if (regKey && instances.get(regKey) === instance) instances.delete(regKey);
+      }
     }
   };
     /* 画板等 NodeView 只拿得到 Tiptap 的 editor:留一个引用让它找得回实例(上传图片要 inst.options.module、开图片对话框要 inst) */
@@ -1105,6 +1134,7 @@ if (typeof window !== 'undefined') {
       resolveContext, contextTools, collectMatches, typesetDoc, indentCode,
       computeStats, buildDocument, absoluteUrls, setCellBackground, cellBackgroundAt,
       normalizeHref, matchItems, buildGroups, isTrigger, insertAiResult, looksMarkdown,
+      parseSseChunk, /* AI 面板的 SSE 解析(纯函数),回归直接断言(2026-12-12 第 6 轮审计) */
       isWaitingLine, blankClickAction, tokenize, detectLanguage, themeClass,
       /* v1.5.0 */
       mergeDirection, splitCellByDir, moveTopBlock, duplicateTopBlock, topBlockIndexAt, moveVisibleUnit, moveTopRange, remapHeadingFolds,
@@ -1138,7 +1168,8 @@ if (typeof window !== 'undefined') {
       ITEM_LABELS, FORM_LABELS, FORMS, ITEM_FILLS, ITEM_STROKES, LINE_WIDTHS, FONT_SIZES, RESIZE_DIRS,
       encodeClipboard, decodeClipboard, COPY_MARK, setMemory, getMemory, svgForExport, isSvgImageTextUnsafe, TOOL_ICON, TOOLS,
       /* v1.9.0 */
-      trackPaste, changedRangeOf, pasteOptionsOf, selectPastedRange, STRIP_MARKS, parseDelimited, tsvTableJson,
+      trackPaste, changedRangeOf, pasteOptionsOf, undoPaste, STRIP_MARKS, copySubtree, materialize,
+      htmlHasContent, docHasContent, longestPunctRun, /* v1.10.2(2026-12-12 第 6 轮审计):有没有内容、导入文件的病态长串 */ parseDelimited, tsvTableJson,
       normalizeCompressConfig, shouldCompress, filterShortcuts, SHORTCUT_GROUPS,
       uploadFile, /* 回归里直接走上传入口(附件通道不压缩 / 各实例各用各的压缩配置) */
       toast, /* 兜底提示条 */

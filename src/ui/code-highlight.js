@@ -34,6 +34,13 @@ export function highlightReady() {
   return typeof window !== 'undefined' && !!window.hljs;
 }
 
+/* 高亮组件与主题调色板都就绪。此前只看 highlight.js 在不在:宿主页面自己先载了 highlight.js 时,
+   包里的主题调色板(lry-code-themes.js)永远不加载——代码块的十套配色在这一页全都不生效
+   (2026-12-12 第 6 轮审计;真实浏览器复核:预载之后连加载的触发条件都不成立) */
+export function codeHighlightReady() {
+  return highlightReady() && !!window.LryCodeThemes && !!document.querySelector('style[data-lry-code-themes="editor"]');
+}
+
 /* 把全部主题的调色板注入成一份样式(作用域 .lry-codebox.theme-xxx),只注入一次 */
 function injectThemeCss() {
   const themes = window.LryCodeThemes;
@@ -63,7 +70,7 @@ function highlightBase() {
 let loading = null;
 /** 确保 highlight.js 与主题调色板就绪; resolves false 表示不可用(不高亮,不影响编辑) */
 export function ensureCodeHighlight() {
-  if (highlightReady()) return Promise.resolve(true);
+  if (codeHighlightReady()) return Promise.resolve(true);
   if (loading) return loading;
   const base = highlightBase();
   if (!base) return Promise.resolve(false);
@@ -74,8 +81,9 @@ export function ensureCodeHighlight() {
     } catch (e) {
       console.warn('[lry-editor] 代码主题调色板加载失败,使用默认配色', e);
     }
-    /* 20 秒没加载完按失败处理并允许下次重试(2026-12-12 审计:此前请求挂住时"加载中"永不结束,这一页再也着不了色) */
-    await loadScript(base + 'highlight.min.js', 20000);
+    /* 20 秒没加载完按失败处理并允许下次重试(2026-12-12 审计:此前请求挂住时"加载中"永不结束,这一页再也着不了色);
+       宿主已经载过 highlight.js 就不再载第二份 */
+    if (!window.hljs) await loadScript(base + 'highlight.min.js', 20000);
     if (!window.hljs) throw new Error('highlight.js 未就绪');
     injectThemeCss();
     return true;
@@ -143,8 +151,9 @@ function walk(n, offset, out) {
   if (!n || !n.children) return 0;
   const main = n.scope ? String(n.scope).split(/[.\s]/)[0] : '';
   const len = measure(n);
-  /* 先父后子:同起点时装饰按加入顺序嵌套,父区间必须先加入才能包在子区间外 */
-  if (main && len) out.push({ from: offset, to: offset + len, cls: 'hljs-' + main });
+  /* 先父后子:同起点时装饰按加入顺序嵌套,父区间必须先加入才能包在子区间外。
+     language:xxx 是整段源码的语言标记,不是词法类名——此前照样生成了 hljs-language:javascript 这种带冒号的类名(2026-12-12 第 6 轮审计) */
+  if (main && main.indexOf('language:') !== 0 && len) out.push({ from: offset, to: offset + len, cls: 'hljs-' + main });
   let adv = 0;
   n.children.forEach((c) => { adv += walk(c, offset + adv, out); });
   return adv;
@@ -293,7 +302,7 @@ export function codeHighlightPlugin() {
   };
   const kick = (view) => {
     /* 只读实例也着色(2026-12-08 审计):预览对话框 = 只读实例,只读回显同理 */
-    if (!pendingLoad || highlightReady() || loading || Date.now() < nextTry) return;
+    if (!pendingLoad || codeHighlightReady() || loading || Date.now() < nextTry) return;
     pendingLoad = false;
     ensureCodeHighlight().then((ok) => {
       if (ok && !view.isDestroyed) view.dispatch(view.state.tr.setMeta(key, true));
@@ -308,7 +317,7 @@ export function codeHighlightPlugin() {
       /* 刚建出来的实例:文档里本来就有非空代码块(打开一篇写好的文章)时没有任何事务,state.apply 不会跑,
          懒加载得在这里发起——否则这一页的代码块永远不着色,直到用户动手改了某个代码块
          (2026-12-12 重写成增量插件时漏了这一步,真实浏览器复核才发现:jsdom 不加载子资源,测不出来) */
-      if (!highlightReady() && !loading && !pendingLoad && Date.now() >= nextTry && docHasCode(view.state.doc)) pendingLoad = true;
+      if (!codeHighlightReady() && !loading && !pendingLoad && Date.now() >= nextTry && docHasCode(view.state.doc)) pendingLoad = true;
       kick(view);
       return { update: kick };
     },

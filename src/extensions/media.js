@@ -44,6 +44,23 @@ function safeMediaValue(v, httpOnly) {
   return null;
 }
 
+/* 命令入口的地址校验(2026-12-12 第 6 轮审计):对话框层一直有 safeSrcUrl 挡着,insertIframe / setImage 这些命令
+   本身不看地址——`editor.commands.insertIframe({ src: 'javascript:alert(1)' })` 照样把它写进 DOM。与解析入口同一张白名单。
+   没给地址的照旧放行(命令原本就允许) */
+function cmdSrcOk(options, httpOnly) {
+  const src = options && options.src;
+  return src == null || !String(src).trim() || safeMediaValue(String(src).trim(), httpOnly) === null;
+}
+/* 附件卡 href 的口径与下面 parseHTML 的 take 相同:没有危险字符,带协议的只认 http(s)/ftp(s) */
+function cmdHrefOk(options) {
+  const href = options && options.href;
+  if (href == null || !String(href).trim()) return true;
+  const v = String(href).trim();
+  if (BAD_URL_CHARS.test(v)) return false;
+  const m = /^([a-z][a-z0-9+.\-]*):/i.exec(v);
+  return !m || /^(?:https?|ftps?)$/i.test(m[1]);
+}
+
 /* 宽高属性只认纯数字像素(与服务端白名单同一口径;2026-12-12 审计):width="onerror"、width="-50" 这类值
    以前原样进文档,存库时被服务端剥掉——编辑器里设了尺寸、发布后没有 */
 function numAttr(v) {
@@ -119,7 +136,7 @@ export const LryImage = Image.extend({
   },
   addCommands() {
     return {
-      setImage: (options) => ({ commands }) => commands.insertContent({
+      setImage: (options) => ({ commands }) => cmdSrcOk(options, false) && commands.insertContent({
         type: this.name,
         attrs: { src: options.src, alt: options.alt || '', title: options.title || '',
           width: options.width || null, height: options.height || null }
@@ -306,7 +323,7 @@ export const LryVideo = Node.create({
   },
   addCommands() {
     return {
-      insertVideo: (options) => ({ commands }) => commands.insertContent({
+      insertVideo: (options) => ({ commands }) => cmdSrcOk(options, false) && commands.insertContent({
         type: this.name,
         attrs: options
       })
@@ -331,7 +348,7 @@ export const LryAudio = Node.create({
   },
   addCommands() {
     return {
-      insertAudio: (options) => ({ commands }) => commands.insertContent({
+      insertAudio: (options) => ({ commands }) => cmdSrcOk(options, false) && commands.insertContent({
         type: this.name,
         attrs: options
       })
@@ -374,7 +391,7 @@ export const LryIframe = Node.create({
   },
   addCommands() {
     return {
-      insertIframe: (options) => ({ commands }) => commands.insertContent({
+      insertIframe: (options) => ({ commands }) => cmdSrcOk(options, true) && commands.insertContent({
         type: this.name,
         attrs: options
       })
@@ -415,13 +432,19 @@ export const LryAttachment = Node.create({
   },
   addCommands() {
     return {
-      insertAttachment: (options) => ({ commands }) => commands.insertContent({
+      insertAttachment: (options) => ({ commands }) => cmdHrefOk(options) && commands.insertContent({
         type: this.name,
         attrs: options
       })
     };
   }
 });
+
+/* 锚点名的口径(与服务端白名单同一约束):字母开头,其后字母数字 _ -,总长不超过 64。
+   解析、命令、对话框三处共用(2026-12-12 第 6 轮审计:此前对话框只查"字母开头 + [\w-]*",不限长度,
+   `insertAnchor('1bad')` 这类命令调用更是什么都不查——编辑器里写出 <a name="1bad">,存库 / 重新载入时
+   服务端与解析入口都不认这个锚点,它悄悄没了) */
+export const ANCHOR_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
 /* 锚点:序列化 <a name="x"></a>(inputRule 同旧 UEditor:a[name] 无 href 即锚点) */
 export const LryAnchor = Node.create({
@@ -440,7 +463,7 @@ export const LryAnchor = Node.create({
       getAttrs: (el) => {
         if (el.getAttribute('href')) return false;
         const name = (el.getAttribute('name') || '').trim();
-        return /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(name) ? { name } : false;
+        return ANCHOR_NAME_RE.test(name) ? { name } : false;
       }
     }];
   },
@@ -449,9 +472,10 @@ export const LryAnchor = Node.create({
   },
   addCommands() {
     return {
-      insertAnchor: (name) => ({ commands }) => commands.insertContent({
-        type: this.name, attrs: { name }
-      })
+      insertAnchor: (name) => ({ commands }) => {
+        const n = String(name == null ? '' : name).trim();
+        return ANCHOR_NAME_RE.test(n) ? commands.insertContent({ type: this.name, attrs: { name: n } }) : false;
+      }
     };
   }
 });

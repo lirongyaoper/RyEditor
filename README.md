@@ -42,7 +42,7 @@
 - **上传前本地图片压缩**（飞书 / 语雀同款）：超过 2MB 的栅格图先在浏览器里等比缩到最长边 2560 再传，体积通常降到十分之一以下；GIF、SVG、小图不动，带透明的 PNG / WebP 优先转 WebP，压完没变小就不换（`compressImage: false` 关闭，或 `{ minBytes, maxSide, quality }` 调参）
 - **快捷键面板 `Ctrl+Shift+/`**（飞书 / Notion 同款）：帮助对话框是可搜索的分组快捷键表（编辑 / 格式 / 插入 / 导航 / 其它），可以按功能名检索
 - **代码块配色主题**：代码块顶栏的「主题」下拉在十套配色（GitHub 浅色 / GitHub 深色 / One Light / One Dark / Monokai / Dracula / Nord / Tokyo Night / VS Code Dark+ / Solarized Light）之间切换，选中的主题写进 `brush` class 的 `theme:xxx`、随内容保存；选「站点默认」则跟随宿主页面给的默认主题（`window.LRY_EDITOR_DEFAULT_CODE_THEME`，没有就用样式表里的 one-dark）
-- **目录块实时预览**：斜杠面板「目录」插入的 `[TOC]` 块，编辑器里直接列出全文标题（按层级缩进），增删改标题、调层级即时同步；点一条把光标带到那个标题。纯视图，存库内容仍是 `[TOC]`，由渲染端生成目录
+- **目录块**：斜杠面板「目录」插入的 `[TOC]` 块，编辑器里直接列出全文标题（按层级缩进），增删改标题、调层级即时同步；点一条把光标带到那个标题。目录是一个独立块（v1.10.4 起）：标记文字不可编辑，插入后光标落在目录后面的段落，退格 / 删除按分割线的规矩整块删掉——此前它只是一个带类名的普通段落，一回车新段落又继承类名，越回车目录越多。存库内容仍是 `<p class="lry-toc">[TOC]</p>`，由渲染端生成目录
 - **源码栏里的写作快捷键**：Markdown 分栏的源码栏里 `Tab` / `Shift+Tab` 整行缩进 / 反缩进，`Ctrl/⌘ + B / I / K` 加粗 / 斜体 / 成链接（与富文本侧同一套按键）
 - **本次写作统计**：点状态栏字数，统计面板多了「本次新写 N 字」「本次用时」（从落下第一个字起算，删改不倒扣）
 - **可见性标记可视化**（`contentMarks: true`，默认关）：论坛 / 付费阅读那类 `[hide]…[/hide]`、`[login]…[/login]`、`[points=N]…[/points]` 标记，编辑器里画成「回复后可见 / 登录后可见 / N 积分解锁」徽标并给圈住的文字铺浅底，没配对的标签标红提示；标记怎么解析由宿主系统决定，编辑器只负责显示、不改正文
@@ -75,9 +75,9 @@ node demo/_serve.mjs        # → http://localhost:8123/demo/
 
 > `dist/` 须与 `third-party/` 一同部署:showdown / mermaid / KaTeX / highlight.js 都在运行时按需加载,基址由上面 `<script src>` 的路径推断(`…/dist/` 的上一级)。目录结构不同时,在引入编辑器脚本前设置 `window.LRY_EDITOR_BASE = '/static/lry-editor/'`;代码高亮资源可单独用 `window.LRY_EDITOR_HIGHLIGHT_BASE` 覆写。发布端需要还原画板布局时,再按需加载 `dist/lry-diagram-layout.js`(全局 `window.LryDiagramLayout`)。
 >
-> **缓存**:这些运行时加载的库,地址都带缓存串——取引入编辑器脚本时的 `?v=`(如 `dist/lry-editor.js?v=1.10.1` → `third-party/highlight/highlight.min.js?v=1.10.1`),没有 `?v=` 时用包版本号;升级编辑器后请同步升这个 `?v=`,浏览器才不会继续用旧的三方库。需要单独控制时设 `window.LRY_EDITOR_ASSET_VER`。
+> **缓存**:这些运行时加载的库,地址都带缓存串——取引入编辑器脚本时的 `?v=`(如 `dist/lry-editor.js?v=1.10.4` → `third-party/highlight/highlight.min.js?v=1.10.4`),没有 `?v=` 时用包版本号;升级编辑器后请同步升这个 `?v=`,浏览器才不会继续用旧的三方库。需要单独控制时设 `window.LRY_EDITOR_ASSET_VER`。
 
-默认 **memory 适配器**:图片存 dataURI(开箱即用)、AI 为演示 mock —— 适合 Demo 与评估。
+默认 **memory 适配器**:图片存 dataURI(开箱即用;仅 PNG / JPEG / GIF / WebP / BMP)、AI 为演示 mock —— 适合 Demo 与评估。视频 / 音频 / 附件需要真实的后端地址,这一步接 `createUrlAdapter` 或自定义适配器。
 
 ## 接入真实后端(适配器)
 
@@ -203,7 +203,7 @@ npm 场景:`import { LRYEditorLiteAPI } from 'lry-editor/lite'`。演示页:[dem
 ```
 ├── src/            # ESM 源码(index.js 门面 + adapters.js 适配层;lite.js 简约版入口)
 ├── dist/           # 构建产物(lry-editor.js / lry-editor-lite.js 单文件 IIFE + css;lry-diagram-layout.js 独立布局层)
-├── third-party/    # 运行时懒加载:showdown / mermaid / katex(均为 MIT)+ highlight(代码高亮,BSD-3)
+├── third-party/    # 运行时懒加载:showdown(本包自维护的 2.1.0-lry.2,源码与改动说明在 showdown/)/ mermaid / katex(均为 MIT)+ highlight(代码高亮,BSD-3)
 ├── demo/           # 零后端演示页(index.html 全功能 / lite.html 简约版)
 ├── test/           # os-test.mjs(jsdom)/ os-browser.mjs(真实 Chromium)
 └── docs/           # 适配器/配置文档
@@ -216,7 +216,8 @@ npm install
 npm run build         # 产出 dist/lry-editor.js(full 版)
 npm run build:lite    # 产出 dist/lry-editor-lite.js(简约版)
 npm run build:diagram # 产出 dist/lry-diagram-layout.js(发布端共享布局层)
-npm run release       # 发版:依次跑上面三个构建,删掉根目录旧 tgz,再打包出 RyEditor-<版本>.tgz
+npm run build:showdown # 重新打包自维护的 showdown(third-party/showdown/src → showdown.js 与 showdown.esm.js;加 -- --check 只核对入库产物)
+npm run release       # 发版:依次跑上面前三个构建,删掉根目录旧 tgz,再打包出 RyEditor-<版本>.tgz
 npm run watch         # 增量构建(full 版;lite 用 watch:lite)
 npm test              # jsdom 回归(契约 / 适配器贯穿 / 各功能入口)
 npm run test:browser  # 真实浏览器回归(需本机 Chromium:读 CHROME_PATH,否则找 ~/.cache/ms-playwright)
@@ -224,7 +225,7 @@ npm run test:browser  # 真实浏览器回归(需本机 Chromium:读 CHROME_PATH
 
 ## 许可与署名
 
-- MIT。内嵌运行时库:showdown / mermaid / KaTeX 为 MIT,highlight.js 为 BSD-3-Clause;许可证见 `third-party/mermaid.LICENSE`、`third-party/katex/LICENSE`、`third-party/highlight/LICENSE`,三方清单见 [LICENSE](LICENSE)。
+- MIT。内嵌运行时库:showdown(本包自维护的 2.1.0-lry.2,基于上游 2.1.0,改动见 `third-party/showdown/PATCHES.md`)/ mermaid / KaTeX 为 MIT,highlight.js 为 BSD-3-Clause;许可证见 `third-party/showdown/upstream/LICENSE`、`third-party/mermaid.LICENSE`、`third-party/katex/LICENSE`、`third-party/highlight/LICENSE`,三方清单见 [LICENSE](LICENSE)。
 - **重要**：  如果你在与你相关的项目中使用该富文本插件，请你务必与我来信(contact@lirongyaoper.com)表示简单的感谢，以鼓励我继续本项目的更新及优化。
 
 ---

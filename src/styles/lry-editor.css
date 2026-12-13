@@ -109,15 +109,21 @@
 .lry-editor .ProseMirror .selectedCell { background: rgba(74, 158, 255, 0.12); }
 
 /* 契约节点的编辑态外观 */
-/* ---------- 目录块实时预览(2026-12-12,ui/toc-preview.js) ----------
+/* ---------- 目录块(2026-12-12 加入;2026-12-13 改成原子块,ui/toc-preview.js) ----------
    外观与前台渲染器 rybase/resources/css/lry-content-render.css 的 .lry-toc-* 是同一套(改一边要同步另一边)。
-   目录块本体是 <p class="lry-toc">[TOC]</p>:块里的 [TOC] 文字照旧可编辑(删掉它这个块就没了),显示成小字灰色;
-   预览是块内的一枚控件,不进存库内容 */
+   目录块是原子节点,序列化成 <p class="lry-toc">[TOC]</p>(存库形态没变);编辑态 = 目录框 + 一行小字的
+   [TOC] 标记,都不可编辑——此前标记文字可编辑,删掉它目录框也还在,回车又继承类名。
+   点目录框的空白处选中整块(带 ProseMirror-selectednode),退格 / 删除即整块删掉;预览不进存库内容 */
 .lry-editor .ProseMirror p.lry-toc {
   margin: 14px 0;
   font-size: 12px;
   line-height: 1.6;
   color: #98a1ad;
+}
+.lry-editor .ProseMirror .lry-toc-mark { display: inline-block; }
+.lry-editor .ProseMirror p.lry-toc.ProseMirror-selectednode .lry-toc-box {
+  border-color: #1ab394;
+  box-shadow: 0 0 0 2px rgba(26, 179, 148, .22);
 }
 .lry-editor .ProseMirror .lry-toc-box {
   display: block;

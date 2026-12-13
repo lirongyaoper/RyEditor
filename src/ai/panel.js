@@ -43,6 +43,54 @@ export function looksMarkdown(text) {
 }
 
 /**
+ * 规范的 SSE 解析(2026-12-12 第 6 轮审计,纯函数,回归直接断言;挂在 _internals)。
+ * 此前逐行找 "data:" 前缀,三种情况丢内容 / 吞错误:
+ *   ①同一事件的多行 data:(SSE 规范:要用 \n 拼成一个载荷)此前逐行各解析,拆行的载荷必解析失败被丢;
+ *   ②流在一条 data: 后没打空行就结束:此前循环"找到换行才处理",最后一条永远留在缓冲里被丢;
+ *   ③(见 run)HTTP 200 但响应体根本不是 SSE。
+ * 规则:事件按空行(可含 \r)分隔;同一事件多行 data 按 \n 拼接;event: / id: / retry: 字段与
+ * 以冒号开头的注释行忽略;data 值前至多一个空格按规范去掉。
+ * flush = true 表示流已结束,把末尾没以空行结尾的最后一个事件也吐出来;
+ * 否则最后一段(可能还没写完)原样放进 rest,由调用方拼进下一批。
+ * @returns {{events:Array<{data:string}>, rest:string}}
+ */
+export function parseSseChunk(text, flush) {
+  const events = [];
+  const blocks = String(text || '').split(/\r?\n\r?\n/);
+  const rest = flush ? '' : (blocks.pop() || '');
+  blocks.forEach((block) => {
+    const dataLines = [];
+    block.split(/\r?\n/).forEach((line) => {
+      if (!line || line.charAt(0) === ':') return; /* 空行 / 注释行 */
+      const ci = line.indexOf(':');
+      const field = ci < 0 ? line : line.slice(0, ci);
+      let value = ci < 0 ? '' : line.slice(ci + 1);
+      if (value.charAt(0) === ' ') value = value.slice(1);
+      if (field === 'data') dataLines.push(value); /* event: / id: / retry: 与本面板无关 */
+    });
+    if (dataLines.length) events.push({ data: dataLines.join('\n') });
+  });
+  return { events, rest };
+}
+
+/** 一条 data 载荷里的增量(纯函数):OpenAI 式 choices[0].delta.content,或 {type:'data',data};
+ *  [DONE] 是结束标记;解析不出 JSON 的载荷当纯文本增量(有的网关直接发文字,此前被当成半包丢掉);
+ *  {type:'error'} 返回 error,由调用方抛出。 */
+export function aiDeltaOf(payload) {
+  if (payload === '[DONE]') return { done: true };
+  let obj = null;
+  let raw = null;
+  try { obj = JSON.parse(payload); } catch (e) { raw = payload; }
+  if (obj && typeof obj === 'object') {
+    if (obj.type === 'error') return { error: obj.data || 'AI 服务错误' };
+    const delta = (obj.choices && obj.choices[0] && obj.choices[0].delta && obj.choices[0].delta.content)
+      || (obj.type === 'data' ? obj.data : null);
+    return { delta: delta || '' };
+  }
+  return { delta: raw || '' };
+}
+
+/**
  * 把 AI 结果落进编辑器(2026-11-23 智能插入):
  * - mermaid 源 → 画板块
  * - Markdown 结构 → showdown 转富文本(```mermaid 围栏归一为画板块)

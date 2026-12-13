@@ -4,7 +4,7 @@
  * 这些是真 HTML 属性(非 style 组合),attr 名即属性名,自动 parse/render。
  * LryTableResize(2026-11-23):列宽拖拽,写 td/th 的 width 属性(实现见 ui/table-resize.js)。
  */
-import { Extension } from '@tiptap/core';
+import { Extension, mergeAttributes } from '@tiptap/core';
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
 import { tableResizePlugin } from '../ui/table-resize.js';
 
@@ -42,6 +42,15 @@ export const LryTable = Table.extend({
       ...passthrough(['width', 'border', 'cellspacing', 'cellpadding', 'style']),
       align: enumAttr('align', ALIGN)
     };
+  },
+  /* 序列化不带官方 renderHTML 给每张表加的 <colgroup><col style="min-width:…"> 与 style="min-width:…"(2026-12-12 第 6 轮审计)。
+     那是官方列宽拖拽(colwidth 属性)的产物,本站没用它(列宽走 td/th 的 width 属性,见文件头);没有 colwidth 时官方照样输出
+     ——每张表序列化出来都多出一段契约外的东西。连带后果:导出 Markdown 时"简单表格"的判断看到 style 里有冒号,
+     所有表格都被当成复杂表格,只能整张按原始 HTML 导出,GFM 管道表那一段成了死代码。
+     编辑区里表格的 DOM 由官方节点视图自己生成(它自己会建 colgroup),不受这里影响。
+     存量内容里已经带着的 <colgroup> 载入时本来就不进文档;表上原有的 style 属性照旧保留 */
+  renderHTML({ HTMLAttributes }) {
+    return ['table', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), ['tbody', 0]];
   },
   addKeyboardShortcuts() {
     const base = this.parent?.() || {};

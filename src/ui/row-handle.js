@@ -457,38 +457,65 @@ export const RowHandle = Extension.create({
       return set;
     };
 
+    /* 拖拽落点定位(2026-12-12 第 6 轮审计,性能):此前每个 dragover 事件(拖动中每秒几十个)都从第一块起
+       逐块量矩形、量到鼠标所在的那一块为止——两万块的文稿拖到后半篇,每个事件要量上万次,拖拽发滞。
+       现在:折叠方案与"可见块"清单按 state 缓存(拖动过程中文档不变),在这些块里按纵坐标二分 */
+    let dropState = null, dropHidden = null, dropVisible = null;
+    const visibleBlocks = (view) => {
+      const state = view.state;
+      if (dropState === state) return { hidden: dropHidden, vis: dropVisible };
+      /* 被标题折叠隐藏的块不参与:它们没有渲染,量出来是 0 高,落点线会画错 */
+      const hidden = headingFoldPlan(state, editor).startSet;
+      const vis = []; /* 可见块:在文档里的下标 + 起点 */
+      let off = 0;
+      for (let i = 0; i < state.doc.childCount; i++) {
+        const start = off;
+        off += state.doc.child(i).nodeSize;
+        if (!(hidden && hidden.has(start))) vis.push({ i, start });
+      }
+      dropState = state; dropHidden = hidden; dropVisible = vis;
+      return { hidden, vis };
+    };
     const computeDropTarget = (view, clientY) => {
       const doc = view.state.doc;
-      let off = 0;
-      let bestIdx = doc.childCount;
-      let bestY = null;
-      let broke = false;
-      /* 被标题折叠隐藏的块不参与:它们没有渲染,量出来是 0 高,落点线会画错 */
-      const hidden = headingFoldPlan(view.state, editor).startSet;
       const domRect = view.dom.getBoundingClientRect();
-      for (let i = 0; i < doc.childCount; i++) {
-        const n = doc.child(i);
-        const dom = view.nodeDOM(off);
-        const start = off;
-        off += n.nodeSize;
-        if ((hidden && hidden.has(start)) || !dom || typeof dom.getBoundingClientRect !== 'function') continue;
-        const r = dom.getBoundingClientRect();
-        const mid = r.top + r.height / 2;
-        if (clientY < mid) {
-          bestIdx = i;
-          bestY = r.top;
-          broke = true;
-          break;
-        }
-        bestY = r.bottom;
+      let bestIdx = doc.childCount;
+      const rectOf = (start) => {
+        const dom = view.nodeDOM(start);
+        return dom && typeof dom.getBoundingClientRect === 'function' ? dom.getBoundingClientRect() : null;
+      };
+      const { hidden, vis } = visibleBlocks(view);
+      const mids = []; /* 这次事件量过的块:落点线的 y 要用到 */
+      const rectOfBlock = (k) => (mids[k] || (mids[k] = rectOf(vis[k].start)));
+      /* 二分:第一个"中线在鼠标下方"的可见块 */
+      let lo = 0, hi = vis.length;
+      while (lo < hi) {
+        const m = (lo + hi) >> 1;
+        const r = rectOfBlock(m);
+        if (r && clientY < r.top + r.height / 2) hi = m;
+        else lo = m + 1;
       }
-      /* 文末是折叠掉的块:可见内容的底边是编辑区里最后一个有高度的子元素(摘要条) */
-      if (!broke && bestY !== null && hidden && hidden.has(doc.content.size - doc.lastChild.nodeSize)) {
-        for (let k = view.dom.childNodes.length - 1; k >= 0; k--) {
-          const el = view.dom.childNodes[k];
-          if (el.nodeType !== 1 || typeof el.getBoundingClientRect !== 'function') continue;
-          const r = el.getBoundingClientRect();
-          if (r.height) { bestY = r.bottom; break; }
+      let bestY = null;
+      if (lo < vis.length) {
+        bestIdx = vis[lo].i;
+        const r = rectOfBlock(lo);
+        bestY = r ? r.top : null;
+      } else {
+        bestIdx = doc.childCount;
+        /* 文末是折叠掉的块:可见内容的底边是编辑区里最后一个有高度的子元素(摘要条) */
+        if (vis.length && hidden && hidden.has(doc.content.size - doc.lastChild.nodeSize)) {
+          for (let k = view.dom.childNodes.length - 1; k >= 0; k--) {
+            const el = view.dom.childNodes[k];
+            if (el.nodeType !== 1 || typeof el.getBoundingClientRect !== 'function') continue;
+            const r = el.getBoundingClientRect();
+            if (r.height) { bestY = r.bottom; break; }
+          }
+        } else {
+          /* 最后一个可见块的底边 */
+          for (let k = vis.length - 1; k >= 0 && bestY === null; k--) {
+            const r = rectOfBlock(k);
+            if (r) bestY = r.bottom;
+          }
         }
       }
       return { idx: bestIdx, y: bestY !== null ? bestY : domRect.bottom, left: domRect.left, width: domRect.width };
@@ -648,9 +675,10 @@ function openMenu(editor, anchor, pos, node, idx) {
   const I = (label, fn, hint) => h('button', { type: 'button', class: 'lry-menu-item', onclick: run(label, fn) },
     h('span', { class: 'lry-menu-text' }, label), hint ? h('span', { class: 'lry-menu-hint' }, hint) : null);
 
-  /* 表情锚:菜单内嵌按钮 */
+  /* 表情锚:菜单内嵌按钮。表情插在"当前选区"上,先落到被点的那一行再开面板(2026-12-12 第 6 轮审计,
+     与下面「插入」一组的图片 / 附件卡 / 书签卡片同款:此前四项都插到光标碰巧停着的行里) */
   let emojiBtn = null;
-  emojiBtn = I('表情', () => openEmojiPicker(emojiBtn, { editor: ed }));
+  emojiBtn = I('表情', () => { inlineSlot().run(); openEmojiPicker(emojiBtn, { editor: ed }); });
 
   const menu = h('div', { class: 'lry-menu lry-row-menu' },
     G('转换为'),
@@ -720,9 +748,12 @@ function openMenu(editor, anchor, pos, node, idx) {
     I('减少缩进', () => indentRow(ed, pos, node, -1)),
 
     G('插入'),
-    I('图片', () => openDialogDirect(ed, 'insertimage')),
-    I('附件卡', () => openDialogDirect(ed, 'attachment')),
-    I('书签卡片', () => { const inst = ed.lryInst; if (inst) openBookmarkDialog(inst); }),
+    /* 图片 / 附件卡 / 书签卡片(2026-12-12 第 6 轮审计):对话框与表情面板一样都插在"当前选区"上,
+       先用 inlineSlot() 把光标落到被点的那一行(规则见下),再开对话框——
+       此前三项都插到光标碰巧停着的行里,和同菜单的「脚注 / 状态卡」口径不一致 */
+    I('图片', () => { inlineSlot().run(); openDialogDirect(ed, 'insertimage'); }),
+    I('附件卡', () => { inlineSlot().run(); openDialogDirect(ed, 'attachment'); }),
+    I('书签卡片', () => { inlineSlot().run(); const inst = ed.lryInst; if (inst) openBookmarkDialog(inst); }),
     I('选项卡', () => putBlock(ed.schema.nodes.lryTabs.create(null, [
       ed.schema.nodes.lryTabsNav.create(null, [
         ed.schema.nodes.lryTab.create({ active: true }, ed.schema.text('标签一')),

@@ -28,7 +28,8 @@ export function absoluteUrls(html) {
   let base = '';
   try { base = String(window.LRY_EDITOR_EXPORT_BASE || (window.location && window.location.origin) || '').replace(/\/$/, ''); } catch (e) { base = ''; }
   if (!base) return html;
-  return String(html).replace(/\s(src|href)="(\/[^/"][^"]*)"/g, (m, attr, url) => ' ' + attr + '="' + base + url + '"');
+  /* 双引号、单引号的属性值都认(2026-12-12 第 6 轮审计):此前只认双引号,存量内容里单引号写法的站内地址导出后仍是相对地址 */
+  return String(html).replace(/\s(src|href)=(["'])(\/[^/"'`\s][^"'\s]*)\2/g, (m, attr, q, url) => ' ' + attr + '="' + base + url + '"');
 }
 
 export function buildDocument(title, body, forWord) {

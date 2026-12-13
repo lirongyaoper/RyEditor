@@ -295,6 +295,19 @@ export function popover(anchorEl, content, opts) {
 }
 
 /* ---------------- 对话框 ---------------- */
+/**
+ * 把焦点交还编辑区(2026-12-12 第 6 轮审计):对话框「确定 / 插入」确认、自动排版「立即执行」、
+ * 专注 / 打字机菜单选完等"操作完成"的时刻,统一从这里归还焦点。此前各处做完后焦点留在工具栏按钮 /
+ * 菜单 / body 上,用户接着打字没反应,按空格或回车还会重新触发刚才那个按钮。
+ * 只读实例不抢焦点(与工具栏 / 行柄的 isEditable 判定同一口径);实例或视图已销毁的不抢。
+ * 归还成功返回 true,调用方可据此跳过"还原触发元素"的老路径。
+ */
+export function focusEditorView(inst) {
+  const ed = inst && inst.editor;
+  if (!ed || ed.isDestroyed || ed.isEditable === false || !ed.view || ed.view.isDestroyed) return false;
+  try { ed.view.focus(); return true; } catch (e) { return false; }
+}
+
 const openDialogs = [];
 let dialogSeq = 0;
 
@@ -355,21 +368,30 @@ export function dialog(opts) {
   const overlay = h('div', { class: 'lry-dialog-overlay' });
   let closed = false;
   let busy = false;
+  /* 确认类关闭的判定(2026-12-12 第 6 轮审计):onOk 同步执行期间(okRunning,含 onOk 内部手动 api.close()
+     的写法——链接对话框就是"干完活自己关再 return false")与 onOk 成功后框架自动关闭(okAutoClose),
+     都算"用户确认";校验不过(return false 没关成)、取消 / Esc / 点关闭 / 遮罩点击不算。 */
+  let okRunning = false;
+  let okAutoClose = false;
 
   const triggerOk = () => {
     if (!opts.onOk || closed || busy) return;
     let ret;
-    try { ret = opts.onOk(api); } catch (e) { console.error('[lry-editor] dialog onOk 异常', e); return; }
-    if (ret === false) return;
+    okAutoClose = false;
+    okRunning = true;
+    try { ret = opts.onOk(api); } catch (e) { okRunning = false; console.error('[lry-editor] dialog onOk 异常', e); return; }
+    if (ret === false) { okRunning = false; return; }
     if (ret && typeof ret.then === 'function') {
       busy = true;
       ret.then((v) => {
         busy = false;
-        if (v !== false && !closed) close();
-      }, () => { busy = false; });
+        okRunning = false;
+        if (v !== false && !closed) { okAutoClose = true; close(); }
+      }, () => { busy = false; okRunning = false; });
       return;
     }
-    if (!closed) close();
+    okRunning = false;
+    if (!closed) { okAutoClose = true; close(); }
   };
 
   const dlg = h('div', {
@@ -436,7 +458,8 @@ export function dialog(opts) {
   document.addEventListener('keydown', onKeyDown, true);
 
   /* instant:立即移除、不走淡出动画(实例销毁时关自己开着的对话框用:编辑器都没了,再让一层遮罩淡出 120ms 没有意义) */
-  const close = (instant) => {
+  /*第二个参数:由"选了一项就关"的面板自己调用 close 时标成确认类(如模板面板),焦点照样交还编辑区 */
+  const close = (instant, picked) => {
     if (closed) return;
     closed = true;
     document.removeEventListener('keydown', onKeyDown, true);
@@ -447,7 +470,14 @@ export function dialog(opts) {
     }
     const i = openDialogs.indexOf(api);
     if (i >= 0) openDialogs.splice(i, 1);
+    const viaOk = okRunning || okAutoClose || !!picked;
+    okAutoClose = false;
     if (opts.onClose) opts.onClose();
+    /* 焦点归还(2026-12-12 第 6 轮审计):「确定 / 插入」确认关闭后焦点回编辑区——多数 onOk 里本来就
+       ed.chain().focus(),但下面那个 10ms 的"还原触发元素"定时器总会把它盖回工具栏按钮上,用户点完
+       确定接着打字没反应,按空格 / 回车还会重新触发刚才那个按钮。没有 owner 的对话框(外部调用方)
+       与只读实例维持旧行为;取消 / Esc / 点关闭 / 遮罩点击(viaOk = false)照旧还原触发元素 */
+    if (viaOk && focusEditorView(opts.owner)) return;
     if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') {
       setTimeout(() => { try { prevFocus.focus(); } catch (e) { /* ignore */ } }, 10);
     }

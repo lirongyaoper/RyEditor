@@ -22,6 +22,50 @@ import { nodeRectOf, mindPlaceSubtree, mindSubtree, mindSwapSlots, mindCloseGap,
 const SHAPES = ['default', 'square', 'rounded', 'circle', 'hexagon', 'bang', 'cloud'];
 const r2 = (v) => Math.round(v * 100) / 100;
 
+
+/* 复制时带走一棵子树:每个节点记下自己的位置,孩子全要(2026-12-12 第 6 轮审计:原递归在千层深的树上栈溢出,
+   文件里其余的递归 12-09 已改成显式栈,复制 / 粘贴这两处漏了) */
+export function copySubtree(root, posOf) {
+  const out = { text: root.text, shape: root.shape, suffix: root.suffix, __pos: posOf(root), children: [] };
+  const st = [[root, out]];
+  while (st.length) {
+    const pair = st.pop();
+    const src = pair[0], dst = pair[1];
+    for (let k = src.children.length - 1; k >= 0; k--) {
+      const c = src.children[k];
+      const copy = { text: c.text, shape: c.shape, suffix: c.suffix, __pos: posOf(c), children: [] };
+      dst.children[k] = copy;
+      st.push([c, copy]);
+    }
+  }
+  return out;
+}
+
+/* 粘贴时把剪贴板里的子树变成节点:makeNode 造节点,place 记下带位置的要挪过去的节点。
+   显式栈,先序建节点(与原递归的建立次序相同) */
+export function materialize(root, makeNode, place, off) {
+  const out = makeNode(root.text);
+  out.shape = root.shape || 'default';
+  out.suffix = root.suffix || '';
+  if (root.__pos) place(out, r2(root.__pos[0] + off.dx), r2(root.__pos[1] + off.dy));
+  const st = [[root, out]];
+  while (st.length) {
+    const pair = st.pop();
+    const src = pair[0], dst = pair[1];
+    const kids = [];
+    (src.children || []).forEach((c) => {
+      const n = makeNode(c.text);
+      n.shape = c.shape || 'default';
+      n.suffix = c.suffix || '';
+      if (c.__pos) place(n, r2(c.__pos[0] + off.dx), r2(c.__pos[1] + off.dy));
+      dst.children.push(n);
+      kids.push([c, n]);
+    });
+    for (let k = kids.length - 1; k >= 0; k--) st.push(kids[k]);
+  }
+  return out;
+}
+
 export class MindEditor extends DiagramCanvas {
   parse(src) { return parseMind(src); }
   serialize(m) { return serializeMind(m); }
@@ -584,7 +628,7 @@ export class MindEditor extends DiagramCanvas {
     const keys = this.mindKeys();
     const posOf = (n) => { const k = keys.get(n); const nd = this.sceneNode(n); const p = (k && this.layout.n[k]) || (nd && [nd.x, nd.y]); return p ? [p[0], p[1]] : null; };
     /* 子树整个带走(孩子全要):"祖先也选中了的不重复带"只在下面挑顶层那一步做 */
-    const clone = (n) => ({ text: n.text, shape: n.shape, suffix: n.suffix, __pos: posOf(n), children: n.children.map(clone) });
+    const clone = (n) => copySubtree(n, posOf);
     const top = this.flat().filter((x) => sel.indexOf(x.node) >= 0 && !(() => { for (let p = x.parent; p; p = this.parentOf(p)) if (sel.indexOf(p) >= 0) return true; return false; })());
     return { kind: 'mind', nodes: top.map((x) => clone(x.node)), items: this.copyItems(refs), pos: {} };
   }
@@ -604,20 +648,14 @@ export class MindEditor extends DiagramCanvas {
     const parent = this.sel && this.sel.kind !== 'item' && this.model.root && containsMind(this.model.root, this.sel) ? this.sel : this.model.root;
     const place = [];
     const made = [];
-    const build = (src) => {
-      const n = this.newNode(src.text);
-      n.shape = src.shape || 'default';
-      n.suffix = src.suffix || '';
-      if (src.__pos) place.push({ node: n, x: r2(src.__pos[0] + off.dx), y: r2(src.__pos[1] + off.dy) });
-      (src.children || []).forEach((c) => n.children.push(build(c)));
-      return n;
-    };
+    /* 显式栈,先序建节点(与原递归的建立次序相同) */
+    const build = (root) => materialize(root, (text) => this.newNode(text), (node, x, y) => place.push({ node, x, y }), off);
     let items = [];
     this.mutate('粘贴', (m) => {
       (payload.nodes || []).forEach((src) => {
         const n = build(src);
         parent.children.push(n);
-        made.push(...subtreeList(n));
+        subtreeList(n).forEach((x) => made.push(x)); /* 不用 spread:节点很多时会超出实参个数上限 */
       });
       items = this.pasteItems(payload, off, null, null);
     });

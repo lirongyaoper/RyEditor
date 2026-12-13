@@ -213,9 +213,18 @@ export function codeBlockNodeView() {
     };
     syncReadonly();
     /* 实例刚创建、view.editable 还没就位时上面那次可能判早了:等这一轮同步代码跑完再对一次;
-       运行中切可编辑性(setEditable 不产生事务,节点视图不会被更新)靠编辑器的 update 事件跟过来 */
+       运行中切可编辑性(setEditable 不产生文档事务,节点视图不会被更新)靠编辑器的 update 事件跟过来 */
     Promise.resolve().then(() => syncReadonly());
-    if (editor && typeof editor.on === 'function') editor.on('update', syncReadonly);
+    /* 编辑器的 update 事件在每一笔事务上都触发(哪怕这笔事务与代码块毫无关系,比如在别处打一个字);
+       这里真正要跟的只有"可编辑性变没变"(2026-12-12 第 6 轮审计,性能):值没变直接返回——
+       否则每个代码块在每笔事务上都全量刷一遍顶栏 DOM,1200 个代码块的文稿每笔事务要多花约 7ms */
+    let lastEditable = null;
+    const onEdUpdate = () => {
+      if (view.editable === lastEditable) return;
+      lastEditable = view.editable;
+      syncReadonly();
+    };
+    if (editor && typeof editor.on === 'function') editor.on('update', onEdUpdate);
 
     const gutter = document.createElement('div');
     gutter.className = 'lry-codegutter';
@@ -280,9 +289,9 @@ export function codeBlockNodeView() {
         const t = e.target;
         return !!(t && bar.contains && bar.contains(t));
       },
-      /* 节点被删除/重建时收掉自己打开的语言下拉 */
+      /* 节点被删除/重建时收掉自己打开的语言下拉,并摘掉编辑器上的监听 */
       destroy() {
-        if (editor && typeof editor.off === 'function') editor.off('update', syncReadonly);
+        if (editor && typeof editor.off === 'function') editor.off('update', onEdUpdate);
         if (langOpen || themeOpen) closePopover();
       }
     };

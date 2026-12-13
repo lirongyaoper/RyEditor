@@ -6,6 +6,7 @@
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { Selection } from '@tiptap/pm/state';
 import { leaveCodeBlock } from '../ui/insert-slot.js';
+import { toast } from '../ui/dom.js';
 import { ensureShowdown, safeMdToHtml, normalizeYuqueHtml } from './ensure.js';
 import { PASTE_KIND } from './paste-meta.js';
 
@@ -108,6 +109,24 @@ export async function insertMarkdownText(inst, text) {
 
 /* 单个 .md 文件的体积上限:超了整篇读进内存再同步转换会把页面卡住 */
 export const MAX_MD_FILE_BYTES = 5 * 1024 * 1024;
+/* 连续同一个 ASCII 标点的个数上限(2026-12-12 第 6 轮审计)。Markdown 解析里好几条规则是回溯型的:连续上万个
+   相同的标点(一长串 [、![、减号、星号…)在 10 万字符以上要跑几秒到十几秒,5MB 的文件能把页面钉死几分钟。
+   正常文稿里不会有连续三千个相同的标点;导入的文件不可信,先线性扫一遍,超了的直接拒掉并说明原因。
+   只看标点:字母数字的长串(DNA 序列之类的数据)不算 */
+export const MAX_PUNCT_RUN = 3000;
+export function longestPunctRun(text, limit) {
+  const max = limit || MAX_PUNCT_RUN;
+  const s = String(text || '');
+  let best = null, ch = -1, n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    const punct = c > 32 && c < 127 && !((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122));
+    if (punct && c === ch) n++;
+    else { ch = punct ? c : -1; n = punct ? 1 : 0; }
+    if (n >= max && (!best || n > best.count)) best = { ch: s.charAt(i), count: n };
+  }
+  return best;
+}
 
 function readBuffer(file) {
   if (typeof file.arrayBuffer === 'function') return file.arrayBuffer();
@@ -161,6 +180,8 @@ export async function readMarkdownFile(file) {
   }
   if (text === null) text = '';
   if (badRate(text) > 0.02) throw new Error('无法识别文件编码(不是 UTF-8 / UTF-16 / GBK),请另存为 UTF-8 后再导入');
+  const run = longestPunctRun(text);
+  if (run) throw new Error('文件里有连续 ' + run.count + ' 个相同的标点"' + run.ch + '",不像正常的 Markdown,已停止导入');
   return text.replace(/^\uFEFF/, '');
 }
 
@@ -173,6 +194,8 @@ export async function importMarkdownFile(inst, file) {
     text = await readMarkdownFile(file);
   } catch (e) {
     if (inst.editor.isDestroyed) return false;
+    /* 读不进来要有提示(2026-12-12 第 6 轮审计):此前只把文件名当文字插进去,原因一句不说 */
+    toast('导入 ' + file.name + ' 失败:' + e.message, 'error');
     inst.editor.chain().insertContent(file.name).run();
     return false;
   }
@@ -307,11 +330,17 @@ export function putPlainText(ed, tr, text) {
   /* 规则二:落点在一个非空文字块的开头,连这个文字块一起换掉(否则第一段并进去) */
   if ($from.parentOffset === 0 && ($from.node().isText || $from.node().isTextblock) && $from.node().content.size > 0) from = Math.max(0, from - 1);
   tr.replaceWith(from, to, nodes);
-  /* 光标落到插入内容的末尾 */
+  /* 光标落到插入内容的末尾。映射出来的终点,在"原选区后面的文字被拆成了新段落"时落在下一段的开头
+     (在段落中间按纯文本贴多行:…|旧后半 → 光标跑到了"旧后半"的开头;2026-12-12 第 6 轮审计,真实键盘才看得出),
+     所以按终点前一个位置所在的文字块来算:在文字块里就取它的末尾;在块边界上就取前一个文字块的末尾 */
   const map = tr.mapping.maps[tr.steps.length - 1];
   let end = 0;
   map.forEach((_f, _t, _nf, newTo) => { if (end === 0) end = newTo; });
-  tr.setSelection(Selection.near(tr.doc.resolve(end), -1));
+  const $tail = tr.doc.resolve(Math.max(0, Math.min(end, tr.doc.content.size) - 1));
+  const prevBlock = $tail.nodeBefore;
+  const cursor = $tail.parent.isTextblock ? $tail.end()
+    : (prevBlock && prevBlock.isTextblock ? $tail.pos - prevBlock.nodeSize + 1 + prevBlock.content.size : $tail.pos);
+  tr.setSelection(Selection.near(tr.doc.resolve(cursor), -1));
 }
 
 /** 记录修饰键状态(keydown/keyup/blur 时调用),供粘贴增强判断 Ctrl/⌘+Shift+V */

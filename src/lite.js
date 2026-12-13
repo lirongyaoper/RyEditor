@@ -34,11 +34,12 @@ import { uploadFile, isImageFile, replaceImageSrc } from './upload.js';
 import { LryTaskList, LryTaskItem } from './extensions/task-list.js';
 import { mountBubbleMenu } from './ui/bubble.js';
 import { pickEl } from './ui/pick-el.js';
+import { htmlHasContent, docHasContent } from './ui/content.js';
 import { hookNativeSubmit, unhookNativeSubmit } from './ui/native-submit.js';
 import { setImageCompressOptions, imageCompressOptions } from './ui/image-compress.js';
 import './styles/lry-editor-lite.css';
 
-export const VERSION = '1.10.1';
+export const VERSION = '1.10.4';
 
 /* 剪贴板里除了文件没有别的(没有文字、没有富文本) */
 function onlyFiles(cd) {
@@ -206,9 +207,14 @@ function wireCounter(inst) {
 }
 
 const instances = new Map();
+/* 正文域 → { display, required, users }(full 版同款,见那里的说明) */
+const fieldStates = new WeakMap();
 
 function create(options) {
-  options = options || {};
+  if (!options || typeof options !== 'object') throw new Error('[lry-editor-lite] create 需要传入配置对象');
+  /* 配置对象拷一份再用(2026-12-12 第 6 轮审计,full 版同款):此前 create(5) 这类入参在这里挂 _compressCfg 时
+     抛的是一句看不懂的 TypeError;并且就地往调用方的 options 上加字段 */
+  options = Object.assign({}, options);
   /* 上传前图片压缩的阈值按实例配置刷新(full 版同款) */
   setImageCompressOptions(options.compressImage);
   /* 上传时按实例取(各实例各用各的 create 配置) */
@@ -244,12 +250,29 @@ function create(options) {
      data 标记供页面校验器识别该字段已由编辑器接管。
      动过的三样(内联 display / lry-editor-field / required)destroy() 时原样撤回(2026-12-09 审计):
      此前销毁后表单域仍是隐藏的,宿主退回普通 textarea 时用户看不到它 */
-  const taDisplay = textarea.style.display;
-  const taRequired = textarea.hasAttribute('required');
+  /* 原样记在正文域自己身上(2026-12-12 第 6 轮审计,full 版同款):同一个正文域先后挂两个实例时,第二个看到的
+     "原本的 display"已经是第一个加上的 none,它销毁时把正文域永久隐藏;最后一个实例销毁时才还原 */
+  let taState = fieldStates.get(textarea);
+  if (!taState) {
+    taState = { display: textarea.style.display, required: textarea.hasAttribute('required'), users: 0 };
+    fieldStates.set(textarea, taState);
+  }
+  taState.users++;
+  const taDisplay = taState.display;
+  const taRequired = taState.required;
   textarea.style.display = 'none';
   textarea.classList.add('lry-editor-field');
   textarea.removeAttribute('required');
   textarea.setAttribute('data-lry-lite', '1');
+  /* 正文域还原:还有别的实例在用它就不动 */
+  const releaseField = () => {
+    if (--taState.users > 0) return;
+    fieldStates.delete(textarea);
+    textarea.style.display = taDisplay || '';
+    textarea.classList.remove('lry-editor-field');
+    textarea.removeAttribute('data-lry-lite');
+    if (taRequired) textarea.setAttribute('required', '');
+  };
 
   /* 同名字段允许多个并存实例(与 full 版同契约);注册表按名取回最后创建的那个 */
   const regKey = textarea.name || options.name;
@@ -269,10 +292,7 @@ function create(options) {
     } else {
       try { if (editor && !editor.isDestroyed) editor.destroy(); } catch (e2) { /* ignore */ }
       if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
-      textarea.style.display = taDisplay || '';
-      textarea.classList.remove('lry-editor-field');
-      textarea.removeAttribute('data-lry-lite');
-      if (taRequired) textarea.setAttribute('required', '');
+      releaseField();
     }
     throw e;
   }
@@ -463,14 +483,12 @@ function create(options) {
     step(() => I._unregUiOwner && I._unregUiOwner());
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     /* 回滚时正文域不能动:里面是页面原有的内容。只读实例也不写回(full 版同款,2026-12-12 审计) */
-    if (!rollback && !(I.options && I.options.readonly === true)) flush();
-    if (editor && !editor.isDestroyed) editor.destroy();
-    if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+    /* 往下每一项各自兜异常(2026-12-12 第 6 轮审计,full 版同款):销毁途中抛错不留半拆除 */
+    if (!rollback && !(I.options && I.options.readonly === true)) step(flush);
+    step(() => { if (editor && !editor.isDestroyed) editor.destroy(); });
+    step(() => { if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper); });
     /* 正文域还原:页面原本就隐藏的保持隐藏,原本可见的重新可见;required 与 data-lry-lite 撤回 */
-    textarea.style.display = taDisplay || '';
-    textarea.classList.remove('lry-editor-field');
-    textarea.removeAttribute('data-lry-lite');
-    if (taRequired) textarea.setAttribute('required', '');
+    step(releaseField);
   };
 
   /* ---------- 事件桥:contentChange(与 full 版兼容事件名) ---------- */
@@ -501,9 +519,11 @@ function create(options) {
     },
     focus() { if (!instance._destroyed) editor.commands.focus(); },
     blur() { if (!instance._destroyed) editor.commands.blur(); },
-    hasContents() { return instance._destroyed ? !!String(textarea.value).replace(/<[^>]+>/g, '').trim() : !editor.isEmpty; },
+    /* 有没有内容按内容节点算(2026-12-12 第 6 轮审计,见 ui/content.js):只有图片这类没文字的文档也算有内容 */
+    hasContents() { return instance._destroyed ? htmlHasContent(textarea.value) : docHasContent(editor.state.doc); },
     insertHtml(html) {
-      if (instance._destroyed) return false;
+      /* 只读实例不改文档(2026-12-12 第 6 轮审计,full 版同款) */
+      if (instance._destroyed || !editor.isEditable) return false;
       editor.chain().focus().insertContent(html).run();
       return true;
     },
@@ -515,10 +535,13 @@ function create(options) {
     destroy() {
       if (instance._destroyed) return; /* 重复销毁是空操作 */
       instance._destroyed = true;
-      teardown(false);
-      /* 登记键可能是 options.name(textarea 元素自己没有 name):按同一个键摘(full 版 2026-12-08 已修,
-         lite 2026-12-09 同步),否则销毁后注册表残留死实例 */
-      if (regKey && instances.get(regKey) === instance) instances.delete(regKey);
+      try {
+        teardown(false);
+      } finally {
+        /* 收尾途中抛错也要摘掉登记(full 版 2026-12-12 第 6 轮同款)。登记键可能是 options.name
+           (textarea 元素自己没有 name):按同一个键摘(full 版 2026-12-08 已修,lite 2026-12-09 同步) */
+        if (regKey && instances.get(regKey) === instance) instances.delete(regKey);
+      }
     }
   };
 

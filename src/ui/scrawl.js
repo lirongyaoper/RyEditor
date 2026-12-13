@@ -16,7 +16,12 @@ export function openScrawlDialog(inst) {
 
   let tool = 'pen', color = '#333333', size = 3, drawing = false;
   const undoStack = [];
-  const snapshot = () => undoStack.push(ctx.getImageData(0, 0, W, H));
+  /* 撤销栈封顶(2026-12-12 第 6 轮审计):每一笔存一张整幅位图,不限个数的话画得越久占的内存越多 */
+  const UNDO_MAX = 40;
+  const snapshot = () => {
+    if (undoStack.length >= UNDO_MAX) undoStack.shift();
+    undoStack.push(ctx.getImageData(0, 0, W, H));
+  };
   const undo = () => { const img = undoStack.pop(); if (img) ctx.putImageData(img, 0, 0); };
 
   const pos = (e) => {

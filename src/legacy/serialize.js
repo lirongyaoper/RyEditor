@@ -6,11 +6,11 @@
  * (Tiptap 编辑产生)原样保留,单块裸文本回退旧形态,结构计数稳定。
  */
 
-/* 普通段落:不是块级公式 / 分页符这类"HTML 里写作 <p>、编辑器里却是独立块节点"的东西(与 normalize.js 同义) */
+/* 普通段落:不是块级公式 / 分页符 / 目录这类"HTML 里写作 <p>、编辑器里却是独立块节点"的东西(与 normalize.js 同义) */
 function isPlainParagraph(el) {
   if (!el || el.tagName !== 'P') return false;
   const cls = el.getAttribute('class') || '';
-  if (/\blry-math-block\b|\blry-pagebreak\b/.test(cls) || el.hasAttribute('data-lry-pagebreak')) return false;
+  if (/\blry-math-block\b|\blry-pagebreak\b|\blry-toc\b/.test(cls) || el.hasAttribute('data-lry-pagebreak')) return false;
   return (el.textContent || '').trim() !== '_lry_content_page_';
 }
 /* 列表项里第一个"算内容"的子元素(任务项的勾选标记不算;与 normalize.js 的同名函数同义) */

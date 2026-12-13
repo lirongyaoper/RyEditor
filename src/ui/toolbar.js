@@ -2,7 +2,7 @@
  * 工具栏:90 按钮全量注册(对齐旧 UEditor 默认工具栏),含下拉组。
  * toolbarConfig 为 [['cmd'|'cmd:arg'|'|', …]] 二维数组(多行)。
  */
-import { h, popover, closePopover, toast, hasOpenDialog, hasOpenPopover } from './dom.js';
+import { h, popover, closePopover, toast, hasOpenDialog, hasOpenPopover, focusEditorView } from './dom.js';
 import { CellSelection, TableMap, mergeCells, splitCell } from '@tiptap/pm/tables';
 import { Selection } from '@tiptap/pm/state';
 import { ICONS } from './icons.js';
@@ -39,7 +39,12 @@ function indentBlock(ed, dir) {
       tr.setNodeMarkup(pos, null, { ...n.attrs, indentLeft: next ? next + 'em' : null });
     }
   });
-  if (tr.docChanged) ed.view.dispatch(tr);
+  if (tr.docChanged) {
+    ed.view.dispatch(tr);
+    /* 执行完把焦点交还编辑区(2026-12-12 第 6 轮审计):与上面列表分支 chain().focus()、与 bold 等默认
+       命令路径同口径;此前焦点留在工具栏按钮上,接着打字没反应,按空格 / 回车还会重触按钮 */
+    ed.view.focus();
+  }
   return tr.docChanged;
 }
 
@@ -68,6 +73,8 @@ function transformCase(ed, upper) {
     tr.replaceWith(p.start, p.end, state.schema.text(p.changed, p.marks));
   }
   ed.view.dispatch(tr.scrollIntoView());
+  /* 转换成功后焦点交还编辑区(2026-12-12 第 6 轮审计);选区为空等前置不满足的失败路径仍留在按钮上 */
+  ed.view.focus();
 }
 
 function setImageAlign(inst, mode) {
@@ -87,6 +94,8 @@ function setImageAlign(inst, mode) {
   });
   if (!done) { toast('请先选中图片', 'error'); return; }
   ed.view.dispatch(tr);
+  /* 调整成功后焦点交还编辑区(2026-12-12 第 6 轮审计);没有选中图片的失败路径仍留在按钮上 */
+  ed.view.focus();
 }
 
 /* 表格:向右/向下合并(按 TableMap 找相邻格构造 CellSelection 后 mergeCells) */
@@ -117,6 +126,9 @@ export function mergeDirection(ed, dir) {
     const targetPos = tableStart + targetOff;
     ed.view.dispatch(state.tr.setSelection(CellSelection.create(state.doc, cellStart, targetPos)));
     const ok = ed.chain().mergeCells().run();
+    /* 合并成功后焦点交还编辑区(2026-12-12 第 6 轮审计)。不把 focus 塞进 chain:CellSelection 已先派发,
+       chain 里的 focus 命令见到非文字选区会把它塌成文字选区,mergeCells 就认不出要合并的格子了 */
+    if (ok) ed.view.focus();
     if (!ok) toast('这两个单元格无法合并', 'error');
     return ok;
   };
@@ -206,6 +218,8 @@ export function splitCellByDir(ed, axis) {
   /* 最终选区要落到真正的 tr.doc 上:草稿状态的选区对象绑定的是草稿文档,不能直接塞进来 */
   tr.setSelection(Selection.fromJSON(tr.doc, scratch.selection.toJSON()));
   ed.view.dispatch(tr.scrollIntoView());
+  /* 拆分成功后焦点交还编辑区(2026-12-12 第 6 轮审计),失败路径(光标不在表格内等)仍留在按钮上 */
+  ed.view.focus();
   return true;
 }
 
@@ -223,7 +237,8 @@ function insertParagraphBeforeTable(ed) {
     }
   }
   if (tablePos === null) { toast('未找到表格', 'error'); return; }
-  ed.chain().insertContentAt(tablePos, { type: 'paragraph' }).setTextSelection(tablePos).run();
+  /* chain 里带上 focus:与 bold 等默认命令路径同口径,插入后焦点回编辑区(2026-12-12 第 6 轮审计) */
+  ed.chain().focus().insertContentAt(tablePos, { type: 'paragraph' }).setTextSelection(tablePos).run();
 }
 
 /* 格式刷状态机 */
@@ -287,7 +302,8 @@ const REG = {
   insertorderedlist: { icon: 'orderedlist', title: '有序列表', cmd: 'toggleOrderedList', splitTitle: '序号样式与起始编号', split: (i, caret) => openListStylePanel(caret, i, 'ordered') },
   insertunorderedlist: { icon: 'unorderedlist', title: '无序列表', cmd: 'toggleBulletList', splitTitle: '项目符号样式', split: (i, caret) => openListStylePanel(caret, i, 'bullet') },
   selectall: { icon: 'selectall', title: '全选', fn: (i) => ED(i).chain().focus().selectAll().run() },
-  cleardoc: { icon: 'cleardoc', title: '清空文档', fn: (i) => { if (window.confirm('确定清空全部内容?')) ED(i).chain().clearContent(true).run(); } },
+  /* 清空后 chain 里带上 focus:焦点回编辑区,与 bold 等默认命令路径同口径(2026-12-12 第 6 轮审计) */
+  cleardoc: { icon: 'cleardoc', title: '清空文档', fn: (i) => { if (window.confirm('确定清空全部内容?')) ED(i).chain().focus().clearContent(true).run(); } },
   unlink: { icon: 'unlink', title: '取消链接', cmd: 'unsetLink' },
   horizontal: { icon: 'horizontal', title: '分隔线', cmd: 'setHorizontalRule' },
   pagebreak: { icon: 'pagebreak', title: '分页符', cmd: 'insertPageBreak' },
@@ -463,6 +479,9 @@ function autoTypesetPopover(inst, btn) {
     h('button', { type: 'button', class: 'lry-btn lry-btn-primary', onclick: () => {
       closePopover();
       const s = applyAutoTypeset(inst);
+      /* 执行完把焦点交还编辑区(2026-12-12 第 6 轮审计):面板一关焦点掉到 body,接着打字没反应;
+         此入口只在可编辑实例上能打开(工具栏对只读实例拦截),focusEditorView 里再兜一层 */
+      focusEditorView(inst);
       if (!s) { toast('内容已是规范排版,无需调整'); return; }
       const parts = [];
       if (s.removed) parts.push('删空段 ' + s.removed);

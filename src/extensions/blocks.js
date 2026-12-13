@@ -4,8 +4,8 @@
  * LryParagraph 是 roundtrip 保真的关键:单一节点统一建模
  * text-align / line-height / letter-spacing / margin-top / margin-bottom /
  * margin-left(缩进) / text-indent / direction / background-color,
- * 未建模属性整串进 miscStyle 原样往返;class 透传(lry-toc / lry-fn-def /
- * lry-math-block 由专门节点优先认领)。渲染时由本节点全权重建 style,
+ * 未建模属性整串进 miscStyle 原样往返;class 透传(lry-fn-def 等;
+ * lry-toc / lry-math-block 由专门节点优先认领)。渲染时由本节点全权重建 style,
  * 不依赖官方 TextAlign/LineHeight(避免多 attribute 串 style 的合并歧义)。
  */
 import { Node, Extension } from '@tiptap/core';
@@ -98,10 +98,15 @@ function blockAttrSpecs() {
   };
   spec.cls = {
     default: null,
-    /* class 白名单透传:lry-*(TOC/脚注定义行)/ theme-*;其余自定义 class 不吞 */
+    /* class 白名单透传:lry-*(脚注定义行等)/ theme-*;其余自定义 class 不吞 */
     parseHTML: (el) => {
-      const cls = el.getAttribute('class');
-      return cls && /^(lry-(?!math)|theme-)/.test(cls) ? cls : null;
+      /* 按单个类名过白名单(2026-12-12 第 6 轮审计):此前要求整个 class 属性以 lry- / theme- 开头——
+         class="intro lry-fn-def" 这种带别的前置类名的,编辑器自己的类名整串丢失 */
+      /* lry-toc 不在这里(2026-12-13):目录已是独立节点,内容正好是 [TOC] 的才认领(LryToc 的解析规则
+         优先级更高,轮不到这里)。轮到这里的 lry-toc 段落是旧版搅乱之后留下的正文——类名留着,
+         前台就会把整段换成目录框、里面的字全没了,所以摘掉 */
+      const cls = String(el.getAttribute('class') || '').split(/\s+/).filter((c) => /^(lry-(?!math)|theme-)/.test(c) && c !== 'lry-toc');
+      return cls.length ? cls.join(' ') : null;
     },
     renderHTML: () => ({})
   };

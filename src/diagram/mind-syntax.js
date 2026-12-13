@@ -12,6 +12,8 @@
  *   带定界的节点([x] (x) ((x)) {{x}} …):文字含括号/方括号/花括号时必须加引号,引号内的引号写 #quot;。
  */
 
+import { stripHtmlTags } from './plain-text.js';
+
 const HEAD_RE = /^mindmap\s*$/i;
 const FORMS = [
   { open: '((', close: '))', shape: 'circle' },
@@ -26,9 +28,7 @@ const SHAPE_LABELS = { default: '无框', square: '方块', rounded: '圆角', c
 const NAMED = { quot: '"', amp: '&', lt: '<', gt: '>', apos: "'", nbsp: '\u00a0' };
 const ESC = { '#': '#35;', '&': '#amp;', '<': '#lt;', '>': '#gt;' };
 /* 先换行、只剥真实 HTML 标签(不伤 x < 10 && y > 5),最后单次扫描解全部数字/具名实体(防双重解码、用 fromCodePoint 保 4 字节表情) */
-const decode = (s) => String(s || '').trim()
-  .replace(/<br\s*\/?>/gi, '\n')
-  .replace(/<\/?[a-zA-Z][^>]*>/g, '')
+const decode = (s) => stripHtmlTags(String(s || '').trim().replace(/<br\s*\/?>/gi, '\n'))
   .replace(/&?#(\d+);|&?#([a-zA-Z][a-zA-Z0-9]*);|&([a-zA-Z][a-zA-Z0-9]*);/g, (m, num, hn, an) => {
     if (num !== undefined) { const cp = +num; return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : ''; }
     const c = NAMED[(hn || an).toLowerCase()];
@@ -37,7 +37,43 @@ const decode = (s) => String(s || '').trim()
   .trim();
 const SHAPE_CHARS = /[()\[\]{}"]/;
 /* 只认 Mermaid mindmap 的合法尾部后缀(::icon(...) / ::fa(...) / :::className),不把 std::vector 当成后缀劈碎 */
-const SUFFIX_RE = /(?:\s*(?:::(?:icon|fa)\([^)]*\)|:::[A-Za-z_][\w-]*))+$/;
+const RE_WS = /\s/, RE_SUFFIX_NAME = /[\w-]/, RE_SUFFIX_HEAD = /[A-Za-z_]/;
+
+/* 恰好在 e 处收尾的那一个后缀的起点(没有 = -1)。与 /::(?:(?:icon|fa)\([^)]*\)|:[A-Za-z_][\w-]*)/ 同口径 */
+function suffixUnitAt(s, e) {
+  if (e <= 0) return -1;
+  if (s[e - 1] === ')') {
+    /* ::icon(…) / ::fa(…):括号里不能有右括号,所以配对的左括号就是它之前的第一处左括号 */
+    let p = e - 2;
+    while (p >= 0 && s[p] !== ')' && s[p] !== '(') p--;
+    if (p < 0 || s[p] !== '(') return -1;
+    if (s.slice(p - 6, p) === '::icon') return p - 6;
+    return s.slice(p - 4, p) === '::fa' ? p - 4 : -1;
+  }
+  let b = e - 1;
+  while (b >= 0 && RE_SUFFIX_NAME.test(s[b])) b--;
+  return RE_SUFFIX_HEAD.test(s.charAt(b + 1)) && s.slice(b - 2, b + 1) === ':::' ? b - 2 : -1; /* charAt:越界给空串,下标取出来是 undefined,会被当成 "undefined" 去配 */
+}
+
+/* 行尾的后缀链(一个或多个后缀,中间可以夹空白),最靠左的那一段:返回 { index, 0 },没有返回 null。
+   等价于 SUFFIX_RE = /(?:\s*(?:::(?:icon|fa)\([^)]*\)|:::[A-Za-z_][\w-]*))+$/ 的 exec / test。
+   2026-12-12 第 6 轮审计:原正则没有锚在开头,一长串空白上每个位置都要把余下的空白吃完再逐字符回退——
+   3.2 万个空格 233ms,到正文上限(20 万字符)就是 9 秒。后缀只能出现在行尾,所以从右往左一个一个认:
+   每认出一个,夹在它前面的空白归它,再往前一个必须紧贴着这段空白收尾 */
+function suffixMatch(s) {
+  const n = s.length;
+  if (!n || RE_WS.test(s[n - 1])) return null; /* 必须以后缀收尾:行尾是空白就配不上 */
+  let end = n, start = n;
+  for (;;) {
+    const u = suffixUnitAt(s, end);
+    if (u < 0) break;
+    let w = u;
+    while (w > 0 && RE_WS.test(s[w - 1])) w--;
+    start = w;
+    end = w;
+  }
+  return start < n ? { index: start, 0: s.slice(start) } : null;
+}
 
 /**
  * 一行节点 → { id, text, shape, suffix };读不出返回 null。
@@ -48,7 +84,7 @@ const SUFFIX_RE = /(?:\s*(?:::(?:icon|fa)\([^)]*\)|:::[A-Za-z_][\w-]*))+$/;
 export function readMindNode(content) {
   if (!content || content[0] === '`' || content[0] === '"') return null; /* markdown 串/整行引号:不建模 */
   /* 仅剥离尾部合法的图标 / 样式后缀(引号内的 :: 不碰) */
-  const sm = SUFFIX_RE.exec(content);
+  const sm = suffixMatch(content);
   if (sm && sm.index > 0) {
     const before = content.slice(0, sm.index);
     const quoteCount = (before.match(/"/g) || []).length;
@@ -76,7 +112,7 @@ export function readMindNode(content) {
       text = inner.slice(0, at);
       rest = inner.slice(at + f.close.length);
     }
-    if (rest && !SUFFIX_RE.test(rest)) return null; /* 定界后只允许图标/类后缀 */
+    if (rest && !suffixMatch(rest)) return null; /* 定界后只允许图标/类后缀 */
     return { id: content.slice(0, i).trim(), text: decode(text), shape: f.shape, suffix: rest || '' };
   }
   /* 无框节点:整行就是显示的文字。写不回无框形态的文字(含 ASCII 括号等)在读取时就算作方块,

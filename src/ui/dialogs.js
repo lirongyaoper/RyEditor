@@ -11,6 +11,7 @@ import { mergeCellStyle, cellBackgroundAt } from './table-ops.js';
 import { normalizeHref, safeSrcUrl, existingUrlError } from './url.js';
 import { editorBase } from '../md/base.js';
 import { leaveCodeBlock } from './insert-slot.js';
+import { ANCHOR_NAME_RE } from '../extensions/media.js';
 
 const D = {}; /* 注册表:name → (inst) => open */
 
@@ -359,7 +360,8 @@ D.anchor = (inst) => {
   dialog({ owner: inst, title: '插入锚点', width: '360px', body: field('名称', nameIn),
     onOk() {
       const n = nameIn.value.trim();
-      if (!/^[a-zA-Z][\w-]*$/.test(n)) { toast('名称需以字母开头,仅含字母数字-_ ', 'error'); return false; }
+      /* 与解析入口、服务端白名单同一口径(2026-12-12 第 6 轮审计):此前不限长度,超过 64 个字符的锚点存库时被剥掉 name */
+      if (!ANCHOR_NAME_RE.test(n)) { toast('名称需以字母开头,仅含字母数字、下划线和短横线,不超过 64 个字符', 'error'); return false; }
       inst.editor.chain().focus().insertAnchor(n).run();
     } });
 };
@@ -375,7 +377,8 @@ D.template = (inst) => {
     list.appendChild(h('button', { type: 'button', class: 'lry-tpl-item', onclick: () => {
       inst.editor.chain().focus().insertContent(t.html).run();
       toast('模板已插入', 'success');
-      if (api) api.close();
+      /* 按"确认类关闭"关:焦点交还编辑区,而不是回到工具栏按钮(2026-12-12 第 6 轮审计) */
+      if (api) api.close(false, true);
     } }, h('div', { class: 'lry-tpl-title' }, t.title), h('div', { class: 'lry-tpl-preview', html: t.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 60) })));
   });
   api = dialog({ owner: inst, title: '插入模板', width: '420px', noFooter: true, body: list });

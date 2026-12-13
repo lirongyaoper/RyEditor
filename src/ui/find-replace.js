@@ -114,7 +114,7 @@ export function collectMatches(doc, query, opts) {
     }
     const needle = caseSensitive ? q : q.toLowerCase();
     const add = (i, len) => {
-      if (len <= 0) return;
+      if (len <= 0 || res.matches.length >= MAX_MATCHES) return; /* 到上限就不再收(2026-12-12 第 6 轮审计:此前只在每段文字扫完后才看,后面的段落照样往里加) */
       if (opts.wholeWord && ((i > 0 && WORD.test(text[i - 1])) || (i + len < text.length && WORD.test(text[i + len])))) return;
       res.matches.push({ from: starts[i], to: starts[i + len - 1] + 1 });
     };
@@ -154,6 +154,7 @@ export function collectMatches(doc, query, opts) {
     });
   };
   doc.descendants((node, pos) => {
+    if (res.matches.length >= MAX_MATCHES) return false; /* 收满了就不再往下走 */
     if (!node.isTextblock) return true;
     let text = '';
     let starts = [];

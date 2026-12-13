@@ -22,6 +22,8 @@
  * 文字里的引号:Mermaid 引号串内不接受 \" 转义,须写实体 #quot;(实测)。
  */
 
+import { stripHtmlTags, trimChars, isWs } from './plain-text.js';
+
 const HEAD_RE = /^(graph|flowchart)(?:\s+(TD|TB|LR|RL|BT))?\s*;?\s*$/i;
 const SUBGRAPH_RE = /^subgraph\b\s*(.*)$/i;
 const STYLE_RE = /^style\s+([^\s,]+)\s+(.+)$/;
@@ -32,6 +34,13 @@ const EXTRA_RE = /^(classDef|class|linkStyle|click|accTitle|accDescr|href|call|d
 const FILL_RE = /(^|[;,])\s*fill\s*:\s*([^,;]+?)\s*(?=[,;]|$)/i;
 /* fill 值白名单(2026-12-09 审计):style 行的 fill 会进工具条色块的 style 属性,
    任意串(如 red" onmouseover="alert(1))可注入事件属性。只收 #hex / rgb(a) / 纯字母色名 */
+/* 去掉值尾的 !important(连同它前面的空白)。不用 /\s*!important\s*$/i:那个 \s* 在一长串空白上是二次方 */
+function stripImportant(v) {
+  const s = String(v);
+  const at = s.toLowerCase().lastIndexOf('!important');
+  if (at < 0 || s.slice(at + 10).trim() !== '') return s;
+  return trimChars(s.slice(0, at), isWs);
+}
 const FILL_OK = /^(?:#[0-9a-f]{3,8}|rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(?:,\s*[\d.]+\s*)?\)|[a-z]{3,20})$/i;
 
 /* 画布可切换的九种形状:open/close 为 Mermaid 定界 */
@@ -69,9 +78,7 @@ export function decodeLabel(raw) {
   const q = /^"([\s\S]*)"$/.exec(s);
   if (q) s = q[1];
   /* 先换行、只剥真实 HTML 标签(不伤 x < 10 && y > 5),最后单次扫描解全部实体码(防 #amp;lt; 双重解码) */
-  return s
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/?[a-zA-Z][^>]*>/g, '')
+  return stripHtmlTags(s.replace(/<br\s*\/?>/gi, '\n'))
     .replace(/&?#(\d+);|&?#([a-zA-Z][a-zA-Z0-9]*);|&([a-zA-Z][a-zA-Z0-9]*);/g, (m, num, hn, an) => {
       if (num !== undefined) { const cp = +num; return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : ''; }
       const c = NAMED[(hn || an).toLowerCase()];
@@ -405,7 +412,7 @@ export function parseFlow(src) {
     if (stm) {
       const fill = FILL_RE.exec(stm[2]);
       if (fill && FILL_OK.test(fill[2].trim()) && !stm[1].includes(',')) {
-        styles.push({ item: put({ t: 'l', text: rawT, styleId: stm[1] }), id: stm[1], fill: fill[2].replace(/\s*!important\s*$/i, ''), rest: stm[2].replace(FILL_RE, '$1').replace(/^[,;\s]+|[,;\s]+$/g, '') });
+        styles.push({ item: put({ t: 'l', text: rawT, styleId: stm[1] }), id: stm[1], fill: stripImportant(fill[2]), rest: trimChars(stm[2].replace(FILL_RE, '$1'), (c) => c === ',' || c === ';' || isWs(c)) });
         continue;
       }
       put({ t: 'l', text: rawT });
@@ -676,7 +683,9 @@ function flowPrune(model, predEdge, goneNode) {
            序号越界时 Mermaid 直接内部崩溃(2026-12-08 审计) */
         const ls = /^(linkStyle\s+)([\d\s,]+)(\s.*)$/i.exec(it.text);
         if (ls) {
-          const kept = ls[2].split(',').map((x) => x.trim()).filter(Boolean).map((x) => map[+x]).filter((x) => x >= 0);
+          /* 序号用逗号或空格分隔 Mermaid 都认(2026-12-12 第 6 轮审计):此前只按逗号切,`linkStyle 0 1 stroke:…`
+             整串当成一个序号解析成 NaN,被当成"引用的线全没了",这一行被静默删掉 */
+          const kept = ls[2].split(/[\s,]+/).filter(Boolean).map((x) => map[+x]).filter((x) => x >= 0);
           if (!kept.length) { items.splice(i, 1); continue; }
           it.text = ls[1] + kept.join(',') + ls[3];
           continue;

@@ -12,9 +12,25 @@
  * adapter.autoCatchRemote(可选,v1.7.0):为 true 时,粘贴进来的外链图(别的站点上的 http(s) 图片)
  *   自动走 adapter.catch 转存。抓取必须由后端完成(内网地址、重定向、体积都得在服务端拦),
  *   所以默认的 memory 适配器是 false;自定义适配器按自己的 catch 实现决定。不声明 = 不自动转存。
+ *
+ * adapter.ai 的流式响应(2026-12-12 第 6 轮审计,v1.10.2):按 SSE 规范解析,解析函数与 AI 面板是同一份
+ *   (ai/panel.js 的 parseSseChunk / aiDeltaOf,纯函数)——事件以空行分隔,同一事件的多行 data 拼成一个载荷。
+ *   自定义 adapter 不受影响:它拿到 onDelta 回调后自己决定怎么切增量。
  */
+import { parseSseChunk, aiDeltaOf } from './ai/panel.js';
 
 const memoryStore = { seq: 0, images: [] };
+
+/* 内存适配器能存的图片格式:编辑器的地址白名单(命令入口与解析入口同一张,见 extensions/media.js 的 safeMediaValue)
+   只放行这几种栅格图的 data: 地址 */
+const RASTER_BY_EXT = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' };
+/* 这个文件按 MIME 或扩展名是不是上面几种图片;是就返回规整后的 MIME,不是返回空串 */
+function rasterTypeOf(file) {
+  const type = String((file && file.type) || '').toLowerCase().split(';')[0].trim();
+  if (/^image\/(?:png|jpe?g|gif|webp|bmp)$/.test(type)) return type === 'image/jpg' ? 'image/jpeg' : type;
+  const ext = /\.([a-z0-9]+)$/i.exec(String((file && file.name) || ''));
+  return (ext && RASTER_BY_EXT[ext[1].toLowerCase()]) || '';
+}
 
 /** 默认:内存适配器(图片 dataURI;AI mock) */
 export const memoryAdapter = {
@@ -23,6 +39,16 @@ export const memoryAdapter = {
      每次粘贴都去请求外站不合适。「图转存」按钮照常可用 */
   autoCatchRemote: false,
   async upload(file, onProgress, extra) {
+    /* 只把"栅格图片"存成 dataURI,其余一律明确拒绝并说明怎么办(2026-12-13,v1.10.2 起):
+       - 视频 / 音频 / 附件卡的地址与图片过同一张白名单,只认 http(s) / ftp(s) / 站内路径——data: 的视频、音频、附件
+         此前也插得进文档,却存不下来(重新载入时被解析入口丢掉);v1.10.2 给插入命令也加了校验之后,
+         拖入视频从"插进去、再打开就没了"变成一声不吭什么都没发生;
+       - 图片只认 PNG / JPEG / GIF / WebP / BMP(SVG / AVIF 等的 data: 地址同样不在白名单里)。
+       真实后端用 createUrlAdapter 或自定义适配器:返回 http(s) 地址,以上限制都不存在 */
+    const asImage = !extra || extra.filetype == null || extra.filetype === 1;
+    if (!asImage) throw new Error('内存适配器只把图片存成 dataURI;视频 / 音频 / 附件需要真实的后端地址,请接入 createUrlAdapter 或自定义适配器');
+    const mime = rasterTypeOf(file);
+    if (!mime) throw new Error('内存适配器只支持 PNG / JPEG / GIF / WebP / BMP 图片(当前文件:' + ((file && file.type) || '未知类型') + ');换一种格式,或接入真实后端的适配器');
     const url = await new Promise((res, rej) => {
       const FR = (typeof window !== 'undefined' && window.FileReader) || (typeof FileReader !== 'undefined' ? FileReader : null);
       if (!FR) {
@@ -31,23 +57,24 @@ export const memoryAdapter = {
           (async () => {
             try {
               const buf = Buffer.from(await file.arrayBuffer());
-              res('data:' + (file.type || 'application/octet-stream') + ';base64,' + buf.toString('base64'));
+              res('data:' + mime + ';base64,' + buf.toString('base64'));
             } catch (e) { rej(e); }
           })();
           return;
         }
         throw new Error('当前环境无 FileReader');
       }
+      /* FileReader 按 Blob 的 type 写 data: 地址的类型:类型缺失、或写得不标准(image/jpg)时,用上面认出来的 MIME 补上 */
+      const blob = file.type === mime ? file : new Blob([file], { type: mime });
       const fr = new FR();
       fr.onload = () => res(fr.result);
       fr.onerror = () => rej(new Error('读取文件失败'));
-      fr.readAsDataURL(file);
+      fr.readAsDataURL(blob);
     });
-    /* 只有图片进图库(在线管理只列图片);视频/音频/附件同样返回 dataURI,供拖入即传功能演示 */
-    const isImg = (extra && extra.filetype === 1) || /^image\//.test(file.type || '') || /\.(png|jpe?g|gif|bmp|webp|avif|svg)$/i.test(file.name || '');
-    if (isImg) memoryStore.images.unshift({ url, title: file.name, mtime: Date.now() });
+    /* 进图库(在线管理只列图片) */
+    memoryStore.images.unshift({ url, title: file.name, mtime: Date.now() });
     if (onProgress) onProgress(100);
-    return { url, attid: ++memoryStore.seq, delurl: '', title: file.name, size: file.size, filetype: isImg ? 1 : 2 };
+    return { url, attid: ++memoryStore.seq, delurl: '', title: file.name, size: file.size, filetype: 1 };
   },
   async list(filetype, start) {
     const all = filetype === 1 ? memoryStore.images : [];
@@ -208,33 +235,43 @@ export function createUrlAdapter(opts) {
       const reader = resp.body.getReader();
       const dec = new TextDecoder();
       let buf = '', out = '';
-      const consume = (raw) => {
-        const line = raw.trim();
-        if (!line.startsWith('data:')) return;
-        const payload = line.slice(5).trim();
-        if (!payload || payload === '[DONE]') return;
-        let obj;
-        try { obj = JSON.parse(payload); } catch (e) { return; /* 半包或非 JSON 帧 */ }
-        if (obj.type === 'error') throw new Error(obj.data || 'AI 服务错误');
-        const delta = (obj.choices && obj.choices[0] && obj.choices[0].delta && obj.choices[0].delta.content)
-          || (obj.type === 'data' ? obj.data : null);
-        if (delta) {
-          out += delta;
-          if (opts.onDelta) opts.onDelta(delta);
+      let raw = ''; /* 原样记下整个响应体:200 但不是 SSE 时把整段当内容 */
+      let sawData = false;
+      /* 处理一个事件的载荷:增量拼进 out 并回调;type:'error' 的载荷抛出去,由调用方按失败展示 */
+      const takeEvent = (payload) => {
+        const d = aiDeltaOf(payload);
+        if (d.error) throw new Error(d.error);
+        if (d.delta) {
+          out += d.delta;
+          if (opts.onDelta) opts.onDelta(d.delta);
         }
+      };
+      const takeEvents = (events) => {
+        events.forEach((ev) => {
+          sawData = true;
+          if (ev.data !== '[DONE]') takeEvent(ev.data);
+        });
       };
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let nl;
-        while ((nl = buf.indexOf('\n')) >= 0) {
-          consume(buf.slice(0, nl));
-          buf = buf.slice(nl + 1);
-        }
+        const piece = dec.decode(value, { stream: true });
+        raw += piece;
+        buf += piece;
+        /* 规范的 SSE 解析(2026-12-12 第 6 轮审计;解析函数与 AI 面板共用,见 ai/panel.js):按空行分事件、
+           同一事件的多行 data 拼成一个载荷、注释与 event: / id: 忽略;没遇到空行的尾段留在 buf 里等下一批。
+           此前逐行找 "data:" 前缀:拆行的载荷解析失败被丢,流在一条 data: 后没打空行就结束时最后一条被丢 */
+        const r = parseSseChunk(buf, false);
+        buf = r.rest;
+        takeEvents(r.events);
       }
-      buf += dec.decode();
-      if (buf.trim()) consume(buf);
+      /* 流结束:把剩下没以空行结尾的最后一个事件也处理掉(SSE 规范允许流这样收尾) */
+      if (buf) takeEvents(parseSseChunk(buf, true).events);
+      /* HTTP 200 但响应体不是 SSE(网关直接回一段 JSON / 纯文本,没有任何 data: 行):把整个响应体当内容 */
+      if (!sawData && !out && raw.trim()) {
+        out = raw;
+        if (opts.onDelta) opts.onDelta(raw);
+      }
       return out;
     }
   };

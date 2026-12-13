@@ -22,9 +22,10 @@ SOFTWARE.
 
 ---
  Bundled third-party libraries (under third-party/, loaded at runtime):
- - showdown.js (MIT) — Markdown pipeline
+ - showdown.js (MIT) — Markdown pipeline; self-maintained build 2.1.0-lry.2 on top of
+   upstream showdown 2.1.0 (https://github.com/showdownjs/showdown). Sources and a list of
+   changes: third-party/showdown/ (PATCHES.md); upstream license text: third-party/showdown/upstream/LICENSE
  - mermaid (MIT) — diagram rendering (license text: third-party/mermaid.LICENSE)
  - KaTeX (MIT) — formula rendering (license text: third-party/katex/LICENSE)
  - highlight.js (BSD-3-Clause) — code syntax highlighting (license text: third-party/highlight/LICENSE)
- Runtime dependencies @tiptap/* (MIT), lowlight (BSD-3) are resolved via
- npm install and bundled into dist by the build.
+ Runtime dependencies @tiptap/* (MIT) are resolved via npm install and bundled into dist by the build.

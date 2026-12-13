@@ -159,13 +159,30 @@ export const MIND_ROOT_BG = '#f2f3f5';
 const MIND_GAP_X = [0, 64, 48, 40];
 const MIND_GAP_Y = 18;
 
+/* 去掉多行 Mermaid 指令块 %%{ … }%%(2026-12-12 第 6 轮审计)。原正则 /%%\{[\s\S]*?\}%%/g 从每个 %%{ 起懒匹配到文末
+   找 }%%:未闭合的 %%{ 一多就是二次方——9.6 万个 %%{ 要 3 秒多,而 layoutKind 在前台渲染器里对每篇帖子都跑一遍
+   (存进帖子里的内容就能卡住每一位读者的页面)。结果与原正则逐字符相同:每一处从还没被吃掉的第一个 %%{ 起,
+   到它之后第一处 }%% 止;某个 %%{ 之后再也找不到 }%%,后面的 %%{ 同样找不到,直接停 */
+export function stripMermaidDirectives(src) {
+  const text = String(src || '');
+  let out = '', copied = 0, at = text.indexOf('%%{');
+  while (at !== -1) {
+    const close = text.indexOf('}%%', at + 3);
+    if (close < 0) break;
+    out += text.slice(copied, at);
+    copied = close + 3;
+    at = text.indexOf('%%{', copied);
+  }
+  return copied ? out + text.slice(copied) : text;
+}
+
 /* 图型识别(给前台渲染器用;编辑器自己用 diagram/kind.js 那套更完整的)。
    只看去掉前导空行 / YAML frontmatter / %%{…}%% 指令 / %% 注释后的第一条有效声明行(2026-12-08 审计):
    此前全文正则扫描,流程图里某个节点文字带 "mindmap" 或 "classDiagram" 就会把整张图误判成别的图型 */
 export function layoutKind(src) {
   let body = String(src || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   body = body.replace(/^(?:[ \t]*\n)*---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/, '');
-  body = body.replace(/%%\{[\s\S]*?\}%%/g, '');
+  body = stripMermaidDirectives(body);
   const lines = body.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const t = lines[i].trim();
@@ -251,27 +268,37 @@ export function routePath(a, b, opts) {
  * 结果只跟树的样子有关——增删节点时别的节点不会跳。
  * @param {Array<{w:number,h:number,children:number[]}>} list 下标 0 是根;children 是本表下标
  * @returns {Array<[number,number]>} 每个节点的左上角
+ *
+ * 每个节点都有位置(2026-12-12 第 6 轮审计):此前只从 0 号节点走子树,树上挂不到的节点(多个根、成环、
+ * 下标越界)没有位置,applyLayout 接着 p[0] 就抛 TypeError——前台渲染器里每篇帖子都跑这一段。
+ * 现在:一个孩子只归第一个认领它的父节点(成环 / 重复出现时不会无限走下去);0 号节点那一棵排完后,
+ * 还没排到的节点各按一棵树,依次排在下面。正常的单棵树结果与此前逐项相同
  */
 export function tidyLayout(list) {
   const n = list.length;
   if (!n) return [];
-  const sub = new Array(n), out = new Array(n);
+  const sub = new Array(n), out = new Array(n), seen = new Uint8Array(n), owner = new Int32Array(n).fill(-1);
   const gapX = (d) => MIND_GAP_X[Math.min(d, MIND_GAP_X.length - 1)];
+  const kids = (i) => (list[i] && Array.isArray(list[i].children) ? list[i].children : []);
+  const mine = (i, c) => c.filter((j) => owner[j] === i);
   /* measure / place 改显式栈(2026-12-09 审计):两者原本递归(还要互调),千层深的树一进画布就栈溢出。
      measure 走后序(孩子先于父):帧第二次出栈时孩子都已量完;place 走先序,子帧倒序入栈保持从上到下 */
   const measure = (root) => {
-    const st = [[root, false]];
+    const st = [[root, false, -1]];
     while (st.length) {
-      const [i, again] = st.pop();
-      const c = list[i].children;
-      if (!c.length) { sub[i] = list[i].h; continue; }
+      const [i, again, par] = st.pop();
+      const c = kids(i);
       if (again) {
-        let s = 0;
-        c.forEach((j, k) => { s += sub[j] + (k ? MIND_GAP_Y : 0); });
+        let s = 0, k = 0;
+        mine(i, c).forEach((j) => { s += sub[j] + (k++ ? MIND_GAP_Y : 0); });
         sub[i] = s;
       } else {
-        st.push([i, true]);
-        for (let k = c.length - 1; k >= 0; k--) st.push([c[k], false]);
+        if (!(i >= 0 && i < n) || seen[i]) continue; /* 已被认领:不再往下走 */
+        seen[i] = 1;
+        owner[i] = par;
+        if (!c.length) { sub[i] = list[i].h; continue; }
+        st.push([i, true, 0]);
+        for (let k = c.length - 1; k >= 0; k--) st.push([c[k], false, i]);
       }
     }
   };
@@ -280,20 +307,35 @@ export function tidyLayout(list) {
     while (st.length) {
       const fr = st.pop();
       const me = list[fr.i];
-      const c = me.children;
+      const c = mine(fr.i, kids(fr.i));
       if (!c.length) { out[fr.i] = [fr.left, fr.top]; continue; }
       let t = fr.top;
-      const kids = c.map((j) => {
+      const nested = c.map((j) => {
         const p = { i: j, top: t, left: fr.left + me.w + gapX(fr.depth + 1), depth: fr.depth + 1 };
         t += sub[j] + MIND_GAP_Y;
         return p;
       });
       out[fr.i] = [fr.left, fr.top + (sub[fr.i] - me.h) / 2];
-      for (let k = kids.length - 1; k >= 0; k--) st.push(kids[k]);
+      for (let k = nested.length - 1; k >= 0; k--) st.push(nested[k]);
     }
   };
   measure(0);
   place(0, 0, 0, 0);
+  /* 0 号节点那一棵之外:还没排到的节点各按一棵树,依次排在已排内容的下方 */
+  let bottom = -Infinity, cursor = 0;
+  const sink = () => {
+    while (cursor < n && out[cursor] !== undefined) {
+      bottom = Math.max(bottom, out[cursor][1] + list[cursor].h);
+      cursor++;
+    }
+  };
+  sink();
+  for (let i = 1; i < n; i++) {
+    if (seen[i]) continue;
+    measure(i);
+    place(i, bottom + MIND_GAP_Y, 0, 0);
+    sink();
+  }
   return out;
 }
 
