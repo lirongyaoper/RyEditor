@@ -1,8 +1,69 @@
 # RyEditor
 
-**RyEditor 是一款所见即所得的富文本编辑器** —— 开源多文稿,Tiptap 内核,语雀式体验,**零后端假设**。与 [lryper.com](https://lryper.com) 站内编辑器是**同一份源码**(npm 包名 `ry-editor`,当前 2.0.0)。
+**RyEditor** 是一款**所见即所得的富文本编辑器** —— 开源、多文稿、Tiptap 内核、语雀式体验、**零后端假设**。与 [荣耀历程](https://lirongyaoper.com) 站内编辑器是**同一份源码**(npm 包名 `ry-editor`,当前 2.0.0)。
+
+> ### 在线演示:[https://lrybk.com](https://lrybk.com)
+>
+> 打开浏览器即可体验全部功能 —— 无需安装、无需登录、无需后端。
+
+**为什么选 RyEditor**
+
+- **真正的所见即所得**:标题、加粗、列表、引用、分栏、折叠块、选项卡就是最终排版;表格合并、LaTeX 公式、mermaid 画板、可视化自由画板、代码高亮在编辑区实时定稿 —— 不用写标记语言,也不用「编辑 → 预览」来回切换
+- **语雀式块一应俱全**:折叠块、多栏布局、选项卡、任务列表、状态胶囊、文件卡、书签卡、脚注、高亮块、`[TOC]` 目录、37 项行柄菜单、57 张斜杠卡片
+- **2.0 新能力**:修订 + 批注 + 版本对比、内联 AI 改写、AI 面板、多人协作、浅色 / 深色主题、中英文界面、插件体系、结构化 JSON 读写
+- **零后端即可跑**:默认 memory 适配器,一段 `<script>` 嵌入任意页面;接真实后端只需替换一个 adapter(书签抓取、AI、分片上传都走同一层)
+- **编辑器里看到的 = 发布后的**:随包的前台渲染器 `dist/ry-renderer.js` 与编辑器同源构建,展示页不加载编辑器也有完整效果
+- **现代工程基线**:按需分块(画板 / 审阅 / AI / 协作 / 英文包首次用到才下载)、WCAG A/AA 无障碍审计、ESM 产物、TypeScript 类型声明
 
 > **从 1.x 升级**:2.0 是大版本——编辑器整体改名(`lry-editor` → `ry-editor`:包名、产物文件名、全局对象、界面类名、存库正文的契约类名),另有按需分块、前台渲染器随包等结构变化。**存量内容不用迁移**(旧名字的内容读入时自动升级),需要改的接入代码见文末「从 1.x 升级到 2.0」;完整变更见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 目录
+
+- [快速开始(零后端)](#快速开始零后端)
+- [所见即所得](#所见即所得)
+- [功能一览](#功能一览)
+- [接入真实后端(适配器)](#接入真实后端适配器)
+- [API](#api)
+- [存储 HTML 契约(与前端渲染解耦)](#存储-html-契约与前端渲染解耦)
+- [前台渲染(展示页)](#前台渲染展示页)
+- [npm / 打包器接入](#npm--打包器接入)
+- [lite 简约版(用于留言/评论等)](#lite-简约版用于留言评论等)
+- [目录结构](#目录结构)
+- [构建与开发](#构建与开发)
+- [从 1.x 升级到 2.0](#从-1x-升级到-20)
+- [许可与署名](#许可与署名)
+- [联系方式](#联系方式)
+
+## 快速开始(零后端)
+
+**在线体验:[https://lrybk.com](https://lrybk.com)** —— 或本地启动:
+
+```bash
+git clone git@github.com:lirongyaoper/RyEditor.git && cd RyEditor
+npm install && npm run build:all
+node demo/_serve.mjs        # → http://localhost:8123/demo/
+```
+
+或直接引 `dist/`:
+
+```html
+<link rel="stylesheet" href="dist/ry-editor.css">
+<div id="editor"></div>
+<script src="dist/ry-editor.js"></script>
+<script>
+  RyEditor.create({
+    mount: '#editor',
+    textarea: 'content',          // 表单字段名(自动建隐藏 textarea,提交自动同步)
+    height: 420
+  });
+</script>
+```
+
+> **部署时带上整个 `dist/` 与 `third-party/`**。showdown / mermaid / KaTeX / highlight.js 在运行时按需加载;2.0 起画板可视化编辑器、审阅侧栏、AI 改写、协作、英文语言包也是独立的按需文件,都在 `dist/chunks/` 与 `dist/locales/` 里——**这两个目录漏传,这几样功能点了没反应**(正文编辑、存库、其余功能不受影响)。包根由上面 `<script src>` 的路径推断(`…/dist/` 的上一级);目录结构不同时,在引入编辑器脚本前设置 `window.RY_EDITOR_BASE = '/static/ry-editor/'`;代码高亮资源可单独用 `window.RY_EDITOR_HIGHLIGHT_BASE` 覆写。发布端需要还原画板布局时,再按需加载 `dist/ry-diagram-layout.js`(全局 `window.RyDiagramLayout`)。
+>
+> **缓存**:这些运行时加载的文件,地址都带缓存串——取引入编辑器脚本时的 `?v=`(如 `dist/ry-editor.js?v=2.0.0` → `third-party/highlight/highlight.min.js?v=2.0.0`),没有 `?v=` 时用包版本号;升级编辑器后请同步升这个 `?v=`,浏览器才不会继续用旧的三方库。需要单独控制时设 `window.RY_EDITOR_ASSET_VER`。
+
+默认 **memory 适配器**:图片存 dataURI(开箱即用;仅 PNG / JPEG / GIF / WebP / BMP)、AI 为演示 mock —— 适合 Demo 与评估。视频 / 音频 / 附件需要真实的后端地址,这一步接 `createUrlAdapter` 或自定义适配器。
 
 ## 所见即所得
 
@@ -70,35 +131,6 @@
 - 自动保存、格式刷、查找替换浮动条、全屏、导出(Markdown / 网页 / Word / 纯文本);对话框与工具栏带 `role` / `aria-*`,可键盘操作
 
 > 留言 / 评论场景请看 **[lite 简约版](#lite-简约版用于留言评论等)**:纯文字排版、462KB 单文件,API 与 full 版同形。版本变更见 [CHANGELOG.md](CHANGELOG.md)。
-
-## 快速开始(零后端)
-
-```bash
-git clone git@github.com:lirongyaoper/RyEditor.git && cd RyEditor
-npm install && npm run build:all
-node demo/_serve.mjs        # → http://localhost:8123/demo/
-```
-
-或直接引 `dist/`:
-
-```html
-<link rel="stylesheet" href="dist/ry-editor.css">
-<div id="editor"></div>
-<script src="dist/ry-editor.js"></script>
-<script>
-  RyEditor.create({
-    mount: '#editor',
-    textarea: 'content',          // 表单字段名(自动建隐藏 textarea,提交自动同步)
-    height: 420
-  });
-</script>
-```
-
-> **部署时带上整个 `dist/` 与 `third-party/`**。showdown / mermaid / KaTeX / highlight.js 在运行时按需加载;2.0 起画板可视化编辑器、审阅侧栏、AI 改写、协作、英文语言包也是独立的按需文件,都在 `dist/chunks/` 与 `dist/locales/` 里——**这两个目录漏传,这几样功能点了没反应**(正文编辑、存库、其余功能不受影响)。包根由上面 `<script src>` 的路径推断(`…/dist/` 的上一级);目录结构不同时,在引入编辑器脚本前设置 `window.RY_EDITOR_BASE = '/static/ry-editor/'`;代码高亮资源可单独用 `window.RY_EDITOR_HIGHLIGHT_BASE` 覆写。发布端需要还原画板布局时,再按需加载 `dist/ry-diagram-layout.js`(全局 `window.RyDiagramLayout`)。
->
-> **缓存**:这些运行时加载的文件,地址都带缓存串——取引入编辑器脚本时的 `?v=`(如 `dist/ry-editor.js?v=2.0.0` → `third-party/highlight/highlight.min.js?v=2.0.0`),没有 `?v=` 时用包版本号;升级编辑器后请同步升这个 `?v=`,浏览器才不会继续用旧的三方库。需要单独控制时设 `window.RY_EDITOR_ASSET_VER`。
-
-默认 **memory 适配器**:图片存 dataURI(开箱即用;仅 PNG / JPEG / GIF / WebP / BMP)、AI 为演示 mock —— 适合 Demo 与评估。视频 / 音频 / 附件需要真实的后端地址,这一步接 `createUrlAdapter` 或自定义适配器。
 
 ## 接入真实后端(适配器)
 
@@ -261,12 +293,12 @@ const inst = create({ mount: '#editor', textarea: 'content', theme: 'auto' });
 </script>
 ```
 
-演示页:[demo/lite.html](demo/lite.html)。
+在线体验:[https://lrybk.com](https://lrybk.com);本地演示页:[demo/lite.html](demo/lite.html)。
 
 ## 目录结构
 
 ```
-├── src/            # ESM 源码,与 lryper.com 站内编辑器同一份
+├── src/            # ESM 源码,与站内编辑器同一份
 │   ├── index.js    #   门面:create / get / 插件装配 / 表单同步
 │   ├── adapters.js #   服务端适配层:memoryAdapter / createUrlAdapter / createRyphpAdapter
 │   ├── contract/   #   存库契约的单一事实源(rules.js + 生成的 spec.json + 旧名字兼容层)
@@ -342,4 +374,5 @@ npm run test:browser   # 真实浏览器回归(需本机 Chromium:读 CHROME_PAT
 |---|---|
 | 作者 | 轩鸿青 |
 | 邮箱 | contact@lirongyaoper.com |
+| 在线演示 | https://lrybk.com |
 | 个人网站/博客 | https://lirongyaoper.com |

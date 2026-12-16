@@ -1,8 +1,69 @@
 # RyEditor
 
-**RyEditor is a WYSIWYG rich text editor** — open source, multi-document, Tiptap core, Yuque-style experience, **zero backend assumptions**. It is **the same source** as the editor powering [lryper.com](https://lryper.com) (npm package `ry-editor`, currently 2.0.0).
+**RyEditor** is a **WYSIWYG rich text editor** — open source, multi-document, Tiptap core, Yuque-style experience, **zero backend assumptions**. It is **the same source** as the editor powering [荣耀历程](https://lirongyaoper.com) (npm package `ry-editor`, currently 2.0.0).
+
+> ### Live demo: [https://lrybk.com](https://lrybk.com)
+>
+> Open it in a browser and try every feature — no install, no login, no backend.
+
+**Why RyEditor**
+
+- **Genuinely WYSIWYG**: headings, bold, lists, quotes, columns, folding blocks and tabs are the final layout; merged table cells, LaTeX math, mermaid diagrams, the visual free canvas and syntax-highlighted code settle right in the editing area — no markup language to write, no "edit → preview" round trips
+- **Every Yuque-style block**: folding blocks, column layouts, tabs, task lists, status chips, file cards, bookmark cards, footnotes, callout cards, `[TOC]` blocks, a 37-item row handle menu and 57 slash-menu cards
+- **New in 2.0**: track changes + comments + version diff, inline AI rewrite, the AI panel, real-time collaboration, light / dark themes, Chinese / English UI, a plugin system and structured JSON read/write
+- **Runs with zero backend**: the default memory adapter makes a single `<script>` embed enough; switching to a real backend means swapping one adapter (bookmark metadata, AI and chunked uploads all go through the same layer)
+- **In the editor = published**: the bundled front-end renderer `dist/ry-renderer.js` is built from the same source, so display pages get the full experience without loading the editor
+- **Modern engineering baseline**: on-demand chunks (diagram editor / review panel / AI rewrite / collaboration / English pack download on first use), WCAG A/AA accessibility audit, ESM output, TypeScript declarations
 
 > **Upgrading from 1.x**: 2.0 is a major release — the editor was renamed (`lry-editor` → `ry-editor`: package name, artifact file names, global objects, UI class names and the contract class names stored in your content), plus structural changes such as on-demand chunks and a bundled front-end renderer. **Existing content needs no migration** (content with old names is upgraded as it is read in); the integration changes are listed under "Upgrading from 1.x to 2.0" at the end of this document. Full notes: [CHANGELOG.md](CHANGELOG.md) (Chinese).
+
+## Table of contents
+
+- [Quick Start (no backend)](#quick-start-no-backend)
+- [WYSIWYG](#wysiwyg)
+- [Feature overview](#feature-overview)
+- [Connecting a Real Backend (Adapters)](#connecting-a-real-backend-adapters)
+- [API](#api)
+- [Storage HTML Contract (decoupled from the front end)](#storage-html-contract-decoupled-from-the-front-end)
+- [Front-end rendering (display pages)](#front-end-rendering-display-pages)
+- [npm / bundlers](#npm--bundlers)
+- [lite edition (comments / guestbook)](#lite-edition-comments--guestbook)
+- [Directory layout](#directory-layout)
+- [Build & development](#build--development)
+- [Upgrading from 1.x to 2.0](#upgrading-from-1x-to-20)
+- [License & attribution](#license--attribution)
+- [Contact](#contact)
+
+## Quick Start (no backend)
+
+**Try it online: [https://lrybk.com](https://lrybk.com)** — or run it locally:
+
+```bash
+git clone git@github.com:lirongyaoper/RyEditor.git && cd RyEditor
+npm install && npm run build:all
+node demo/_serve.mjs        # → http://localhost:8123/demo/
+```
+
+Or include `dist/` directly:
+
+```html
+<link rel="stylesheet" href="dist/ry-editor.css">
+<div id="editor"></div>
+<script src="dist/ry-editor.js"></script>
+<script>
+  RyEditor.create({
+    mount: '#editor',
+    textarea: 'content',          // form field name (hidden textarea auto-created & synced on submit)
+    height: 420
+  });
+</script>
+```
+
+> **Deploy the whole `dist/` together with `third-party/`.** showdown / mermaid / KaTeX / highlight.js are lazy-loaded at runtime; since 2.0 the visual diagram editor, the review panel, AI rewrite, collaboration and the English pack are separate on-demand files in `dist/chunks/` and `dist/locales/` — **if those two directories are missing, those features silently do nothing** (editing, saving and everything else keep working). The package root is inferred from the `<script src>` above (the parent of `…/dist/`). If your layout differs, set `window.RY_EDITOR_BASE = '/static/ry-editor/'` before loading the editor script; the highlight resources can be overridden separately via `window.RY_EDITOR_HIGHLIGHT_BASE`. To restore canvas layout on the published page, optionally load `dist/ry-diagram-layout.js` (`window.RyDiagramLayout`).
+>
+> **Caching**: every runtime-loaded file carries a cache-busting string — taken from the `?v=` of the editor `<script>` (`dist/ry-editor.js?v=2.0.0` → `third-party/highlight/highlight.min.js?v=2.0.0`), falling back to the package version. When you upgrade the editor, bump that `?v=` as well so browsers stop reusing the old libraries. Override with `window.RY_EDITOR_ASSET_VER` if you need separate control.
+
+The default **memory adapter** stores images as dataURI (PNG / JPEG / GIF / WebP / BMP only) and serves a mock AI — perfect for demos and evaluation. Video / audio / attachment files need real backend URLs: that is the step where you plug in `createUrlAdapter` or a custom adapter.
 
 ## WYSIWYG
 
@@ -70,35 +131,6 @@ The editing area is the finished layout: how text is set, how table cells are me
 - Autosave, format painter, floating find & replace, fullscreen, export (Markdown / HTML / Word / plain text); dialogs and the toolbar carry `role` / `aria-*` and are keyboard operable
 
 > For guestbook / comment / reply scenarios see the **[lite edition](#lite-edition-comments--guestbook)**: text-only formatting, a single 462KB file, same-shape API as the full editor. Release notes: [CHANGELOG.md](CHANGELOG.md) (Chinese).
-
-## Quick Start (no backend)
-
-```bash
-git clone git@github.com:lirongyaoper/RyEditor.git && cd RyEditor
-npm install && npm run build:all
-node demo/_serve.mjs        # → http://localhost:8123/demo/
-```
-
-Or include `dist/` directly:
-
-```html
-<link rel="stylesheet" href="dist/ry-editor.css">
-<div id="editor"></div>
-<script src="dist/ry-editor.js"></script>
-<script>
-  RyEditor.create({
-    mount: '#editor',
-    textarea: 'content',          // form field name (hidden textarea auto-created & synced on submit)
-    height: 420
-  });
-</script>
-```
-
-> **Deploy the whole `dist/` together with `third-party/`.** showdown / mermaid / KaTeX / highlight.js are lazy-loaded at runtime; since 2.0 the visual diagram editor, the review panel, AI rewrite, collaboration and the English pack are separate on-demand files in `dist/chunks/` and `dist/locales/` — **if those two directories are missing, those features silently do nothing** (editing, saving and everything else keep working). The package root is inferred from the `<script src>` above (the parent of `…/dist/`). If your layout differs, set `window.RY_EDITOR_BASE = '/static/ry-editor/'` before loading the editor script; the highlight resources can be overridden separately via `window.RY_EDITOR_HIGHLIGHT_BASE`. To restore canvas layout on the published page, optionally load `dist/ry-diagram-layout.js` (`window.RyDiagramLayout`).
->
-> **Caching**: every runtime-loaded file carries a cache-busting string — taken from the `?v=` of the editor `<script>` (`dist/ry-editor.js?v=2.0.0` → `third-party/highlight/highlight.min.js?v=2.0.0`), falling back to the package version. When you upgrade the editor, bump that `?v=` as well so browsers stop reusing the old libraries. Override with `window.RY_EDITOR_ASSET_VER` if you need separate control.
-
-The default **memory adapter** stores images as dataURI (PNG / JPEG / GIF / WebP / BMP only) and serves a mock AI — perfect for demos and evaluation. Video / audio / attachment files need real backend URLs: that is the step where you plug in `createUrlAdapter` or a custom adapter.
 
 ## Connecting a Real Backend (Adapters)
 
@@ -261,12 +293,12 @@ An independent build for lightweight input scenarios — **guestbooks, article c
 </script>
 ```
 
-Demo page: [demo/lite.html](demo/lite.html).
+Try it online: [https://lrybk.com](https://lrybk.com); local demo page: [demo/lite.html](demo/lite.html).
 
 ## Directory layout
 
 ```
-├── src/            # ESM source — the same as the lryper.com editor
+├── src/            # ESM source — the same as the production editor
 │   ├── index.js    #   facade: create / get / plugin assembly / form sync
 │   ├── adapters.js #   server adapter layer: memoryAdapter / createUrlAdapter / createRyphpAdapter
 │   ├── contract/   #   single source of truth of the storage contract (rules.js + generated spec.json + old-name compat)
@@ -306,7 +338,7 @@ Both suites load `dist/`, so build first; the browser suites need Chromium. The 
 
 ## Upgrading from 1.x to 2.0
 
-The editor was renamed `lry-editor` → `ry-editor` (in step with the lryper.com editor), plus a few structural changes. Name mapping:
+The editor was renamed `lry-editor` → `ry-editor` (in step with the production editor), plus a few structural changes. Name mapping:
 
 | 1.x | 2.0 |
 |---|---|
@@ -342,4 +374,5 @@ What to do:
 |---|---|
 | Author | Xuan Hongqing (轩鸿青) |
 | Email | contact@lirongyaoper.com |
+| Live demo | https://lrybk.com |
 | Website / blog | https://lirongyaoper.com |
