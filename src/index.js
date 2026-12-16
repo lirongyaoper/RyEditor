@@ -303,6 +303,11 @@ function wireStatusbar(inst) {
     }
     lastCount = n;
   };
+  /* 状态栏上写的字数:没设上限"N 字",设了上限"N / 上限" */
+  const countText = () => {
+    const cur = charCountOf(ed);
+    return limit ? (cur + ' / ' + limit) : t('{n} 字', { n: cur });
+  };
   const sync = () => {
     if (pathEl) {
       const { $from } = ed.state.selection;
@@ -318,10 +323,10 @@ function wireStatusbar(inst) {
     }
     if (wcEl) {
       const n = charCountOf(ed);
-      setText(wcEl, 'textContent', T(() => {
-        const cur = charCountOf(ed);
-        return limit ? (cur + ' / ' + limit) : t('{n} 字', { n: cur });
-      }), inst);
+      setText(wcEl, 'textContent', T(countText), inst);
+      /* 读屏名字(WCAG 2.5.3 Label in Name,2026-12-16):按钮上看得见的是"N 字",名字里必须有它——名字跟着数字一起变。
+         此前名字写死"字数统计,点击查看详细统计",读屏软件报的和屏幕上画的不是一回事 */
+      setAttr(wcEl, 'aria-label', T(() => t('{count}, 点击查看详细统计', { count: countText() })), inst);
       wcEl.classList.toggle('ry-wc-over', !!limit && n > limit);
     }
   };
@@ -407,7 +412,7 @@ function wireStats(inst) {
   if (!wcEl) return;
   wcEl.classList.add('ry-wordcount-btn');
   setText(wcEl, 'title', T('点击查看详细统计'));
-  setAttr(wcEl, 'aria-label', T('字数统计,点击查看详细统计'));
+  /* 读屏名字(aria-label)不在这里写:按钮上看得见的是"N 字",名字要含着它、跟着数字变,由 wireStatusbar 一并维护(WCAG 2.5.3) */
   wcEl.setAttribute('aria-haspopup', 'dialog');
   wcEl.addEventListener('click', () => {
     /* 先关闭上次面板:popover 单例会自行处理。开着审阅时统计按定稿算(与状态栏字数同一口径) */
@@ -1224,9 +1229,7 @@ function createEditor(options) {
   instance._unregUiOwner = registerUiOwner(instance);
   instance._locale = instLocale;   /* 语言要先定:下面 syncAriaLabel / 节点视图的文案就按它取 */
   claimBindings(instance);   /* 建立编辑器视图期间登记的文案记号(代码块 / 目录等节点视图)归到这个实例名下 */
-  /* 无障碍(2026-12-15):编辑区的名字跟着空不空 / 只读 / 语言变(见 syncAriaLabel);状态栏字数是个按钮,给它名字 */
-  const wcButton = instance.wrapper.querySelector('.ry-wordcount');
-  if (wcButton) setAttr(wcButton, 'aria-label', T('字数统计'));
+  /* 无障碍(2026-12-15):编辑区的名字跟着空不空 / 只读 / 语言变(见 syncAriaLabel);状态栏字数按钮的名字在 wireStatusbar 里跟着数字写 */
   syncAriaLabel(instance);
   instance._theme = normalizeTheme(options.theme);   /* 主题:浮层按它写(data-ry-theme 已写在外框上) */
   watchSystemTheme(instance);   /* "跟随系统"的实例:系统的深浅切换时重画 */

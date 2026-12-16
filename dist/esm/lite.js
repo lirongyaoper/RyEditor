@@ -1,12 +1,12 @@
-import { Editor as vt, getHTMLFromFragment as Et } from "@tiptap/core";
-import { Slice as kt } from "@tiptap/pm/model";
-import { TextSelection as xt } from "@tiptap/pm/state";
+import { Editor as Et, getHTMLFromFragment as kt } from "@tiptap/core";
+import { Slice as xt } from "@tiptap/pm/model";
+import { TextSelection as St } from "@tiptap/pm/state";
 import Tt from "@tiptap/starter-kit";
-import { CharacterCount as St, Placeholder as Ct } from "@tiptap/extensions";
-import Lt from "@tiptap/extension-link";
-import At from "@tiptap/extension-image";
-import { TaskList as _t, TaskItem as Rt } from "@tiptap/extension-list";
-function Ot(e) {
+import { CharacterCount as Ct, Placeholder as Lt } from "@tiptap/extensions";
+import At from "@tiptap/extension-link";
+import _t from "@tiptap/extension-image";
+import { TaskList as Rt, TaskItem as Ot } from "@tiptap/extension-list";
+function Nt(e) {
   if (e.indexOf("task-list-item") < 0 && !/data-type="taskList"/i.test(e) || typeof DOMParser > "u") return e;
   const t = new DOMParser().parseFromString("<body>" + e + "</body>", "text/html");
   t.body.querySelectorAll('ul[data-type="taskList"] > li:not([data-type="taskItem"]), ul.ry-task > li:not(.ry-task-item)').forEach((n) => {
@@ -59,8 +59,8 @@ function Ot(e) {
       const l = /^\s*([\u2611\u2610☑☐])\s*/.exec(c.nodeValue);
       l && (i = i || l[1] === "☑" || l[1] === "☑", c.nodeValue = c.nodeValue.slice(l[0].length), !c.nodeValue && c.parentNode !== a && c.parentNode.removeChild(c));
     }
-    const p = t.createElement("span");
-    p.setAttribute("class", "ry-task-check"), p.textContent = i ? "☑" : "☐", n.appendChild(p), n.appendChild(a), n.setAttribute("class", "ry-task-item" + (i ? " ry-task-done" : ""));
+    const m = t.createElement("span");
+    m.setAttribute("class", "ry-task-check"), m.textContent = i ? "☑" : "☐", n.appendChild(m), n.appendChild(a), n.setAttribute("class", "ry-task-item" + (i ? " ry-task-done" : ""));
     const b = n.parentElement;
     b && b.tagName === "UL" && o.add(b);
   }), o.forEach((n) => {
@@ -68,24 +68,24 @@ function Ot(e) {
     i.indexOf("ry-task") < 0 && i.unshift("ry-task"), n.setAttribute("class", i.join(" "));
   }), t.body.innerHTML;
 }
-const F = /* @__PURE__ */ new Map();
+const K = /* @__PURE__ */ new Map();
 let ge = null;
 const G = /* @__PURE__ */ new Map(), we = /* @__PURE__ */ new Set();
-let V = "zh-CN", te = null, Je = null;
+let F = "zh-CN", te = null, Ge = null;
 const N = /* @__PURE__ */ new Set(), be = /* @__PURE__ */ new WeakMap();
-let Ne = 0;
+let De = 0;
 const Me = (e, t) => Object.prototype.hasOwnProperty.call(e, t);
-function B(e) {
+function q(e) {
   const t = String(e ?? "").trim();
   if (!t) return "";
   const r = /^([A-Za-z]{2,3})(?:[-_]([A-Za-z]{2,4}))?$/.exec(t);
   return r ? r[1].toLowerCase() + (r[2] ? "-" + r[2].toUpperCase() : "") : t;
 }
 function pe(e, t) {
-  const r = B(e);
+  const r = q(e);
   if (!r) throw new Error("语言名不能为空");
   if (!t || typeof t != "object") throw new Error("语言包要是一个对象: " + r);
-  return F.set(r, Object.assign({}, t, { messages: Object.assign({}, t && t.messages || {}) })), nt(() => !0), we.forEach((o) => {
+  return K.set(r, Object.assign({}, t, { messages: Object.assign({}, t && t.messages || {}) })), ot(() => !0), we.forEach((o) => {
     try {
       o(r);
     } catch (n) {
@@ -94,19 +94,19 @@ function pe(e, t) {
   }), r;
 }
 function ve(e) {
-  if (F.has(e)) return !0;
+  if (K.has(e)) return !0;
   const t = e.split("-")[0];
-  return e.indexOf("-") < 0 && Array.from(F.keys()).some((r) => r.slice(0, t.length + 1) === t + "-");
-}
-function Nt(e) {
-  ge = typeof e == "function" ? e : null;
+  return e.indexOf("-") < 0 && Array.from(K.keys()).some((r) => r.slice(0, t.length + 1) === t + "-");
 }
 function Dt(e) {
-  return we.add(e), () => we.delete(e);
+  ge = typeof e == "function" ? e : null;
 }
 function It(e) {
-  const t = B(e);
-  if (!t || Ge(t) || ve(t)) return Promise.resolve(!0);
+  return we.add(e), () => we.delete(e);
+}
+function Pt(e) {
+  const t = q(e);
+  if (!t || Qe(t) || ve(t)) return Promise.resolve(!0);
   if (G.has(t)) return G.get(t);
   if (!ge) return Promise.resolve(!1);
   const r = ge(t).then(() => {
@@ -115,34 +115,34 @@ function It(e) {
   }, (o) => (G.delete(t), console.warn("[ry-editor] 语言包加载失败,界面留在中文:" + t, o && o.message || o), !1));
   return G.set(t, r), r;
 }
-function Pt() {
+function jt() {
   const e = typeof window < "u" ? window : null, t = e && e.RyEditorLocales;
   if (!t || typeof t != "object") return 0;
   let r = 0;
   return Object.keys(t).forEach((o) => {
-    t[o] && !F.has(B(o)) && (pe(o, t[o]), r++);
+    t[o] && !K.has(q(o)) && (pe(o, t[o]), r++);
   }), r;
 }
-function Xe() {
-  return Array.from(F.keys());
+function Ze() {
+  return Array.from(K.keys());
 }
-const Ge = (e) => !e || e === "zh" || e === "zh-cn" || e.slice(0, 3) === "zh-";
-function jt(e, t) {
-  const r = B(t) || V;
-  if (Ge(r)) return e;
+const Qe = (e) => !e || e === "zh" || e === "zh-cn" || e.slice(0, 3) === "zh-";
+function Ht(e, t) {
+  const r = q(t) || F;
+  if (Qe(r)) return e;
   const o = [r], n = r.split("-")[0];
   n !== r && o.push(n);
   for (let i = 0; i < o.length; i++) {
-    const a = F.get(o[i]);
+    const a = K.get(o[i]);
     if (a && Me(a.messages, e)) {
       const s = a.messages[e];
       return s == null ? e : String(s);
     }
   }
-  if (ve(r) || It(r), o.length === 1) {
-    for (const i of F.keys())
+  if (ve(r) || Pt(r), o.length === 1) {
+    for (const i of K.keys())
       if (i.slice(0, r.length + 1) === r + "-") {
-        const a = F.get(i);
+        const a = K.get(i);
         if (a && Me(a.messages, e)) {
           const s = a.messages[e];
           return s == null ? e : String(s);
@@ -151,25 +151,25 @@ function jt(e, t) {
   }
   return e;
 }
-function Ht(e, t) {
+function Bt(e, t) {
   return t ? e.replace(/\{([A-Za-z_$][\w$]*)\}/g, (r, o) => Me(t, o) ? String(t[o]) : r) : e;
 }
-function Ze() {
-  return ae || j(Je) || j(te) || V;
+function et() {
+  return ae || j(Ge) || j(te) || F;
 }
 let ae = "";
 function j(e) {
   const t = e && e._locale;
-  return t ? B(t) : "";
+  return t ? q(t) : "";
 }
 function X() {
-  return V;
+  return F;
 }
-function Bt(e) {
-  return V = B(e) || "zh-CN", nt((t) => !t.owner || !t.owner._locale), V;
+function zt(e) {
+  return F = q(e) || "zh-CN", ot((t) => !t.owner || !t.owner._locale), F;
 }
-function zt(e, t) {
-  return e ? (e._locale = B(t), N.forEach((r) => {
+function Ft(e, t) {
+  return e ? (e._locale = q(t), N.forEach((r) => {
     if (!r.el.isConnected) {
       N.delete(r);
       return;
@@ -177,14 +177,14 @@ function zt(e, t) {
     if (r.owner === e || !r.owner && e.wrapper && e.wrapper.contains(r.el)) {
       r.owner = e;
       try {
-        rt(r);
+        nt(r);
       } catch {
         N.delete(r);
       }
     }
-  }), j(e) || V) : "";
+  }), j(e) || F) : "";
 }
-function Ft(e) {
+function Ut(e) {
   !e || !e.wrapper || N.forEach((t) => {
     if (!t.el.isConnected) {
       N.delete(t);
@@ -193,11 +193,11 @@ function Ft(e) {
     !t.owner && e.wrapper.contains(t.el) && (t.owner = e);
   });
 }
-function S(e, t, r) {
+function T(e, t, r) {
   if (e && e.__ryT && (r = r || t, t = e.params, e = e.key), typeof e == "function")
     if (r) {
       const n = ae;
-      ae = B(r);
+      ae = q(r);
       try {
         e = e();
       } finally {
@@ -205,42 +205,42 @@ function S(e, t, r) {
       }
     } else e = e();
   if (typeof e != "string" || !e) return e;
-  const o = jt(e, r || Ze());
-  return t ? Ht(o, t) : o;
+  const o = Ht(e, r || et());
+  return t ? Bt(o, t) : o;
 }
-function W(e, t) {
+function U(e, t) {
   return { __ryT: !0, key: e, params: t };
 }
-function U(e) {
+function Y(e) {
   return !!e && e.__ryT === !0;
 }
-function $(e) {
-  return U(e) ? e : W(e);
+function B(e) {
+  return Y(e) ? e : U(e);
 }
-function K(e, t) {
-  return U(e) ? S(e.key, e.params, t || Ze()) : e;
+function P(e, t) {
+  return Y(e) ? T(e.key, e.params, t || et()) : e;
 }
-function Qe(e, t, r, o, n) {
+function tt(e, t, r, o, n) {
   let i = be.get(e);
   i || (i = /* @__PURE__ */ new Map(), be.set(e, i));
   const a = t + ":" + r, s = i.get(a);
   s && N.delete(s);
-  const c = { el: e, kind: t, name: r, value: o, owner: n || Je || te || null };
-  i.set(a, c), N.add(c), ++Ne >= 300 && N.size > 600 && (N.forEach((p) => {
-    p.el.isConnected || N.delete(p);
-  }), Ne = 0);
+  const c = { el: e, kind: t, name: r, value: o, owner: n || Ge || te || null };
+  i.set(a, c), N.add(c), ++De >= 300 && N.size > 600 && (N.forEach((m) => {
+    m.el.isConnected || N.delete(m);
+  }), De = 0);
 }
-function et(e, t, r, o) {
-  U(r) && Qe(e, "attr", t, r, o);
+function Ae(e, t, r, o) {
+  Y(r) && tt(e, "attr", t, r, o);
 }
-function tt(e, t, r, o) {
-  U(r) && Qe(e, "prop", t, r, o);
-}
-function rt(e) {
-  const t = K(e.value, j(e.owner) || V);
-  e.kind === "attr" ? e.el.setAttribute(e.name, t) : e.el[e.name] = t;
+function rt(e, t, r, o) {
+  Y(r) && tt(e, "prop", t, r, o);
 }
 function nt(e) {
+  const t = P(e.value, j(e.owner) || F);
+  e.kind === "attr" ? e.el.setAttribute(e.name, t) : e.el[e.name] = t;
+}
+function ot(e) {
   N.forEach((t) => {
     if (!t.el.isConnected) {
       N.delete(t);
@@ -248,22 +248,25 @@ function nt(e) {
     }
     if (e(t))
       try {
-        rt(t);
+        nt(t);
       } catch {
         N.delete(t);
       }
   });
 }
-function ot(e, t, r, o) {
+function it(e, t, r, o) {
   if (!e) return;
-  tt(e, t, r, o);
-  const n = K(r, o ? j(o) || V : void 0);
+  rt(e, t, r, o);
+  const n = P(r, o ? j(o) || F : void 0);
   t === "innerHTML" ? e.innerHTML = n : e[t] = n;
 }
-function Ut(e) {
+function qt(e, t, r, o) {
+  e && (Ae(e, t, r, o), e.setAttribute(t, P(r, o ? j(o) || F : void 0)));
+}
+function Vt(e) {
   e && (te = e);
 }
-function qt(e) {
+function Kt(e) {
   te === e && (te = null), N.forEach((t) => {
     if (t.owner === e) {
       N.delete(t);
@@ -272,16 +275,16 @@ function qt(e) {
     }
   });
 }
-Pt();
-const Vt = ["light", "dark", "auto"], le = /* @__PURE__ */ new Map(), it = /* @__PURE__ */ new Map(), de = /* @__PURE__ */ new Set();
-let Z = null, De = !1;
+jt();
+const Yt = ["light", "dark", "auto"], le = /* @__PURE__ */ new Map(), at = /* @__PURE__ */ new Map(), de = /* @__PURE__ */ new Set();
+let Z = null, Ie = !1;
 function Ee(e) {
-  return e = String(e ?? "").toLowerCase(), Vt.indexOf(e) >= 0 ? e : "light";
+  return e = String(e ?? "").toLowerCase(), Yt.indexOf(e) >= 0 ? e : "light";
 }
-function at(e) {
+function st(e) {
   return e && e._theme ? e._theme : "light";
 }
-function Kt() {
+function $t() {
   if (Z !== null) return Z;
   try {
     Z = typeof window < "u" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : !1;
@@ -290,18 +293,18 @@ function Kt() {
   }
   return Z;
 }
-function Ae(e, t) {
+function _e(e, t) {
   if (!e || typeof e.setAttribute != "function") return e;
-  const r = at(t);
+  const r = st(t);
   if (e.getAttribute("data-ry-theme") !== r && e.setAttribute("data-ry-theme", r), t) {
     let o = le.get(t);
     o || (o = /* @__PURE__ */ new Set(), le.set(t, o)), o.add(e);
   }
   return e;
 }
-function st(e, t) {
+function ct(e, t) {
   if (!e) return "light";
-  e._theme = Ee(t), e.editor && e.editor !== e && (e.editor._theme = e._theme), e.wrapper && Ae(e.wrapper, e);
+  e._theme = Ee(t), e.editor && e.editor !== e && (e.editor._theme = e._theme), e.wrapper && _e(e.wrapper, e);
   const r = le.get(e);
   r && r.forEach((n) => {
     if (!n.isConnected) {
@@ -310,7 +313,7 @@ function st(e, t) {
     }
     n !== e.wrapper && n.setAttribute("data-ry-theme", e._theme);
   });
-  const o = it.get(e);
+  const o = at.get(e);
   return o && Array.from(o).forEach((n) => {
     try {
       n(e._theme);
@@ -319,55 +322,55 @@ function st(e, t) {
     }
   }), e._theme;
 }
-function Yt(e) {
-  if (!e || de.has(e) || (de.add(e), De)) return;
-  const t = Kt();
+function Wt(e) {
+  if (!e || de.has(e) || (de.add(e), Ie)) return;
+  const t = $t();
   if (!t) return;
-  De = !0;
-  const r = () => $t();
+  Ie = !0;
+  const r = () => Jt();
   t.addEventListener ? t.addEventListener("change", r) : t.addListener && t.addListener(r);
 }
-function $t() {
+function Jt() {
   Array.from(de).forEach((e) => {
-    e && e._theme === "auto" && st(e, "auto");
+    e && e._theme === "auto" && ct(e, "auto");
   });
 }
-function Wt(e) {
-  le.delete(e), it.delete(e), de.delete(e);
+function Xt(e) {
+  le.delete(e), at.delete(e), de.delete(e);
 }
-const Jt = /^(?:title|placeholder|alt|aria-label|aria-placeholder|aria-description|aria-roledescription|aria-valuetext)$/;
-function _(e, t, ...r) {
+const Gt = /^(?:title|placeholder|alt|aria-label|aria-placeholder|aria-description|aria-roledescription|aria-valuetext)$/;
+function R(e, t, ...r) {
   const o = document.createElement(e);
   return t && Object.keys(t).forEach((n) => {
     let i = t[n];
-    i == null || i === !1 || (U(i) && (Jt.test(n) && et(o, n, i), i = K(i)), n === "class" ? o.className = i : n === "style" && typeof i == "object" ? Object.assign(o.style, i) : n === "html" ? o.innerHTML = i : n.startsWith("on") && typeof i == "function" ? o.addEventListener(n.slice(2), i) : n === "value" ? o.value = i : n === "checked" ? o.checked = !!i : o.setAttribute(n, i === !0 ? "" : i));
+    i == null || i === !1 || (Y(i) && (Gt.test(n) && Ae(o, n, i), i = P(i)), n === "class" ? o.className = i : n === "style" && typeof i == "object" ? Object.assign(o.style, i) : n === "html" ? o.innerHTML = i : n.startsWith("on") && typeof i == "function" ? o.addEventListener(n.slice(2), i) : n === "value" ? o.value = i : n === "checked" ? o.checked = !!i : o.setAttribute(n, i === !0 ? "" : i));
   }), r.flat().forEach((n) => {
     if (!(n == null || n === !1))
-      if (typeof n == "string" || U(n)) {
-        const i = document.createTextNode(K(n));
-        U(n) && tt(i, "data", n), o.appendChild(i);
+      if (typeof n == "string" || Y(n)) {
+        const i = document.createTextNode(P(n));
+        Y(n) && rt(i, "data", n), o.appendChild(i);
       } else o.appendChild(n);
   }), o;
 }
-let ct = !1, Ie = !1;
-function lt() {
-  if (Ie || typeof document > "u") return;
-  Ie = !0;
+let lt = !1, Pe = !1;
+function dt() {
+  if (Pe || typeof document > "u") return;
+  Pe = !0;
   const e = (t, r) => document.addEventListener(t, () => {
-    ct = r;
+    lt = r;
   }, !0);
   e("keydown", !0), e("pointerdown", !1), e("mousedown", !1), e("touchstart", !1);
 }
-lt();
-function Xt() {
-  return lt(), ct;
+dt();
+function Zt() {
+  return dt(), lt;
 }
-function Pe(e) {
+function je(e) {
   return !e || !e.querySelectorAll ? [] : Array.from(e.querySelectorAll('[role=menuitem]:not([aria-disabled="true"]), button:not([disabled]):not([aria-disabled="true"]), a[href], input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex="0"]')).filter((t) => !t.hidden && !t.closest("[hidden]") && t.getAttribute("aria-hidden") !== "true" && !t.classList.contains("ry-menu-disabled") && t.getAttribute("aria-disabled") !== "true");
 }
-function Gt(e, t) {
+function Qt(e, t) {
   if (!e) return;
-  e.setAttribute("role", "toolbar"), t && (et(e, "aria-label", t), e.setAttribute("aria-label", K(t)));
+  e.setAttribute("role", "toolbar"), t && (Ae(e, "aria-label", t), e.setAttribute("aria-label", P(t)));
   const r = () => Array.from(e.querySelectorAll(".ry-tool-btn")).filter((n) => !n.disabled && !n.hidden && !n.classList.contains("ry-tool-none") && !n.classList.contains("ry-tool-folded")), o = (n) => {
     const i = r();
     let a = n && i.indexOf(n) >= 0 ? n : null;
@@ -383,28 +386,28 @@ function Gt(e, t) {
     n.key === "ArrowRight" ? s = (a + 1) % i.length : n.key === "ArrowLeft" ? s = (a - 1 + i.length) % i.length : n.key === "Home" ? s = 0 : n.key === "End" && (s = i.length - 1), !(s < 0) && (n.preventDefault(), i[s].focus(), o(i[s]));
   }));
 }
-let P = null;
-function Zt(e) {
+let H = null;
+function er(e) {
   const t = typeof document < "u" ? document : null;
   if (!(!t || !t.body))
     try {
-      (!P || !P.parentNode) && (P = t.createElement("div"), P.className = "ry-sr-live", P.setAttribute("role", "status"), P.setAttribute("aria-live", "polite"), t.body.appendChild(P));
-      const r = e && e.__ryT ? K(e) : e;
-      P.textContent = "", setTimeout(() => {
-        P && (P.textContent = String(r ?? ""));
+      (!H || !H.parentNode) && (H = t.createElement("div"), H.className = "ry-sr-live", H.setAttribute("role", "status"), H.setAttribute("aria-live", "polite"), t.body.appendChild(H));
+      const r = e && e.__ryT ? P(e) : e;
+      H.textContent = "", setTimeout(() => {
+        H && (H.textContent = String(r ?? ""));
       }, 30);
     } catch {
     }
 }
-function Qt(e) {
+function tr(e) {
   return String(e ?? "").replace(/[&<>]/g, (t) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[t]);
 }
-function z(e, t) {
-  const r = typeof window < "u" ? window : null, o = t === "error", n = K(U(e) ? e : S(e));
-  Zt(n), r && r.layer && r.layer.msg ? r.layer.msg(Qt(n), { icon: o ? 2 : t === "success" ? 1 : 0, time: o ? 3500 : 2200 }) : r && r.LRY && r.LRY.toast ? r.LRY.toast(n, t) : er(n, t);
+function V(e, t) {
+  const r = typeof window < "u" ? window : null, o = t === "error", n = P(Y(e) ? e : T(e));
+  er(n), r && r.layer && r.layer.msg ? r.layer.msg(tr(n), { icon: o ? 2 : t === "success" ? 1 : 0, time: o ? 3500 : 2200 }) : r && r.LRY && r.LRY.toast ? r.LRY.toast(n, t) : rr(n, t);
 }
 let I = null;
-function er(e, t) {
+function rr(e, t) {
   const r = typeof document < "u" ? document : null;
   if (!r || !r.body) {
     console.log("[ry-editor]", e);
@@ -442,17 +445,17 @@ function se() {
   return Math.round(e);
 }
 const ke = /* @__PURE__ */ new Set();
-function tr(e) {
+function nr(e) {
   return ke.add(e), () => ke.delete(e);
 }
-function je(e) {
+function He(e) {
   if (!e || typeof e != "object") return null;
   let t = null;
   return ke.forEach((r) => {
     !t && r.wrapper && r.wrapper.contains(e) && (t = r);
   }), t;
 }
-let ue = null, dt = null;
+let ue = null, ut = null;
 function fe(e) {
   if (!e || typeof e.getBoundingClientRect != "function") return null;
   let t;
@@ -463,86 +466,86 @@ function fe(e) {
   }
   return !t || !t.width && !t.height && !t.left && !t.top ? null : { left: t.left, top: t.top, right: t.right, bottom: t.bottom, width: t.width, height: t.height };
 }
-function H(e) {
+function z(e) {
   const t = ue;
-  e && t && t.owner && t.owner !== e || (ue = null, t && (dt = { at: Date.now(), trigger: fe(t.triggerEl), self: fe(t.el) }, t.destroy()));
+  e && t && t.owner && t.owner !== e || (ue = null, t && (ut = { at: Date.now(), trigger: fe(t.triggerEl), self: fe(t.el) }, t.destroy()));
 }
-function ut(e, t, r) {
-  const o = fe(e), n = je(e) || je(typeof document < "u" ? document.activeElement : null);
-  H();
-  const i = r && typeof r.onClose == "function" ? r.onClose : null, a = !!(t && t.classList && t.classList.contains("ry-menu")), s = e && e.nodeType === 1 && (e.getAttribute("aria-label") || e.getAttribute("title")) || "", c = _("div", Object.assign(
+function ft(e, t, r) {
+  const o = fe(e), n = He(e) || He(typeof document < "u" ? document.activeElement : null);
+  z();
+  const i = r && typeof r.onClose == "function" ? r.onClose : null, a = !!(t && t.classList && t.classList.contains("ry-menu")), s = e && e.nodeType === 1 && (e.getAttribute("aria-label") || e.getAttribute("title")) || "", c = R("div", Object.assign(
     { class: "ry-popover" + (r && r.className ? " " + r.className : "") },
     a ? {} : { role: "dialog" },
     s && !a ? { "aria-label": s } : {}
   ), t);
-  Ae(c, n), document.body.appendChild(c), a && (t.getAttribute("role") || t.setAttribute("role", "menu"), t.querySelectorAll(".ry-menu-item:not([role])").forEach((w) => w.setAttribute("role", "menuitem")), t.querySelectorAll(".ry-menu-sep:not([role])").forEach((w) => w.setAttribute("role", "separator"))), Xt() && setTimeout(() => {
-    if (L) return;
-    const w = Pe(c)[0];
+  _e(c, n), document.body.appendChild(c), a && (t.getAttribute("role") || t.setAttribute("role", "menu"), t.querySelectorAll(".ry-menu-item:not([role])").forEach((w) => w.setAttribute("role", "menuitem")), t.querySelectorAll(".ry-menu-sep:not([role])").forEach((w) => w.setAttribute("role", "separator"))), Zt() && setTimeout(() => {
+    if (A) return;
+    const w = je(c)[0];
     w && w.focus();
   }, 0);
-  const p = r && r.at;
+  const m = r && r.at;
   let b = o;
   if (!b) {
-    const w = dt;
+    const w = ut;
     b = w && Date.now() - w.at < 1e3 && (w.trigger || w.self) || null;
   }
-  const l = window.scrollX || 0, y = window.scrollY || 0, d = () => window.innerWidth <= 640, u = (w, x) => {
-    if (p && !d()) {
-      const C = p.x - w, R = p.y - x;
-      let D = C + c.offsetWidth > window.innerWidth - 8 ? Math.max(8, C - c.offsetWidth) : Math.max(8, C), Y = R + c.offsetHeight > window.innerHeight - 8 ? Math.max(se() + 4, R - c.offsetHeight) : Math.max(se() + 4, R);
-      c.style.left = D + "px", c.style.top = Y + "px";
+  const l = window.scrollX || 0, y = window.scrollY || 0, d = () => window.innerWidth <= 640, u = (w, S) => {
+    if (m && !d()) {
+      const C = m.x - w, O = m.y - S;
+      let D = C + c.offsetWidth > window.innerWidth - 8 ? Math.max(8, C - c.offsetWidth) : Math.max(8, C), W = O + c.offsetHeight > window.innerHeight - 8 ? Math.max(se() + 4, O - c.offsetHeight) : Math.max(se() + 4, O);
+      c.style.left = D + "px", c.style.top = W + "px";
       return;
     }
     if (d()) {
       c.classList.add("ry-popover-sheet");
       return;
     }
-    const A = fe(e) || b && { left: b.left - w, top: b.top - x, right: b.right - w, bottom: b.bottom - x, width: b.width, height: b.height };
-    if (!A) {
+    const _ = fe(e) || b && { left: b.left - w, top: b.top - S, right: b.right - w, bottom: b.bottom - S, width: b.width, height: b.height };
+    if (!_) {
       c.style.left = Math.max(8, Math.round((window.innerWidth - c.offsetWidth) / 2)) + "px", c.style.top = se() + 8 + "px";
       return;
     }
-    let f = Math.min(A.left, window.innerWidth - c.offsetWidth - 8);
+    let f = Math.min(_.left, window.innerWidth - c.offsetWidth - 8);
     c.style.left = Math.max(8, f) + "px";
-    const g = A.bottom + 4, E = A.top - c.offsetHeight - 4;
+    const g = _.bottom + 4, E = _.top - c.offsetHeight - 4;
     c.style.top = (g + c.offsetHeight > window.innerHeight - 4 && E >= 4 ? E : g) + "px";
   };
   u(0, 0);
-  let m = 0;
-  const v = () => {
+  let p = 0;
+  const M = () => {
     const w = () => {
-      m = 0, u((window.scrollX || 0) - l, (window.scrollY || 0) - y);
+      p = 0, u((window.scrollX || 0) - l, (window.scrollY || 0) - y);
     };
-    m || (m = typeof requestAnimationFrame == "function" ? requestAnimationFrame(w) : setTimeout(w, 0));
-  }, M = (w) => {
-    !c.contains(w.target) && (!e || w.target !== e && !(e.contains && e.contains(w.target))) && H();
-  }, T = (w) => {
-    const x = w.target;
-    if (x === document || x === window) {
-      v();
+    p || (p = typeof requestAnimationFrame == "function" ? requestAnimationFrame(w) : setTimeout(w, 0));
+  }, v = (w) => {
+    !c.contains(w.target) && (!e || w.target !== e && !(e.contains && e.contains(w.target))) && z();
+  }, x = (w) => {
+    const S = w.target;
+    if (S === document || S === window) {
+      M();
       return;
     }
-    c.contains(x) || e && (x === e || e.contains && e.contains(x)) || H();
-  }, O = (w) => {
-    w.key === "Escape" && (w.preventDefault(), w.stopPropagation(), H());
+    c.contains(S) || e && (S === e || e.contains && e.contains(S)) || z();
+  }, L = (w) => {
+    w.key === "Escape" && (w.preventDefault(), w.stopPropagation(), z());
   }, k = (w) => {
-    const x = w.target;
+    const S = w.target;
     if (w.isComposing || w.altKey || w.ctrlKey || w.metaKey) return;
     if (w.key === "Tab") {
-      a && H();
+      a && z();
       return;
     }
-    if (!/^(ArrowDown|ArrowUp|Home|End)$/.test(w.key) || x && /^(INPUT|TEXTAREA|SELECT)$/.test(x.tagName)) return;
-    const A = Pe(c);
-    if (!A.length) return;
-    const f = A.indexOf(document.activeElement);
+    if (!/^(ArrowDown|ArrowUp|Home|End)$/.test(w.key) || S && /^(INPUT|TEXTAREA|SELECT)$/.test(S.tagName)) return;
+    const _ = je(c);
+    if (!_.length) return;
+    const f = _.indexOf(document.activeElement);
     let g = f;
-    w.key === "ArrowDown" ? g = f < 0 || f === A.length - 1 ? 0 : f + 1 : w.key === "ArrowUp" ? g = f <= 0 ? A.length - 1 : f - 1 : w.key === "Home" ? g = 0 : g = A.length - 1, w.preventDefault(), w.stopPropagation(), A[g].focus();
+    w.key === "ArrowDown" ? g = f < 0 || f === _.length - 1 ? 0 : f + 1 : w.key === "ArrowUp" ? g = f <= 0 ? _.length - 1 : f - 1 : w.key === "Home" ? g = 0 : g = _.length - 1, w.preventDefault(), w.stopPropagation(), _[g].focus();
   };
   c.addEventListener("keydown", k);
-  let L = !1;
+  let A = !1;
   return setTimeout(() => {
-    L || (document.addEventListener("mousedown", M), typeof window.PointerEvent == "function" && document.addEventListener("pointerdown", M), document.addEventListener("touchstart", M, { passive: !0 }), document.addEventListener("keydown", O, !0), window.addEventListener("scroll", T, { capture: !0, passive: !0 }));
+    A || (document.addEventListener("mousedown", v), typeof window.PointerEvent == "function" && document.addEventListener("pointerdown", v), document.addEventListener("touchstart", v, { passive: !0 }), document.addEventListener("keydown", L, !0), window.addEventListener("scroll", x, { capture: !0, passive: !0 }));
   }, 0), ue = {
     el: c,
     triggerEl: e,
@@ -550,11 +553,11 @@ function ut(e, t, r) {
     /* 重新落位(弹层内容变了、高度变了之后调) */
     place: () => u((window.scrollX || 0) - l, (window.scrollY || 0) - y),
     destroy() {
-      L = !0, m && (typeof cancelAnimationFrame == "function" ? cancelAnimationFrame(m) : clearTimeout(m), m = 0), document.removeEventListener("mousedown", M), typeof window.PointerEvent == "function" && document.removeEventListener("pointerdown", M), document.removeEventListener("touchstart", M), document.removeEventListener("keydown", O, !0), window.removeEventListener("scroll", T, { capture: !0 }), c.removeEventListener("keydown", k);
+      A = !0, p && (typeof cancelAnimationFrame == "function" ? cancelAnimationFrame(p) : clearTimeout(p), p = 0), document.removeEventListener("mousedown", v), typeof window.PointerEvent == "function" && document.removeEventListener("pointerdown", v), document.removeEventListener("touchstart", v), document.removeEventListener("keydown", L, !0), window.removeEventListener("scroll", x, { capture: !0 }), c.removeEventListener("keydown", k);
       const w = c.contains(document.activeElement);
       c.parentNode && c.parentNode.removeChild(c), w && e && e.isConnected && typeof e.focus == "function" && setTimeout(() => {
-        const x = document.activeElement;
-        if (!(x && x !== document.body && !c.contains(x)))
+        const S = document.activeElement;
+        if (!(S && S !== document.body && !c.contains(S)))
           try {
             e.focus({ preventScroll: !0 });
           } catch {
@@ -564,7 +567,7 @@ function ut(e, t, r) {
   }, ue;
 }
 const ne = [];
-function rr(e) {
+function or(e) {
   const t = String(e ?? ""), r = () => {
     try {
       const o = document.createElement("textarea");
@@ -577,27 +580,27 @@ function rr(e) {
   };
   return typeof navigator < "u" && navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t).then(() => !0, r) : r();
 }
-function nr(e) {
+function ir(e) {
   if (!e) return 0;
   let t = 0;
   for (let r = ne.length - 1; r >= 0; r--)
     ne[r] && ne[r].owner === e && (ne[r].close(!0), t++);
   return t;
 }
-const re = "2.0.0", ft = (() => {
+const re = "2.0.0", ht = (() => {
   try {
     const e = typeof document < "u" && document.currentScript;
     return e && e.getAttribute && e.getAttribute("src") || "";
   } catch {
     return "";
   }
-})(), He = (() => {
-  const e = /(.*)dist\//.exec(ft);
+})(), Be = (() => {
+  const e = /(.*)dist\//.exec(ht);
   return e ? e[1] : "";
-})(), or = re;
-function ir() {
+})(), ar = re;
+function sr() {
   if (typeof window < "u" && window.RY_EDITOR_ASSET_VER) return String(window.RY_EDITOR_ASSET_VER);
-  let e = ft;
+  let e = ht;
   if (!e && typeof document < "u")
     try {
       const r = document.querySelectorAll('script[src*="ry-editor"]');
@@ -611,30 +614,30 @@ function ir() {
     } catch {
     }
   const t = /[?&]v=([^&#]+)/.exec(e);
-  return t ? decodeURIComponent(t[1]) : or;
+  return t ? decodeURIComponent(t[1]) : ar;
 }
-function ht(e) {
-  return e + (e.indexOf("?") >= 0 ? "&" : "?") + "v=" + encodeURIComponent(ir());
+function pt(e) {
+  return e + (e.indexOf("?") >= 0 ? "&" : "?") + "v=" + encodeURIComponent(sr());
 }
-function ar(e) {
+function cr(e) {
   return typeof window < "u" && window.RY_EDITOR_ASSET_TIMEOUT_MS !== void 0 ? Math.max(0, +window.RY_EDITOR_ASSET_TIMEOUT_MS || 0) : typeof navigator < "u" && /\bjsdom\b/i.test(navigator.userAgent || "") ? 0 : e;
 }
 const Q = {};
-function sr(e, t) {
-  const r = ht(e);
+function lr(e, t) {
+  const r = pt(e);
   return Q[r] || (Q[r] = new Promise((o, n) => {
     const i = document.createElement("script");
     let a = 0;
-    const s = (p) => {
-      clearTimeout(a), delete Q[r], p ? (i.parentNode && i.parentNode.removeChild(i), n(p)) : o();
-    }, c = ar(t);
-    c > 0 && (a = setTimeout(() => s(new Error(S("加载超时:{src}", { src: e }))), c)), i.onload = () => s(), i.onerror = () => s(new Error(S("加载失败:{src}", { src: e }))), i.src = r, document.head.appendChild(i);
+    const s = (m) => {
+      clearTimeout(a), delete Q[r], m ? (i.parentNode && i.parentNode.removeChild(i), n(m)) : o();
+    }, c = cr(t);
+    c > 0 && (a = setTimeout(() => s(new Error(T("加载超时:{src}", { src: e }))), c)), i.onload = () => s(), i.onerror = () => s(new Error(T("加载失败:{src}", { src: e }))), i.src = r, document.head.appendChild(i);
   })), Q[r];
 }
-function cr() {
+function dr() {
   const e = (t) => String(t).replace(/\/?$/, "/");
   if (typeof window < "u" && window.RY_EDITOR_BASE) return e(window.RY_EDITOR_BASE);
-  if (He) return e(He);
+  if (Be) return e(Be);
   if (typeof document < "u") {
     const t = document.querySelectorAll('script[src*="ry-editor"]');
     for (let r = 0; r < t.length; r++) {
@@ -644,14 +647,14 @@ function cr() {
   }
   return "./";
 }
-function lr(e) {
+function ur(e) {
   let t = String(e || "").trim();
   if (!t) return { href: "", error: "请填写链接地址" };
   if (/^www\./i.test(t) && (t = "https://" + t), /[\s<>"'\x00-\x1F\x7F]/.test(t)) return { href: "", error: "链接地址不能包含空格、引号或控制字符" };
   const r = /^([a-z][a-z0-9+.\-]*):/i.exec(t);
   return r && !/^(https?|ftps?|mailto|tel)$/i.test(r[1]) ? { href: "", error: "仅支持 http / https / mailto 等安全协议" } : { href: t };
 }
-const dr = /* @__PURE__ */ new Set([
+const fr = /* @__PURE__ */ new Set([
   "md",
   "sh",
   "py",
@@ -686,7 +689,7 @@ const dr = /* @__PURE__ */ new Set([
   "nc",
   "sb"
 ]);
-function ur(e) {
+function hr(e) {
   const t = String(e || "");
   if (!t) return !1;
   if (/^[a-z][a-z0-9+.\-]*:/i.test(t)) return /^(?:https?|mailto|tel):/i.test(t);
@@ -696,9 +699,9 @@ function ur(e) {
   if (/_/.test(r[1])) return !1;
   if (/^\/\S/.test(t.slice(r[1].length))) return !0;
   const o = /\.([a-z]{2,})\.?$/i.exec(r[1]);
-  return !o || !dr.has(o[1].toLowerCase());
+  return !o || !fr.has(o[1].toLowerCase());
 }
-const h = (e, t) => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + e + "</svg>", pt = {
+const h = (e, t) => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + e + "</svg>", mt = {
   undo: h('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
   redo: h('<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>'),
   bold: h('<path d="M7 5h6a3.5 3.5 0 1 1 0 7H7z"/><path d="M7 12h7a3.5 3.5 0 1 1 0 7H7z"/>'),
@@ -807,41 +810,41 @@ const h = (e, t) => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none"
 xe.forEach((e) => {
   e[1] = e[1].filter((t) => !/^[\u4e00-\u9fa5]/.test(t) && t.length);
 });
-function fr(e, t, r) {
-  const o = _("div", { class: "ry-emoji-tabs" }), n = _("div", { class: "ry-emoji-pane" }), i = (s) => {
-    n.innerHTML = "", [...o.children].forEach((c, p) => c.classList.toggle("ry-tab-active", p === s)), xe[s][1].forEach((c) => {
-      n.appendChild(_("button", { type: "button", class: "ry-emoji", onclick: () => {
-        t.editor.chain().focus().insertContent(c).run(), H();
+function pr(e, t, r) {
+  const o = R("div", { class: "ry-emoji-tabs" }), n = R("div", { class: "ry-emoji-pane" }), i = (s) => {
+    n.innerHTML = "", [...o.children].forEach((c, m) => c.classList.toggle("ry-tab-active", m === s)), xe[s][1].forEach((c) => {
+      n.appendChild(R("button", { type: "button", class: "ry-emoji", onclick: () => {
+        t.editor.chain().focus().insertContent(c).run(), z();
       } }, c));
     });
   };
   xe.forEach(([s], c) => {
-    o.setAttribute("role", "tablist"), o.appendChild(_("button", { type: "button", class: "ry-tab", role: "tab", "aria-selected": c === 0 ? "true" : "false", onclick: () => i(c) }, $(s)));
-  }), i(0), ut(e, _("div", { class: "ry-emoji-panel" }, null, o, n), { className: "ry-emoji-pop" });
+    o.setAttribute("role", "tablist"), o.appendChild(R("button", { type: "button", class: "ry-tab", role: "tab", "aria-selected": c === 0 ? "true" : "false", onclick: () => i(c) }, B(s)));
+  }), i(0), ft(e, R("div", { class: "ry-emoji-panel" }, null, o, n), { className: "ry-emoji-pop" });
 }
-const hr = "_ry_content_page_", pr = "_lry_content_page_";
-function mr(e) {
+const mr = "_ry_content_page_", yr = "_lry_content_page_";
+function gr(e) {
   const t = String(e ?? "").trim();
-  return t === hr || t === pr;
+  return t === mr || t === yr;
 }
-function Be(e) {
+function ze(e) {
   if (!e || e.tagName !== "P") return !1;
   const t = e.getAttribute("class") || "";
-  return /\b(?:lry|ry)-(?:math-block|pagebreak|toc)\b/.test(t) || e.hasAttribute("data-ry-pagebreak") || e.hasAttribute("data-lry-pagebreak") ? !1 : !mr(e.textContent);
+  return /\b(?:lry|ry)-(?:math-block|pagebreak|toc)\b/.test(t) || e.hasAttribute("data-ry-pagebreak") || e.hasAttribute("data-lry-pagebreak") ? !1 : !gr(e.textContent);
 }
-const yr = [
+const wr = [
   { key: "info", label: "信息", color: "#0969DA" },
   { key: "success", label: "成功", color: "#1A7F37" },
   { key: "warning", label: "警示", color: "#BF8700" },
   { key: "danger", label: "危险", color: "#CF222E" }
-], gr = { note: "info", tip: "success", important: "info", warning: "warning", caution: "danger" };
-["ry-card"].concat(yr.map((e) => "ry-card-" + e.key)).concat(["ry-alert"], Object.keys(gr).map((e) => "ry-alert-" + e));
-function wr(e) {
+], br = { note: "info", tip: "success", important: "info", warning: "warning", caution: "danger" };
+["ry-card"].concat(wr.map((e) => "ry-card-" + e.key)).concat(["ry-alert"], Object.keys(br).map((e) => "ry-alert-" + e));
+function Mr(e) {
   let t = e.firstElementChild;
   for (; t && (t.tagName === "INPUT" || t.tagName === "SPAN" && t.classList.contains("ry-task-check")); ) t = t.nextElementSibling;
   return t || null;
 }
-function ze(e, t) {
+function Fe(e, t) {
   if (!e || e.indexOf("<p") < 0 && e.indexOf("<table") < 0) return e;
   const r = /<(?:li|td|th)[^>]*>\s*<p(?:\s|>)/i.test(e), o = e.indexOf("<table") >= 0 && e.indexOf("<thead") < 0 && /<th(?:\s|>)/.test(e);
   if (!r && !o) return e;
@@ -851,40 +854,40 @@ function ze(e, t) {
     if (s.children.length !== 1) return;
     const c = s.firstElementChild;
     if (c.tagName !== "P" || c.attributes.length > 0) return;
-    const p = n.createDocumentFragment();
-    for (; c.firstChild; ) p.appendChild(c.firstChild);
-    s.replaceChild(p, c), a = !0;
+    const m = n.createDocumentFragment();
+    for (; c.firstChild; ) m.appendChild(c.firstChild);
+    s.replaceChild(m, c), a = !0;
   }), i.querySelectorAll("li, div.ry-task-body").forEach(function(s) {
-    const c = wr(s);
-    if (!c || !Be(c) || c.attributes.length || c.children.length || c.textContent.trim()) return;
-    const p = c.nextElementSibling;
-    !p || Be(p) || (s.removeChild(c), a = !0);
+    const c = Mr(s);
+    if (!c || !ze(c) || c.attributes.length || c.children.length || c.textContent.trim()) return;
+    const m = c.nextElementSibling;
+    !m || ze(m) || (s.removeChild(c), a = !0);
   }), i.querySelectorAll("table").forEach(function(s) {
     if (s.querySelector("thead")) return;
-    const c = s.querySelector(":scope > tbody"), p = c ? [...c.children] : [...s.querySelectorAll(":scope > tr")];
-    if (!p.length) return;
+    const c = s.querySelector(":scope > tbody"), m = c ? [...c.children] : [...s.querySelectorAll(":scope > tr")];
+    if (!m.length) return;
     let b = 0;
-    for (; b < p.length && p[b].children.length && [...p[b].children].every((y) => y.tagName === "TH"); ) b++;
+    for (; b < m.length && m[b].children.length && [...m[b].children].every((y) => y.tagName === "TH"); ) b++;
     if (b === 0) return;
     const l = n.createElement("thead");
-    for (let y = 0; y < b; y++) l.appendChild(p[y]);
-    s.insertBefore(l, c || p[b] || null), a = !0;
+    for (let y = 0; y < b; y++) l.appendChild(m[y]);
+    s.insertBefore(l, c || m[b] || null), a = !0;
   }), a ? i.innerHTML : e;
 }
-function Fe(e, t) {
+function Ue(e, t) {
   const r = [], o = String(e || "").split(/\r?\n\r?\n/), n = t ? "" : o.pop() || "";
   return o.forEach((i) => {
     const a = [];
     i.split(/\r?\n/).forEach((s) => {
       if (!s || s.charAt(0) === ":") return;
-      const c = s.indexOf(":"), p = c < 0 ? s : s.slice(0, c);
+      const c = s.indexOf(":"), m = c < 0 ? s : s.slice(0, c);
       let b = c < 0 ? "" : s.slice(c + 1);
-      b.charAt(0) === " " && (b = b.slice(1)), p === "data" && a.push(b);
+      b.charAt(0) === " " && (b = b.slice(1)), m === "data" && a.push(b);
     }), a.length && r.push({ data: a.join(`
 `) });
   }), { events: r, rest: n };
 }
-function br(e) {
+function vr(e) {
   if (e === "[DONE]") return { done: !0 };
   let t = null, r = null;
   try {
@@ -894,12 +897,12 @@ function br(e) {
   }
   return t && typeof t == "object" ? t.type === "error" ? { error: t.data || "AI 服务错误" } : { delta: t.choices && t.choices[0] && t.choices[0].delta && t.choices[0].delta.content || (t.type === "data" ? t.data : null) || "" } : { delta: r || "" };
 }
-async function Mr(e, t) {
+async function Er(e, t) {
   const r = t || {}, o = e.body.getReader(), n = new TextDecoder();
   let i = "", a = "", s = !1, c = "";
-  const p = (b) => {
+  const m = (b) => {
     s = !0;
-    const l = br(b);
+    const l = vr(b);
     if (l.error) throw new Error(l.error);
     l.delta && (c += l.delta, r.onDelta && r.onDelta(l.delta));
   };
@@ -909,31 +912,31 @@ async function Mr(e, t) {
     r.onChunk && r.onChunk();
     const y = n.decode(l, { stream: !0 });
     a += y, i += y;
-    const d = Fe(i, !1);
+    const d = Ue(i, !1);
     i = d.rest, d.events.forEach((u) => {
-      u.data !== "[DONE]" && p(u.data);
+      u.data !== "[DONE]" && m(u.data);
     });
   }
-  return i && Fe(i, !0).events.forEach((b) => {
-    b.data !== "[DONE]" && p(b.data);
+  return i && Ue(i, !0).events.forEach((b) => {
+    b.data !== "[DONE]" && m(b.data);
   }), !s && !c && a.trim() && (c = a, r.onDelta && r.onDelta(a)), c;
 }
-const vr = typeof __RY_EDITION__ > "u" ? "oss" : __RY_EDITION__, ee = { seq: 0, images: [] }, Er = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp" };
-function kr(e) {
+const kr = typeof __RY_EDITION__ > "u" ? "oss" : __RY_EDITION__, ee = { seq: 0, images: [] }, xr = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp" };
+function Sr(e) {
   const t = String(e && e.type || "").toLowerCase().split(";")[0].trim();
   if (/^image\/(?:png|jpe?g|gif|webp|bmp)$/.test(t)) return t === "image/jpg" ? "image/jpeg" : t;
   const r = /\.([a-z0-9]+)$/i.exec(String(e && e.name || ""));
-  return r && Er[r[1].toLowerCase()] || "";
+  return r && xr[r[1].toLowerCase()] || "";
 }
-const mt = {
+const yt = {
   name: "memory",
   /* 不参与"粘贴时自动转存外链图":这里的 catch 是在浏览器里直接 fetch 外站图片,受跨域限制多半失败,
      每次粘贴都去请求外站不合适。「图转存」按钮照常可用 */
   autoCatchRemote: !1,
   async upload(e, t, r) {
     if (!(!r || r.filetype == null || r.filetype === 1)) throw new Error("内存适配器只把图片存成 dataURI;视频 / 音频 / 附件需要真实的后端地址,请接入 createUrlAdapter 或自定义适配器");
-    const n = kr(e);
-    if (!n) throw new Error(S("内存适配器只支持 PNG / JPEG / GIF / WebP / BMP 图片(当前文件:{type});换一种格式,或接入真实后端的适配器", { type: e && e.type || "未知类型" }));
+    const n = Sr(e);
+    if (!n) throw new Error(T("内存适配器只支持 PNG / JPEG / GIF / WebP / BMP 图片(当前文件:{type});换一种格式,或接入真实后端的适配器", { type: e && e.type || "未知类型" }));
     const i = await new Promise((a, s) => {
       const c = typeof window < "u" && window.FileReader || (typeof FileReader < "u" ? FileReader : null);
       if (!c) {
@@ -950,8 +953,8 @@ const mt = {
         }
         throw new Error("当前环境无 FileReader");
       }
-      const p = e.type === n ? e : new Blob([e], { type: n }), b = new c();
-      b.onload = () => a(b.result), b.onerror = () => s(new Error("读取文件失败")), b.readAsDataURL(p);
+      const m = e.type === n ? e : new Blob([e], { type: n }), b = new c();
+      b.onload = () => a(b.result), b.onerror = () => s(new Error("读取文件失败")), b.readAsDataURL(m);
     });
     return ee.images.unshift({ url: i, title: e.name, mtime: Date.now() }), t && t(100), { url: i, attid: ++ee.seq, delurl: "", title: e.name, size: e.size, filetype: 1 };
   },
@@ -984,7 +987,7 @@ const mt = {
     return "[]";
   }
 };
-function xr(e) {
+function Tr(e) {
   const t = {}, r = () => typeof window < "u" ? window : {}, o = (l, y) => Object.prototype.hasOwnProperty.call(t, l) ? t[l] : r()[y], n = () => {
     const l = o("csrfToken", "LRY_CSRF_TOKEN");
     return String((typeof l == "function" ? l() : l) || r().lry_csrf_token || "");
@@ -1000,29 +1003,29 @@ function xr(e) {
     return y ? y + (String(y).indexOf("?") >= 0 ? "&" : "?") + "a=" + l : a("api/" + l + ".html");
   }
   function c(l) {
-    const y = () => ({ status: 0, message: l.ok ? "服务端响应格式异常" : S("请求失败(HTTP {status})", { status: l.status }) }), d = (u) => {
+    const y = () => ({ status: 0, message: l.ok ? "服务端响应格式异常" : T("请求失败(HTTP {status})", { status: l.status }) }), d = (u) => {
       try {
-        const m = JSON.parse(u);
-        return m && typeof m == "object" ? m : y();
+        const p = JSON.parse(u);
+        return p && typeof p == "object" ? p : y();
       } catch {
         return y();
       }
     };
     return typeof l.text == "function" ? l.text().then(d, () => Promise.resolve({ status: 0, message: "网络异常" })) : typeof l.json == "function" ? l.json().catch(() => y()) : Promise.resolve(y());
   }
-  function p(l, y, d) {
-    const u = new AbortController(), m = setTimeout(() => u.abort(), 3e5), v = () => u.abort();
-    return d && (d.aborted ? u.abort() : d.addEventListener("abort", v, { once: !0 })), fetch(l, {
+  function m(l, y, d) {
+    const u = new AbortController(), p = setTimeout(() => u.abort(), 3e5), M = () => u.abort();
+    return d && (d.aborted ? u.abort() : d.addEventListener("abort", M, { once: !0 })), fetch(l, {
       method: "POST",
       headers: { "X-CSRF-TOKEN": n() },
       body: y,
       credentials: "same-origin",
       signal: u.signal
-    }).then(c, (M) => ({
+    }).then(c, (v) => ({
       status: 0,
-      message: u.signal.aborted ? d && d.aborted ? "上传已取消" : "请求超时(300s),请检查网络后重试" : S("网络异常:{reason}", { reason: M && M.message ? M.message : M })
+      message: u.signal.aborted ? d && d.aborted ? "上传已取消" : "请求超时(300s),请检查网络后重试" : T("网络异常:{reason}", { reason: v && v.message ? v.message : v })
     })).finally(() => {
-      clearTimeout(m), d && d.removeEventListener("abort", v);
+      clearTimeout(p), d && d.removeEventListener("abort", M);
     });
   }
   function b(l) {
@@ -1036,60 +1039,60 @@ function xr(e) {
     autoCatchRemote: !0,
     /* 小文件:单请求。字段 file / filetype / module */
     async upload(l, y, d) {
-      const u = d || {}, m = u.filetype || 2, v = new FormData();
-      v.append("file", l), v.append("filetype", m), v.append("module", u.module || ""), v.append("lry_csrf_token", n());
-      const M = await p(s("upload"), v, u.signal);
-      if (M.status !== 1) throw new Error(M.message || M.msg || "上传失败");
-      return b(M);
+      const u = d || {}, p = u.filetype || 2, M = new FormData();
+      M.append("file", l), M.append("filetype", p), M.append("module", u.module || ""), M.append("lry_csrf_token", n());
+      const v = await m(s("upload"), M, u.signal);
+      if (v.status !== 1) throw new Error(v.message || v.msg || "上传失败");
+      return b(v);
     },
     /* 大文件(>5MB):a=upload_chunk 三段式。part 串行 + 单片重试 3 次;外部取消(实例销毁)立即终止,不再重试与退避空转 */
     async uploadChunk(l, y) {
-      const d = y || {}, u = d.filetype || 2, m = d.module || "", v = new FormData();
-      v.append("op", "init"), v.append("filename", l.name), v.append("filesize", l.size), v.append("filetype", u), v.append("module", m), v.append("lry_csrf_token", n());
-      const M = await p(s("upload_chunk"), v, d.signal);
-      if (M.status !== 1) throw new Error(M.message || "初始化分片失败");
-      const T = M.data && typeof M.data == "object" ? M.data : {}, O = T.upload_id, k = +T.chunk_size, L = +T.chunk_total;
-      if (!O || !(k > 0) || !(L > 0)) throw new Error("分片上传初始化失败:服务端回包不完整");
+      const d = y || {}, u = d.filetype || 2, p = d.module || "", M = new FormData();
+      M.append("op", "init"), M.append("filename", l.name), M.append("filesize", l.size), M.append("filetype", u), M.append("module", p), M.append("lry_csrf_token", n());
+      const v = await m(s("upload_chunk"), M, d.signal);
+      if (v.status !== 1) throw new Error(v.message || "初始化分片失败");
+      const x = v.data && typeof v.data == "object" ? v.data : {}, L = x.upload_id, k = +x.chunk_size, A = +x.chunk_total;
+      if (!L || !(k > 0) || !(A > 0)) throw new Error("分片上传初始化失败:服务端回包不完整");
       const w = () => !!(d.signal && d.signal.aborted);
-      for (let f = 0; f < L; f++) {
+      for (let f = 0; f < A; f++) {
         if (w()) throw new Error("上传已取消");
         const g = l.slice(f * k, Math.min((f + 1) * k, l.size));
         let E = !1, C = null;
-        for (let R = 0; R < 3 && !E; R++) {
+        for (let O = 0; O < 3 && !E; O++) {
           if (w()) {
             C = new Error("上传已取消");
             break;
           }
           try {
             const D = new FormData();
-            D.append("upload_id", O), D.append("index", f), D.append("file", g, l.name + ".part" + f), D.append("lry_csrf_token", n());
-            const Y = await p(s("upload_chunk"), D, d.signal);
-            Y.status === 1 ? E = !0 : C = new Error(Y.message || "分片上传失败");
+            D.append("upload_id", L), D.append("index", f), D.append("file", g, l.name + ".part" + f), D.append("lry_csrf_token", n());
+            const W = await m(s("upload_chunk"), D, d.signal);
+            W.status === 1 ? E = !0 : C = new Error(W.message || "分片上传失败");
           } catch (D) {
             C = D;
           }
-          !E && R < 2 && !w() && await new Promise((D) => setTimeout(D, 800 * (R + 1)));
+          !E && O < 2 && !w() && await new Promise((D) => setTimeout(D, 800 * (O + 1)));
         }
         if (!E) throw C || new Error("分片上传失败");
-        d.onProgress && d.onProgress(Math.round((f + 1) / L * 100));
+        d.onProgress && d.onProgress(Math.round((f + 1) / A * 100));
       }
-      const x = new FormData();
-      x.append("op", "finish"), x.append("upload_id", O), x.append("lry_csrf_token", n());
-      const A = await p(s("upload_chunk"), x, d.signal);
-      if (A.status !== 1) throw new Error(A.message || "分片合并失败");
-      return b(A);
+      const S = new FormData();
+      S.append("op", "finish"), S.append("upload_id", L), S.append("lry_csrf_token", n());
+      const _ = await m(s("upload_chunk"), S, d.signal);
+      if (_.status !== 1) throw new Error(_.message || "分片合并失败");
+      return b(_);
     },
     /* 在线管理列表(附件表画廊;OSS 模式可用)。返回 { list:[{url,title,mtime}], total } */
     async list(l, y, d) {
-      const u = a("editor/list.html?filetype=" + l + "&start=" + (y || 0)), m = await fetch(u, { headers: { "X-CSRF-TOKEN": n() }, credentials: "same-origin", signal: d }).then(c, () => ({ status: 0, message: "网络异常" }));
-      if (m.status !== 1) throw new Error(m.message || "列表获取失败");
-      return m.data;
+      const u = a("editor/list.html?filetype=" + l + "&start=" + (y || 0)), p = await fetch(u, { headers: { "X-CSRF-TOKEN": n() }, credentials: "same-origin", signal: d }).then(c, () => ({ status: 0, message: "网络异常" }));
+      if (p.status !== 1) throw new Error(p.message || "列表获取失败");
+      return p.data;
     },
     /* 远程图片批量抓取(服务端有 SSRF 防护)。返回 { state, list:[{state,url,source}] } */
     async catch(l, y) {
       const d = new FormData();
-      l.forEach((m) => d.append("source[]", m)), d.append("lry_csrf_token", n());
-      const u = await p(a("editor/catch.html"), d, y);
+      l.forEach((p) => d.append("source[]", p)), d.append("lry_csrf_token", n());
+      const u = await m(a("editor/catch.html"), d, y);
       if (!u || typeof u.state > "u") throw new Error(u && u.message || "抓取失败");
       return u;
     },
@@ -1103,26 +1106,26 @@ function xr(e) {
         signal: d.signal
       });
       if (!u.ok || !u.body) throw new Error("HTTP " + u.status);
-      return Mr(u, { onDelta: d.onDelta, onChunk: d.onChunk });
+      return Er(u, { onDelta: d.onDelta, onChunk: d.onChunk });
     },
     /* 书签卡「获取信息」:端点取 bookmarkMetaUrl / window.RY_BOOKMARK_META_API,都没配时用附件模块的 editor/meta.html。
        12s 超时:这是个附带的联网动作,不该让对话框一直转圈 */
     async bookmarkMeta(l, y) {
       const d = o("bookmarkMetaUrl", "RY_BOOKMARK_META_API") || a("editor/meta.html"), u = new FormData();
       u.append("url", l), u.append("lry_csrf_token", n());
-      const m = new AbortController(), v = setTimeout(() => m.abort(), 12e3), M = () => m.abort();
-      y && (y.aborted ? m.abort() : y.addEventListener("abort", M, { once: !0 }));
+      const p = new AbortController(), M = setTimeout(() => p.abort(), 12e3), v = () => p.abort();
+      y && (y.aborted ? p.abort() : y.addEventListener("abort", v, { once: !0 }));
       try {
-        const O = await (await fetch(d, {
+        const L = await (await fetch(d, {
           method: "POST",
           headers: { "X-CSRF-TOKEN": n() },
           body: u,
           credentials: "same-origin",
-          signal: m.signal
+          signal: p.signal
         })).text();
         let k = null;
         try {
-          k = JSON.parse(O);
+          k = JSON.parse(L);
         } catch {
           k = null;
         }
@@ -1130,37 +1133,37 @@ function xr(e) {
           throw new Error(k && k.message || "抓取失败,请手动填写");
         return k.data;
       } finally {
-        clearTimeout(v), y && y.removeEventListener("abort", M);
+        clearTimeout(M), y && y.removeEventListener("abort", v);
       }
     }
   };
 }
-let Tr = null, Ue = null;
-function yt() {
-  return Ue || (Ue = xr());
+let Cr = null, qe = null;
+function gt() {
+  return qe || (qe = Tr());
 }
-function Sr() {
+function Lr() {
   const e = typeof window < "u" ? window : null, t = e && typeof e.RY_EDITOR_SERVER == "string" ? e.RY_EDITOR_SERVER.replace(/^\/+|\/+$/g, "") : "";
-  return vr === "site" || t ? yt() : mt;
+  return kr === "site" || t ? gt() : yt;
 }
-function Cr(e) {
-  const t = e && e.options && e.options.adapter || Tr || Sr();
+function Ar(e) {
+  const t = e && e.options && e.options.adapter || Cr || Lr();
   if (typeof t == "string") {
-    if (t === "memory") return mt;
-    if (t === "ryphp") return yt();
+    if (t === "memory") return yt;
+    if (t === "ryphp") return gt();
     throw new Error("未知内置适配器:" + t + "(自定义适配器请传对象)");
   }
   return t;
 }
 const ce = Object.freeze({ minBytes: 2 * 1024 * 1024, maxSide: 2560, quality: 0.86 });
-let _e = ce;
-function Lr(e) {
-  _e = e === !1 ? !1 : gt(e);
+let Re = ce;
+function _r(e) {
+  Re = e === !1 ? !1 : wt(e);
 }
-function Ar() {
-  return _e;
+function Rr() {
+  return Re;
 }
-function gt(e) {
+function wt(e) {
   const t = e && typeof e == "object" ? e : {}, r = (o, n, i, a) => {
     const s = Number(o);
     return isFinite(s) && s > 0 ? Math.min(a, Math.max(i, s)) : n;
@@ -1171,35 +1174,35 @@ function gt(e) {
     quality: r(t.quality, ce.quality, 0.3, 1)
   };
 }
-const _r = /^image\/(?:png|jpe?g|webp|bmp|avif)$/i, Rr = /\.(?:png|jpe?g|webp|bmp|avif)$/i, Or = /^image\/(?:png|webp|avif|bmp)$/i;
-function Nr(e, t) {
+const Or = /^image\/(?:png|jpe?g|webp|bmp|avif)$/i, Nr = /\.(?:png|jpe?g|webp|bmp|avif)$/i, Dr = /^image\/(?:png|webp|avif|bmp)$/i;
+function Ir(e, t) {
   if (!t || !e || typeof e != "object") return !1;
   const r = String(e.type || "").toLowerCase(), o = String(e.name || "");
-  return /\.gif$/i.test(o) || r === "image/gif" || /\.svg$/i.test(o) || r === "image/svg+xml" || !(e.size > t.minBytes) ? !1 : _r.test(r) || !r && Rr.test(o);
+  return /\.gif$/i.test(o) || r === "image/gif" || /\.svg$/i.test(o) || r === "image/svg+xml" || !(e.size > t.minBytes) ? !1 : Or.test(r) || !r && Nr.test(o);
 }
-function Dr(e, t) {
+function Pr(e, t) {
   return new Promise((r) => {
     let o = !1;
-    const n = (p) => {
+    const n = (m) => {
       if (o) {
-        if (p && p.close)
+        if (m && m.close)
           try {
-            p.close();
+            m.close();
           } catch {
           }
         return;
       }
-      o = !0, r(p && p.width > 0 && p.height > 0 ? p : null);
-    }, i = setTimeout(() => n(null), t), a = (p) => {
-      clearTimeout(i), n(p);
+      o = !0, r(m && m.width > 0 && m.height > 0 ? m : null);
+    }, i = setTimeout(() => n(null), t), a = (m) => {
+      clearTimeout(i), n(m);
     }, s = () => {
       try {
-        const p = URL.createObjectURL(e), b = new Image();
+        const m = URL.createObjectURL(e), b = new Image();
         b.onload = () => {
-          URL.revokeObjectURL(p), a(b);
+          URL.revokeObjectURL(m), a(b);
         }, b.onerror = () => {
-          URL.revokeObjectURL(p), a(null);
-        }, b.src = p;
+          URL.revokeObjectURL(m), a(null);
+        }, b.src = m;
       } catch {
         a(null);
       }
@@ -1216,11 +1219,11 @@ function Dr(e, t) {
     }
   });
 }
-const wt = /* @__PURE__ */ new WeakMap();
-function Ir(e) {
-  return e && typeof e == "object" && wt.get(e) || null;
+const bt = /* @__PURE__ */ new WeakMap();
+function jr(e) {
+  return e && typeof e == "object" && bt.get(e) || null;
 }
-function Pr(e) {
+function Hr(e) {
   try {
     const t = document.createElement("canvas");
     t.width = 32, t.height = 32;
@@ -1234,9 +1237,9 @@ function Pr(e) {
   }
   return !1;
 }
-async function jr(e, t) {
-  const r = t === void 0 ? _e : t === !1 ? !1 : gt(t);
-  if (!Nr(e, r)) return null;
+async function Br(e, t) {
+  const r = t === void 0 ? Re : t === !1 ? !1 : wt(t);
+  if (!Ir(e, r)) return null;
   let o;
   try {
     o = document.createElement("canvas");
@@ -1245,18 +1248,18 @@ async function jr(e, t) {
   }
   const n = typeof o.getContext == "function" ? o.getContext("2d") : null;
   if (!n || typeof o.toBlob != "function") return null;
-  const i = await Dr(e, 15e3);
+  const i = await Pr(e, 15e3);
   if (!i) return null;
   try {
-    const a = i.width, s = i.height, c = Math.min(1, r.maxSide / Math.max(a, s)), p = Math.max(1, Math.round(a * c)), b = Math.max(1, Math.round(s * c));
-    o.width = p, o.height = b, n.imageSmoothingEnabled = !0, "imageSmoothingQuality" in n && (n.imageSmoothingQuality = "high"), n.drawImage(i, 0, 0, p, b);
+    const a = i.width, s = i.height, c = Math.min(1, r.maxSide / Math.max(a, s)), m = Math.max(1, Math.round(a * c)), b = Math.max(1, Math.round(s * c));
+    o.width = m, o.height = b, n.imageSmoothingEnabled = !0, "imageSmoothingQuality" in n && (n.imageSmoothingQuality = "high"), n.drawImage(i, 0, 0, m, b);
     let l = "image/jpeg";
     const y = /\.(?:png|webp|avif|bmp|gif)$/i.test(String(e.name || ""));
-    (Or.test(String(e.type || "").toLowerCase()) || y || Pr(i)) && (l = String(o.toDataURL("image/webp")).indexOf("data:image/webp") === 0 ? "image/webp" : "image/png");
-    const d = await new Promise((M) => o.toBlob(M, l, l === "image/png" ? void 0 : r.quality));
+    (Dr.test(String(e.type || "").toLowerCase()) || y || Hr(i)) && (l = String(o.toDataURL("image/webp")).indexOf("data:image/webp") === 0 ? "image/webp" : "image/png");
+    const d = await new Promise((v) => o.toBlob(v, l, l === "image/png" ? void 0 : r.quality));
     if (!d || !d.size || d.size >= e.size) return null;
-    const u = l === "image/jpeg" ? ".jpg" : l === "image/webp" ? ".webp" : ".png", m = String(e.name || "image").replace(/\.[^.]+$/, "") || "image", v = new File([d], m + u, { type: l, lastModified: Date.now() });
-    return wt.set(v, { before: e.size, after: d.size, width: p, height: b }), v;
+    const u = l === "image/jpeg" ? ".jpg" : l === "image/webp" ? ".webp" : ".png", p = String(e.name || "image").replace(/\.[^.]+$/, "") || "image", M = new File([d], p + u, { type: l, lastModified: Date.now() });
+    return bt.set(M, { before: e.size, after: d.size, width: m, height: b }), M;
   } catch {
     return null;
   } finally {
@@ -1267,26 +1270,26 @@ async function jr(e, t) {
       }
   }
 }
-const Hr = "ryPasteKeep", Br = 5 * 1024 * 1024;
-async function Te(e, t = {}, r = null) {
+const zr = "ryPasteKeep", Fr = 5 * 1024 * 1024;
+async function Se(e, t = {}, r = null) {
   const o = t.filetype || (/\.(png|jpe?g|gif|bmp|webp|avif|svg)$/i.test(e.name) ? 1 : 2), n = t.compress !== void 0 ? t.compress : r && r.options && r.options._compressCfg !== void 0 ? r.options._compressCfg : void 0, i = e;
-  e = o === 1 && await jr(e, n) || e;
-  const a = e === i ? null : Ir(e);
+  e = o === 1 && await Br(e, n) || e;
+  const a = e === i ? null : jr(e);
   if (t.signal && t.signal.aborted) {
     const c = new Error("上传已取消");
     throw c.name = "AbortError", c;
   }
-  const s = Cr(r);
-  return s.uploadChunk && e.size > Br ? qe(await s.uploadChunk(e, { filetype: o, module: t.module, onProgress: t.onProgress, signal: t.signal }), a) : qe(zr(await s.upload(e, t.onProgress, { filetype: o, module: t.module || "", signal: t.signal })), a);
+  const s = Ar(r);
+  return s.uploadChunk && e.size > Fr ? Ve(await s.uploadChunk(e, { filetype: o, module: t.module, onProgress: t.onProgress, signal: t.signal }), a) : Ve(Ur(await s.upload(e, t.onProgress, { filetype: o, module: t.module || "", signal: t.signal })), a);
 }
-function qe(e, t) {
+function Ve(e, t) {
   return t && e && typeof e == "object" ? Object.assign({}, e, { compressed: t }) : e;
 }
-function zr(e) {
+function Ur(e) {
   if (!e || typeof e.url != "string" || !e.url.trim()) throw new Error("上传接口未返回文件地址");
   return e;
 }
-function Fr(e, t) {
+function qr(e, t) {
   if (!e || e.isDestroyed || !t || !t.size) return 0;
   let r = 0;
   return e.chain().command(({ tr: o }) => {
@@ -1294,23 +1297,23 @@ function Fr(e, t) {
     return o.doc.descendants((i, a) => {
       const s = i.type.name === "image" && t.get(i.attrs.src);
       s && (o.setNodeMarkup(a, null, { ...i.attrs, src: s }), n = !0, r++);
-    }), n && o.setMeta(Hr, !0), n;
+    }), n && o.setMeta(zr, !0), n;
   }).run(), r;
 }
-function Ve(e) {
+function Ke(e) {
   return e ? (e.type || "").indexOf("image/") === 0 || /\.(png|jpe?g|gif|bmp|webp|avif|svg)$/i.test(e.name || "") : !1;
 }
-const Ke = { done: "☑", todo: "☐" };
-function Ur(e) {
+const Ye = { done: "☑", todo: "☐" };
+function Vr(e) {
   const t = !!e;
   return [
     "li",
     { class: "ry-task-item" + (t ? " ry-task-done" : "") },
-    ["span", { class: "ry-task-check" }, t ? Ke.done : Ke.todo],
+    ["span", { class: "ry-task-check" }, t ? Ye.done : Ye.todo],
     ["div", { class: "ry-task-body" }, 0]
   ];
 }
-const qr = _t.extend({
+const Kr = Rt.extend({
   parseHTML() {
     return [
       /* priority 压过 bulletList 的裸 ul 规则(PM 不按 CSS 特异性排序) */
@@ -1323,7 +1326,7 @@ const qr = _t.extend({
     const t = { ...e };
     return delete t["data-type"], t.class = "ry-task", ["ul", t, 0];
   }
-}), Vr = Rt.extend({
+}), Yr = Ot.extend({
   /* nested:true → content 'paragraph block*',与序列化的 div 容器吻合(官方亦如此) */
   addOptions() {
     return { ...this.parent ? this.parent() : {}, nested: !0 };
@@ -1357,95 +1360,103 @@ const qr = _t.extend({
     ];
   },
   renderHTML({ node: e }) {
-    return Ur(e.attrs.checked);
+    return Vr(e.attrs.checked);
   }
 });
-function Kr(e, t, r) {
+function $e(e) {
+  const t = String(e ?? "");
+  return (typeof t.normalize == "function" ? t.normalize("NFKD") : t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+}
+function $r(e, t) {
+  const r = $e(e), o = t == null ? "" : String(t);
+  return r ? !o.trim() || $e(o).includes(r) ? o || String(e) : String(e) + ", " + o : o;
+}
+function Wr(e, t, r) {
   if (t = t || [], !t.length) return () => {
   };
-  const o = e.editor, n = _("div", { class: "ry-bubble" });
-  n.addEventListener("mousedown", (m) => m.preventDefault());
+  const o = e.editor, n = R("div", { class: "ry-bubble" });
+  n.addEventListener("mousedown", (p) => p.preventDefault());
   const i = [], a = [], s = [];
   let c = null;
-  t.forEach((m) => {
-    if (m === "|") {
-      c = _("span", { class: "ry-bubble-sep" }), n.appendChild(c);
+  t.forEach((p) => {
+    if (p === "|") {
+      c = R("span", { class: "ry-bubble-sep" }), n.appendChild(c);
       return;
     }
     c = null;
-    const v = m.label ? _("span", { class: "ry-bubble-label" }, $(typeof m.label == "function" ? m.label(o) : m.label)) : null, M = _("button", {
+    const M = p.label ? R("span", { class: "ry-bubble-label" }, B(typeof p.label == "function" ? p.label(o) : p.label)) : null, v = () => M ? $r(P(B(typeof p.label == "function" ? p.label(o) : p.label)), P(B(p.title))) : P(B(p.title)), x = R("button", {
       type: "button",
-      class: "ry-bubble-btn" + (m.label ? " ry-bubble-txt" : ""),
-      title: $(m.title),
-      "aria-label": $(m.title),
-      onclick: (T) => {
-        T.preventDefault();
+      class: "ry-bubble-btn" + (p.label ? " ry-bubble-txt" : ""),
+      title: B(p.title),
+      "aria-label": M ? U(v) : B(p.title),
+      onclick: (L) => {
+        L.preventDefault();
         try {
-          m.run(o, e, M);
-        } catch (O) {
-          console.error("[ry-editor] bubble 命令异常", O);
+          p.run(o, e, x);
+        } catch (k) {
+          console.error("[ry-editor] bubble 命令异常", k);
         }
         b();
       }
-    }, m.icon ? _("span", { class: "ry-bubble-icon", html: pt[m.icon] || "" }) : null, v);
-    m.active && i.push({ btn: M, active: m.active }), s.push({ btn: M, gate: typeof m.when == "function" ? m.when : null, sep: c }), typeof m.label == "function" && v && a.push({ span: v, fn: m.label }), n.appendChild(M);
-  }), n.style.display = "none", l(), Ae(n, e), (e.options.doc || document).body.appendChild(n);
-  function p() {
-    const m = window.getSelection();
-    if (!m || !m.rangeCount) {
+    }, p.icon ? R("span", { class: "ry-bubble-icon", html: mt[p.icon] || "" }) : null, M);
+    p.active && i.push({ btn: x, active: p.active }), s.push({ btn: x, gate: typeof p.when == "function" ? p.when : null, sep: c }), typeof p.label == "function" && M && a.push({ span: M, fn: p.label, btn: x, nameOf: v }), n.appendChild(x);
+  }), n.style.display = "none", l(), _e(n, e), (e.options.doc || document).body.appendChild(n);
+  function m() {
+    const p = window.getSelection();
+    if (!p || !p.rangeCount) {
       n.style.display = "none";
       return;
     }
-    const v = m.getRangeAt(0).getBoundingClientRect();
-    if (!v || !v.width && !v.height) {
+    const M = p.getRangeAt(0).getBoundingClientRect();
+    if (!M || !M.width && !M.height) {
       n.style.display = "none";
       return;
     }
-    const M = n.offsetWidth || 200;
-    let T = v.left + v.width / 2 - M / 2;
-    T = Math.max(8, Math.min(T, window.innerWidth - M - 8)), n.style.left = T + "px";
-    const O = v.top - (n.offsetHeight || 32) - 8, k = v.bottom + 8, L = e.wrapper.querySelector(".ry-editor-content, .ry-lite-content"), w = Math.max(8, se() + 4, L ? L.getBoundingClientRect().top + 4 : 8);
-    n.style.top = (O >= w ? O : k + (n.offsetHeight || 32) <= window.innerHeight - 8 ? k : w) + "px";
+    const v = n.offsetWidth || 200;
+    let x = M.left + M.width / 2 - v / 2;
+    x = Math.max(8, Math.min(x, window.innerWidth - v - 8)), n.style.left = x + "px";
+    const L = M.top - (n.offsetHeight || 32) - 8, k = M.bottom + 8, A = e.wrapper.querySelector(".ry-editor-content, .ry-lite-content"), w = Math.max(8, se() + 4, A ? A.getBoundingClientRect().top + 4 : 8);
+    n.style.top = (L >= w ? L : k + (n.offsetHeight || 32) <= window.innerHeight - 8 ? k : w) + "px";
   }
   function b() {
-    i.forEach(({ btn: m, active: v }) => {
-      const M = typeof v == "function" ? !!v(o) : o.isActive(v);
-      m.classList.toggle("ry-bubble-on", M), m.setAttribute("aria-pressed", M ? "true" : "false");
-    }), a.forEach(({ span: m, fn: v }) => {
-      const M = $(v(o)), T = String(K(M));
-      m.textContent !== T && ot(m, "textContent", M);
+    i.forEach(({ btn: p, active: M }) => {
+      const v = typeof M == "function" ? !!M(o) : o.isActive(M);
+      p.classList.toggle("ry-bubble-on", v), p.setAttribute("aria-pressed", v ? "true" : "false");
+    }), a.forEach(({ span: p, fn: M, btn: v, nameOf: x }) => {
+      const L = B(M(o)), k = String(P(L));
+      p.textContent !== k && (it(p, "textContent", L), qt(v, "aria-label", U(x)));
     });
   }
   function l() {
-    s.forEach(({ btn: m, gate: v, sep: M }) => {
-      let T = !0;
+    s.forEach(({ btn: p, gate: M, sep: v }) => {
+      let x = !0;
       try {
-        T = !v || !!v(e);
+        x = !M || !!M(e);
       } catch {
-        T = !0;
+        x = !0;
       }
-      m.hidden = !T, M && (M.hidden = !T);
+      p.hidden = !x, v && (v.hidden = !x);
     });
   }
   function y() {
-    const { empty: m } = o.state.selection, v = r;
-    if (l(), m || !o.isFocused || v) {
+    const { empty: p } = o.state.selection, M = r;
+    if (l(), p || !o.isFocused || M) {
       n.style.display = "none";
       return;
     }
-    b(), n.style.display = "flex", p();
+    b(), n.style.display = "flex", m();
   }
   const d = () => {
     n.style.display = "none";
   }, u = () => {
-    n.style.display !== "none" && p();
+    n.style.display !== "none" && m();
   };
   return o.on("selectionUpdate", y), o.on("transaction", y), o.on("blur", d), window.addEventListener("scroll", u, !0), window.addEventListener("resize", u), () => {
     o.off("selectionUpdate", y), o.off("transaction", y), o.off("blur", d), window.removeEventListener("scroll", u, !0), window.removeEventListener("resize", u), n.parentNode && n.parentNode.removeChild(n);
   };
 }
-const Yr = /^(?:HTML|HEAD|BODY|TITLE|BASE|LINK|META|STYLE|SCRIPT|NOSCRIPT)$/i;
-function Ye(e, t, r) {
+const Jr = /^(?:HTML|HEAD|BODY|TITLE|BASE|LINK|META|STYLE|SCRIPT|NOSCRIPT)$/i;
+function We(e, t, r) {
   try {
     const n = e.querySelector(t);
     if (n) return n;
@@ -1456,12 +1467,12 @@ function Ye(e, t, r) {
     if (o[n].name === r) return o[n];
   return null;
 }
-function $e(e, t, r) {
+function Je(e, t, r) {
   if (!e) return null;
   if (typeof e != "string") return e;
   const o = String(e), n = 'textarea[name="' + o.replace(/(["\\])/g, "\\$1") + '"]';
   if (r) {
-    const a = Ye(t, n, o);
+    const a = We(t, n, o);
     if (a) return a;
   }
   let i = null;
@@ -1470,12 +1481,12 @@ function $e(e, t, r) {
   } catch {
     i = null;
   }
-  return i ? r ? /^(?:TEXTAREA|INPUT)$/.test(i.tagName) ? i : null : Yr.test(i.tagName) || i === t.documentElement || i === t.body ? null : i : r ? Ye(t, n, o) : null;
+  return i ? r ? /^(?:TEXTAREA|INPUT)$/.test(i.tagName) ? i : null : Jr.test(i.tagName) || i === t.documentElement || i === t.body ? null : i : r ? We(t, n, o) : null;
 }
-function $r(e) {
+function Xr(e) {
   return !!String(e || "").replace(/<p>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>/gi, "").trim();
 }
-function Wr(e) {
+function Gr(e) {
   let t = !1;
   const r = (o) => {
     o.forEach((n) => {
@@ -1497,7 +1508,7 @@ function Wr(e) {
   return r(e), t;
 }
 const he = /* @__PURE__ */ new WeakMap();
-function Jr(e, t) {
+function Zr(e, t) {
   let r = he.get(e);
   if (!r) {
     const o = Object.prototype.hasOwnProperty.call(e, "submit"), n = e.submit;
@@ -1517,11 +1528,11 @@ function Jr(e, t) {
   }
   r.flushers.add(t);
 }
-function Xr(e, t) {
+function Qr(e, t) {
   const r = he.get(e);
   r && (r.flushers.delete(t), !r.flushers.size && (he.delete(e), e.submit && e.submit._ryHook && r.restore()));
 }
-const Se = 2, Gr = [
+const Te = 2, en = [
   "ryToc",
   "ryPageBreak",
   "codeBlock",
@@ -1550,21 +1561,21 @@ const Se = 2, Gr = [
   "ryIframe",
   "ryAttachment",
   "ryAnchor"
-], Zr = new Set(Gr);
-function Qr(e) {
+], tn = new Set(en);
+function rn(e) {
   const t = {}, r = [], o = /* @__PURE__ */ new Set(), n = (i) => {
     if (!i || typeof i != "object") return;
     const a = i.type;
-    typeof a == "string" && Zr.has(a) && (t[a] = (t[a] || 0) + 1, o.has(a) || (o.add(a), r.push(a))), Array.isArray(i.content) && i.content.forEach(n);
+    typeof a == "string" && tn.has(a) && (t[a] = (t[a] || 0) + 1, o.has(a) || (o.add(a), r.push(a))), Array.isArray(i.content) && i.content.forEach(n);
   };
-  return n(e), { schemaVersion: Se, blocks: r, counts: t };
+  return n(e), { schemaVersion: Te, blocks: r, counts: t };
 }
 function Ce(e) {
   return !e || typeof e != "object" || (typeof e.type == "string" && /^lry[A-Z]/.test(e.type) && (e.type = "ry" + e.type.slice(3)), e.attrs && typeof e.attrs == "object" && (["cls", "class", "cssClass"].forEach((t) => {
     typeof e.attrs[t] == "string" && e.attrs[t].indexOf("lry-") !== -1 && (e.attrs[t] = e.attrs[t].replace(/\blry-/g, "ry-"));
   }), typeof e.attrs.style == "string" && e.attrs.style.indexOf("--lrye-") !== -1 && (e.attrs.style = e.attrs.style.replace(/--lrye-/g, "--rye-"))), Array.isArray(e.marks) && e.marks.forEach(Ce), Array.isArray(e.content) && e.content.forEach(Ce)), e;
 }
-function en(e) {
+function nn(e) {
   let t = e;
   if (typeof t == "string")
     try {
@@ -1573,14 +1584,14 @@ function en(e) {
       throw new Error("[ry-editor] setJSON:不是合法的 JSON 字符串");
     }
   if (!t || typeof t != "object") throw new Error("[ry-editor] setJSON 需要传入文档对象或 JSON 字符串");
-  if (t.schemaVersion !== void 0 && Number(t.schemaVersion) > Se)
-    throw new Error("[ry-editor] 文档的契约版本(" + t.schemaVersion + ")高于当前编辑器支持的(" + Se + "),请升级编辑器");
+  if (t.schemaVersion !== void 0 && Number(t.schemaVersion) > Te)
+    throw new Error("[ry-editor] 文档的契约版本(" + t.schemaVersion + ")高于当前编辑器支持的(" + Te + "),请升级编辑器");
   const r = t.doc && typeof t.doc == "object" ? t.doc : t;
   if (r.type !== "doc" || !Array.isArray(r.content))
     throw new Error('[ry-editor] setJSON:文档要有 type:"doc" 与 content 数组');
   return Ce({ type: "doc", content: r.content });
 }
-function tn(e) {
+function on(e) {
   const t = e.getData("text/plain"), r = e.getData("text/html");
   return !((t || "").trim() || (r || "").replace(/<[^>]+>/g, "").trim());
 }
@@ -1595,15 +1606,15 @@ function oe(e) {
   }), r.innerHTML;
 }
 function Le(e, t) {
-  const r = t.editor, o = r.getAttributes("link"), n = _("input", {
+  const r = t.editor, o = r.getAttributes("link"), n = R("input", {
     type: "text",
     class: "ry-input ry-lite-link-input",
     placeholder: "https://…",
     value: o.href || ""
   }), i = () => {
-    const a = lr(n.value);
+    const a = ur(n.value);
     if (a.error) {
-      z(a.error, "error");
+      V(a.error, "error");
       return;
     }
     const s = a.href;
@@ -1611,23 +1622,23 @@ function Le(e, t) {
       type: "text",
       text: s,
       marks: [{ type: "link", attrs: { href: s, target: "_blank", rel: "noopener" } }]
-    }).run() : r.chain().focus().extendMarkRange("link").setLink({ href: s, target: "_blank", rel: "noopener" }).run(), H();
+    }).run() : r.chain().focus().extendMarkRange("link").setLink({ href: s, target: "_blank", rel: "noopener" }).run(), z();
   };
   n.addEventListener("keydown", (a) => {
     a.key === "Enter" && (a.preventDefault(), i());
-  }), ut(e, _(
+  }), ft(e, R(
     "div",
     { class: "ry-lite-link" },
     n,
-    _("button", { type: "button", class: "ry-btn ry-btn-primary", onclick: i }, W("确定")),
-    o.href ? _("button", { type: "button", class: "ry-btn", onclick: () => {
-      r.chain().focus().extendMarkRange("link").unsetLink().run(), H();
-    } }, W("移除")) : null
+    R("button", { type: "button", class: "ry-btn ry-btn-primary", onclick: i }, U("确定")),
+    o.href ? R("button", { type: "button", class: "ry-btn", onclick: () => {
+      r.chain().focus().extendMarkRange("link").unsetLink().run(), z();
+    } }, U("移除")) : null
   ), { className: "ry-lite-link-pop" }), setTimeout(() => n.focus(), 60);
 }
-function rn(e, t) {
+function an(e, t) {
   if (e && e.dataset && e.dataset.ryUploading === "1") return;
-  const r = _("input", { type: "file", accept: "image/*", style: "display:none" });
+  const r = R("input", { type: "file", accept: "image/*", style: "display:none" });
   let o = !1;
   const n = () => {
     o || (o = !0, r.remove());
@@ -1636,15 +1647,15 @@ function rn(e, t) {
     const a = r.files && r.files[0];
     if (n(), !!a) {
       if (!/\.(png|jpe?g|gif|bmp|webp|avif)$/i.test(a.name)) {
-        z(S("仅支持图片文件(png/jpg/gif/webp 等)"), "error");
+        V(T("仅支持图片文件(png/jpg/gif/webp 等)"), "error");
         return;
       }
       e && e.dataset && (e.dataset.ryUploading = "1");
       try {
-        const s = await Te(a, { filetype: 1, module: t.options.module || "" }, t);
+        const s = await Se(a, { filetype: 1, module: t.options.module || "" }, t);
         t.insertHtml('<img src="' + String(s.url).replace(/"/g, "%22") + '" alt="图片">'), t.editor.commands.focus();
       } catch (s) {
-        z(s && s.message || S("图片上传失败"), "error");
+        V(s && s.message || T("图片上传失败"), "error");
       } finally {
         e && e.dataset && delete e.dataset.ryUploading;
       }
@@ -1673,83 +1684,83 @@ const ie = [
   { cmd: "toggleOrderedList", icon: "orderedlist", title: "有序列表", active: "orderedList" },
   { cmd: "toggleTaskList", icon: "checklist", title: "待办清单", active: "taskList" },
   "|",
-  { icon: "emotion", title: "表情", open: (e, t) => fr(e, t) },
+  { icon: "emotion", title: "表情", open: (e, t) => pr(e, t) },
   "|",
   { cmd: "unsetAllMarks", icon: "removeformat", title: "清除格式" }
-], nn = { icon: "image", title: "插入图片", open: rn };
-function on(e) {
+], sn = { icon: "image", title: "插入图片", open: an };
+function cn(e) {
   const t = e.wrapper.querySelector(".ry-lite-toolbar");
   if (!t) return;
   const r = e.editor, o = [], n = ie.findIndex((s) => s && s.icon === "emotion");
-  (e.options.images && n >= 0 ? ie.slice(0, n).concat([nn], ie.slice(n)) : ie).forEach((s) => {
+  (e.options.images && n >= 0 ? ie.slice(0, n).concat([sn], ie.slice(n)) : ie).forEach((s) => {
     if (s === "|") {
-      t.appendChild(_("span", { class: "ry-toolbar-sep", role: "separator" }));
+      t.appendChild(R("span", { class: "ry-toolbar-sep", role: "separator" }));
       return;
     }
-    const c = _("button", {
+    const c = R("button", {
       type: "button",
       class: "ry-tool-btn",
       "data-cmd": s.cmd || s.icon,
-      title: $(s.title),
-      "aria-label": $(s.title),
-      onclick: (p) => {
+      title: B(s.title),
+      "aria-label": B(s.title),
+      onclick: (m) => {
         if (s.open) {
-          s.open(p.currentTarget, e);
+          s.open(m.currentTarget, e);
           return;
         }
         r.chain().focus()[s.cmd]().run();
       }
-    }, _("span", { class: "ry-tool-icon", html: pt[s.icon] || "" }));
+    }, R("span", { class: "ry-tool-icon", html: mt[s.icon] || "" }));
     s.active && o.push({ btn: c, name: s.active }), t.appendChild(c);
   });
   const a = () => o.forEach(({ btn: s, name: c }) => {
-    const p = r.isActive(c);
-    s.classList.toggle("ry-btn-tool-active", p), s.setAttribute("aria-pressed", p ? "true" : "false");
+    const m = r.isActive(c);
+    s.classList.toggle("ry-btn-tool-active", m), s.setAttribute("aria-pressed", m ? "true" : "false");
   });
-  r.on("selectionUpdate", a), r.on("transaction", a), a(), Gt(t, W("快捷工具栏"));
+  r.on("selectionUpdate", a), r.on("transaction", a), a(), Qt(t, U("快捷工具栏"));
 }
-function an(e) {
+function ln(e) {
   const t = e.wrapper.querySelector(".ry-lite-count");
   if (!t) return;
   const r = e.options.maximumWords, o = () => {
     const n = e.editor.storage.characterCount ? e.editor.storage.characterCount.characters() : 0;
-    ot(t, "textContent", W(() => {
+    it(t, "textContent", U(() => {
       const i = e.editor.storage.characterCount ? e.editor.storage.characterCount.characters() : 0;
-      return r ? i + " / " + r : S("{n} 字", { n: i });
+      return r ? i + " / " + r : T("{n} 字", { n: i });
     }), e), t.classList.toggle("ry-wc-over", !!r && n > r);
   };
   e.editor.on("update", o), o();
 }
-const q = /* @__PURE__ */ new Map(), ye = /* @__PURE__ */ new WeakMap(), sn = typeof __RY_FORMAT__ > "u";
-Nt((e) => sn ? import("./chunks/en-US-CLbmgYAa.js").then((t) => {
+const $ = /* @__PURE__ */ new Map(), ye = /* @__PURE__ */ new WeakMap(), dn = typeof __RY_FORMAT__ > "u";
+Dt((e) => dn ? import("./chunks/en-US-CoSIdAD5.js").then((t) => {
   pe("en-US", t.default);
-}) : sr(ht(cr() + "dist/locales/en-US.js"), 3e4));
-Dt(() => {
-  q.forEach((e) => {
-    e._destroyed || Re(e, e.editor);
+}) : lr(pt(dr() + "dist/locales/en-US.js"), 3e4));
+It(() => {
+  $.forEach((e) => {
+    e._destroyed || Oe(e, e.editor);
   });
 });
-function Re(e, t) {
+function Oe(e, t) {
   if (!(!e || e._destroyed || !t || t.isDestroyed || !t.view || t.view.isDestroyed))
     try {
       t.view.dispatch(t.state.tr.setMeta("ryLocale", j(e) || X()));
     } catch {
     }
 }
-function We(e) {
+function Xe(e) {
   const t = e && e.editor;
   if (!t || t.isDestroyed || !t.view || !t.view.dom) return;
-  const r = e.options || {}, o = j(e) || X(), n = r.readonly === !0 ? S("正文(只读)", null, o) : t.isEmpty ? S(r.placeholder || "请输入内容…", null, o) : S("正文编辑区", null, o);
+  const r = e.options || {}, o = j(e) || X(), n = r.readonly === !0 ? T("正文(只读)", null, o) : t.isEmpty ? T(r.placeholder || "请输入内容…", null, o) : T("正文编辑区", null, o);
   t.view.dom.setAttribute("aria-label", n);
 }
-function bt(e) {
+function Mt(e) {
   if (!e || typeof e != "object") throw new Error("[ry-editor-lite] create 需要传入配置对象");
   e = Object.assign({}, e);
-  const t = B(e.locale || typeof window < "u" && window.RY_EDITOR_DEFAULTS && window.RY_EDITOR_DEFAULTS.locale);
-  Lr(e.compressImage), e._compressCfg = Ar();
-  const r = e.doc || document, o = $e(e.mount || e.element, r);
+  const t = q(e.locale || typeof window < "u" && window.RY_EDITOR_DEFAULTS && window.RY_EDITOR_DEFAULTS.locale);
+  _r(e.compressImage), e._compressCfg = Rr();
+  const r = e.doc || document, o = Je(e.mount || e.element, r);
   if (!o) throw new Error("[ry-editor-lite] mount 元素不存在");
-  let n = $e(e.textarea, r, !0);
+  let n = Je(e.textarea, r, !0);
   const i = e.readonly === !0, a = r.createElement("div");
   a.className = "ry-lite" + (i ? " ry-lite-readonly" : "") + (e.className ? " " + e.className : ""), a.setAttribute("data-ry-theme", Ee(e.theme));
   const s = parseInt(e.height, 10) || 140;
@@ -1760,20 +1771,20 @@ function bt(e) {
   ].join(""), o.tagName === "TEXTAREA" ? (n = n || o, o.parentNode.insertBefore(a, o)) : o.appendChild(a), n || (n = r.createElement("textarea"), n.name = e.textarea || e.name || "content", n.style.display = "none", a.parentNode.insertBefore(n, a.nextSibling));
   let c = ye.get(n);
   c || (c = { display: n.style.display, required: n.hasAttribute("required"), users: 0 }, ye.set(n, c)), c.users++;
-  const p = c.display, b = c.required;
+  const m = c.display, b = c.required;
   n.style.display = "none", n.classList.add("ry-editor-field"), n.removeAttribute("required"), n.setAttribute("data-ry-lite", "1");
   const l = () => {
-    --c.users > 0 || (ye.delete(n), n.style.display = p || "", n.classList.remove("ry-editor-field"), n.removeAttribute("data-ry-lite"), b && n.setAttribute("required", ""));
+    --c.users > 0 || (ye.delete(n), n.style.display = m || "", n.classList.remove("ry-editor-field"), n.removeAttribute("data-ry-lite"), b && n.setAttribute("required", ""));
   }, y = n.name || e.name;
-  let d = null, u = null, m = null;
+  let d = null, u = null, p = null;
   try {
-    return v();
-  } catch (M) {
-    if (m)
+    return M();
+  } catch (v) {
+    if (p)
       try {
-        m(!0);
-      } catch (T) {
-        console.error("[ry-editor-lite] 装配失败回滚时出错", T);
+        p(!0);
+      } catch (x) {
+        console.error("[ry-editor-lite] 装配失败回滚时出错", x);
       }
     else {
       try {
@@ -1782,10 +1793,10 @@ function bt(e) {
       }
       a.parentNode && a.parentNode.removeChild(a), l();
     }
-    throw M;
+    throw v;
   }
-  function v() {
-    d = new vt({
+  function M() {
+    d = new Et({
       element: a.querySelector(".ry-lite-content"),
       extensions: [
         Tt.configure({
@@ -1799,24 +1810,24 @@ function bt(e) {
           trailingNode: !1
           /* 与 full 版同因:保证 roundtrip 幂等 */
         }),
-        Lt.configure({
+        At.configure({
           openOnClick: !1,
           autolink: !0,
           defaultProtocol: "https",
-          shouldAutoLink: ur,
+          shouldAutoLink: hr,
           HTMLAttributes: { rel: null, target: null }
         }),
         /* 待办清单(2026-11-21):契约序列化同 full 版(ul.ry-task + ☑/☐ 字符),
            评论/留言侧服务端剥 class 后字符仍在,语义不损 */
-        qr,
-        Vr,
+        Kr,
+        Yr,
         /* 贴图(2026-11-21):仅 images:true 时注册;未注册时粘贴图片按 schema 丢弃(与旧版一致)。
            开了贴图就放行 data: 地址的栅格图(2026-12-08 审计):聊天工具 / 截图应用复制出来的图文混排里,
            图片是 data: 地址——以前直接被丢掉,图整张消失、也没有任何提示;现在先让它进文档,粘贴后延迟转存 */
-        e.images ? At.configure({ inline: !1, allowBase64: !0 }) : null,
-        St.configure({ limit: e.maximumWords || null }),
+        e.images ? _t.configure({ inline: !1, allowBase64: !0 }) : null,
+        Ct.configure({ limit: e.maximumWords || null }),
         /* 占位提示跟这个实例的界面语言走;用函数形式是为了切换语言后随装饰重算(实例的当前语言从 editor.ryInst 取,与 full 版同口径) */
-        Ct.configure({ placeholder: ({ editor: f }) => S(e.placeholder || "请输入内容…", null, j(f.ryInst) || t || X()) })
+        Lt.configure({ placeholder: ({ editor: f }) => T(e.placeholder || "请输入内容…", null, j(f.ryInst) || t || X()) })
       ].filter(Boolean),
       /* 初值:传了 value 就用它(数字 0 也是内容),不传或传空串才取正文域(full 版同款,2026-12-12 审计) */
       content: oe(String(e.value === void 0 || e.value === "" ? n.value || "" : e.value)),
@@ -1824,14 +1835,14 @@ function bt(e) {
       editorProps: {
         /* 基础样式内联防 iOS 聚焦缩放(同 full 版) */
         /* 无障碍(2026-12-15):编辑区是可多行的文本框,名字随空不空变(见 syncAriaLabel) */
-        attributes: { class: "ry-lite-prose", style: "font-size:16px", role: "textbox", "aria-multiline": "true", "aria-label": S(e.placeholder || "请输入内容…", null, t) },
+        attributes: { class: "ry-lite-prose", style: "font-size:16px", role: "textbox", "aria-multiline": "true", "aria-label": T(e.placeholder || "请输入内容…", null, t) },
         /* 任务清单粘贴两条(与 full 版同,2026-12-08 审计):
            ① 别处复制的 li.task-list-item + 勾选框先归一成契约形态(否则勾选态全丢);
            ② 片段第一个块是列表时不让开头敞开(否则第一项的文字被并进光标所在段落、这一项消失) */
         transformPastedHTML(f) {
           if (f.indexOf("task-list-item") < 0 && !/data-type="taskList"/i.test(f)) return f;
           try {
-            return Ot(f);
+            return Nt(f);
           } catch {
             return f;
           }
@@ -1840,99 +1851,99 @@ function bt(e) {
           const E = f.content.firstChild;
           if (!E || !f.openStart || !/^(taskList|bulletList|orderedList)$/.test(E.type.name)) return f;
           const { $from: C } = g.state.selection;
-          return C.depth > 1 && C.node(C.depth - 1).type.name === "listItem" ? f : new kt(f.content, 0, f.openEnd);
+          return C.depth > 1 && C.node(C.depth - 1).type.name === "listItem" ? f : new xt(f.content, 0, f.openEnd);
         },
         /* 粘贴 / 拖入图片文件即上传(2026-12-08 审计,images:true 时;此前只有工具栏按钮,
            评论框里贴截图没有任何反应)。只接"纯文件"剪贴板——截图、从文件管理器复制;
            同时带着文字的剪贴板(图文混排)走正常粘贴 */
         handlePaste(f, g) {
           if (!e.images || i) return !1;
-          const E = g.clipboardData, C = E && E.files ? [...E.files].filter((R) => Ve(R)) : [];
-          return !C.length || !tn(E) ? (setTimeout(T, 60), !1) : (g.preventDefault(), O(C), !0);
+          const E = g.clipboardData, C = E && E.files ? [...E.files].filter((O) => Ke(O)) : [];
+          return !C.length || !on(E) ? (setTimeout(x, 60), !1) : (g.preventDefault(), L(C), !0);
         },
         /* 拖入文件:只要是文件就得拦下浏览器的默认行为——否则浏览器离开当前页去打开这个文件,
            正在写的评论没了(full 版 2026-12-08 已修,lite 一直没同步;2026-12-12 审计)。
            不接收的(非图片 / images 关闭 / 只读实例)拦下后提示一句,不上传 */
         handleDrop(f, g, E, C) {
-          const R = g.dataTransfer, D = R && R.files ? [...R.files] : [];
+          const O = g.dataTransfer, D = O && O.files ? [...O.files] : [];
           if (!D.length) return !1;
           if (g.preventDefault(), i || C) return !0;
-          const Y = D.filter((J) => Ve(J));
-          if (!e.images || !Y.length)
-            return e.images && z(S("留言框仅支持拖入图片文件(png/jpg/gif/webp 等)"), "error"), !0;
+          const W = D.filter((J) => Ke(J));
+          if (!e.images || !W.length)
+            return e.images && V(T("留言框仅支持拖入图片文件(png/jpg/gif/webp 等)"), "error"), !0;
           try {
             const J = f.posAtCoords({ left: g.clientX, top: g.clientY });
             J && typeof J.pos == "number" && d.chain().command(({ tr: me }) => {
-              const Oe = me.doc.resolve(Math.min(Math.max(J.pos, 0), me.doc.content.size));
-              return me.setSelection(xt.between(Oe, Oe)), !0;
+              const Ne = me.doc.resolve(Math.min(Math.max(J.pos, 0), me.doc.content.size));
+              return me.setSelection(St.between(Ne, Ne)), !0;
             }).run();
           } catch {
           }
-          return O(Y), !0;
+          return L(W), !0;
         }
       }
     }), i && d.view.dom.addEventListener("drop", (f) => {
       f.dataTransfer && f.dataTransfer.files && f.dataTransfer.files.length && f.preventDefault();
     });
-    const M = /* @__PURE__ */ new Set();
-    function T() {
+    const v = /* @__PURE__ */ new Set();
+    function x() {
       if (d.isDestroyed) return;
       const f = /* @__PURE__ */ new Set();
       d.state.doc.descendants((g) => {
         g.type.name === "image" && g.attrs.src && g.attrs.src.indexOf("data:") === 0 && f.add(g.attrs.src);
       }), f.forEach((g) => {
-        M.has(g) || (M.add(g), (async () => {
+        v.has(g) || (v.add(g), (async () => {
           try {
-            const E = await (await fetch(g)).blob(), C = new File([E], "paste-" + Date.now() + ".png", { type: E.type || "image/png" }), R = await Te(C, { filetype: 1, module: e.module || "", signal: u._uploadCtrl.signal }, u);
+            const E = await (await fetch(g)).blob(), C = new File([E], "paste-" + Date.now() + ".png", { type: E.type || "image/png" }), O = await Se(C, { filetype: 1, module: e.module || "", signal: u._uploadCtrl.signal }, u);
             if (d.isDestroyed) return;
-            Fr(d, /* @__PURE__ */ new Map([[g, R.url]]));
+            qr(d, /* @__PURE__ */ new Map([[g, O.url]]));
           } catch (E) {
             console.warn("[ry-editor] 粘贴图转存失败", E);
           } finally {
-            M.delete(g);
+            v.delete(g);
           }
         })());
       });
     }
-    async function O(f) {
+    async function L(f) {
       for (const g of f) {
         if (d.isDestroyed) return;
         try {
-          z(S("图片上传中…"));
-          const E = await Te(g, { filetype: 1, module: e.module || "", signal: u._uploadCtrl.signal }, u);
+          V(T("图片上传中…"));
+          const E = await Se(g, { filetype: 1, module: e.module || "", signal: u._uploadCtrl.signal }, u);
           if (d.isDestroyed) return;
           d.chain().focus().setImage({ src: E.url, alt: "图片" }).run();
         } catch (E) {
           if (d.isDestroyed) return;
-          z(E && E.message || S("图片上传失败"), "error");
+          V(E && E.message || T("图片上传失败"), "error");
         }
       }
     }
     let k = null;
-    const L = () => (k && (clearTimeout(k), k = null), !d || d.isDestroyed || (n.value = ze(d.getHTML())), n.value);
+    const A = () => (k && (clearTimeout(k), k = null), !d || d.isDestroyed || (n.value = Fe(d.getHTML())), n.value);
     d.on("update", () => {
-      k && clearTimeout(k), k = setTimeout(L, 200);
-    }), d.on("blur", L);
+      k && clearTimeout(k), k = setTimeout(A, 200);
+    }), d.on("blur", A);
     const w = n.form || a.closest && a.closest("form");
-    let x = null;
-    w && (x = () => L(), w.addEventListener("submit", x, !0), Jr(w, x)), m = (f) => {
+    let S = null;
+    w && (S = () => A(), w.addEventListener("submit", S, !0), Zr(w, S)), p = (f) => {
       const g = u || {}, E = (C) => {
         try {
           C();
-        } catch (R) {
-          console.error("[ry-editor-lite] 销毁时清理异常", R);
+        } catch (O) {
+          console.error("[ry-editor-lite] 销毁时清理异常", O);
         }
       };
-      g._uploadCtrl && E(() => g._uploadCtrl.abort()), x && w && E(() => {
-        w.removeEventListener("submit", x, !0), Xr(w, x);
-      }), E(() => g._bubbleDestroy && g._bubbleDestroy()), E(() => H(u)), E(() => nr(u)), E(() => g._unregUiOwner && g._unregUiOwner()), E(() => qt(u)), E(() => Wt(u)), k && (clearTimeout(k), k = null), !f && !(g.options && g.options.readonly === !0) && E(L), E(() => {
+      g._uploadCtrl && E(() => g._uploadCtrl.abort()), S && w && E(() => {
+        w.removeEventListener("submit", S, !0), Qr(w, S);
+      }), E(() => g._bubbleDestroy && g._bubbleDestroy()), E(() => z(u)), E(() => ir(u)), E(() => g._unregUiOwner && g._unregUiOwner()), E(() => Kt(u)), E(() => Xt(u)), k && (clearTimeout(k), k = null), !f && !(g.options && g.options.readonly === !0) && E(A), E(() => {
         d && !d.isDestroyed && d.destroy();
       }), E(() => {
         a.parentNode && a.parentNode.removeChild(a);
       }), E(l);
     };
-    const A = [];
-    d.on("update", () => A.forEach((f) => {
+    const _ = [];
+    d.on("update", () => _.forEach((f) => {
       try {
         f();
       } catch (g) {
@@ -1951,7 +1962,7 @@ function bt(e) {
       version: re,
       ready: Promise.resolve(),
       getContent() {
-        return u._destroyed ? n.value : L();
+        return u._destroyed ? n.value : A();
       },
       getText() {
         return u._destroyed ? n.value.replace(/<[^>]+>/g, "") : d.getText();
@@ -1961,10 +1972,10 @@ function bt(e) {
       },
       setContent(f) {
         if (u._destroyed) {
-          n.value = ze(oe(String(f ?? "")));
+          n.value = Fe(oe(String(f ?? "")));
           return;
         }
-        d.commands.setContent(oe(String(f ?? ""))), L();
+        d.commands.setContent(oe(String(f ?? ""))), A();
       },
       focus() {
         u._destroyed || d.commands.focus();
@@ -1974,13 +1985,13 @@ function bt(e) {
       },
       /* 有没有内容按内容节点算(2026-12-12 第 6 轮审计,见 ui/content.js):只有图片这类没文字的文档也算有内容 */
       hasContents() {
-        return u._destroyed ? $r(n.value) : Wr(d.state.doc);
+        return u._destroyed ? Xr(n.value) : Gr(d.state.doc);
       },
       insertHtml(f) {
         return u._destroyed || !d.isEditable ? !1 : (d.chain().focus().insertContent(f).run(), !0);
       },
       on(f, g) {
-        return (f === "contentChange" || f === "update") && A.push(g), this;
+        return (f === "contentChange" || f === "update") && _.push(g), this;
       },
       sync() {
         return this.getContent(), this;
@@ -1992,11 +2003,11 @@ function bt(e) {
       },
       setJSON(f, g) {
         if (u._destroyed) return !1;
-        const E = Et(d.schema.nodeFromJSON(en(f)).content, d.schema);
-        return d.commands.setContent(oe(E), g === !1 ? { emitUpdate: !1 } : void 0), L(), !0;
+        const E = kt(d.schema.nodeFromJSON(nn(f)).content, d.schema);
+        return d.commands.setContent(oe(E), g === !1 ? { emitUpdate: !1 } : void 0), A(), !0;
       },
       getContractMeta() {
-        return u._destroyed ? null : Object.assign(Qr(d.getJSON()), { editorVersion: re });
+        return u._destroyed ? null : Object.assign(rn(d.getJSON()), { editorVersion: re });
       },
       /* 界面语言(2026-12-15,full 版同款):实例自己带的语言,没带就是页面默认 */
       get locale() {
@@ -2004,41 +2015,41 @@ function bt(e) {
       },
       /* 主题(2026-12-15):实例自己带的主题,没带就是浅色 */
       get theme() {
-        return at(u);
+        return st(u);
       },
       /** 换主题:'light' / 'dark' / 'auto'(跟随系统)。返回实际生效的那个。浮层跟着换 */
       setTheme(f) {
-        return st(u, f);
+        return ct(u, f);
       },
       /** 换这个实例的界面语言;传空串回到跟页面默认走。返回实际生效的语言 */
       setLocale(f) {
-        const g = zt(u, f);
-        return Re(u, d), g;
+        const g = Ft(u, f);
+        return Oe(u, d), g;
       },
       /** 按这个实例的语言取一句文案 */
       t(f, g) {
-        return S(f, g, j(u) || void 0);
+        return T(f, g, j(u) || void 0);
       },
       destroy() {
         if (!u._destroyed) {
           u._destroyed = !0;
           try {
-            m(!1);
+            p(!1);
           } finally {
-            y && q.get(y) === u && q.delete(y);
+            y && $.get(y) === u && $.delete(y);
           }
         }
       }
-    }, u._unregUiOwner = tr(u), Object.defineProperty(d, "ryInst", { value: u, configurable: !0 }), u._locale = t, Ft(u), We(u), u._theme = Ee(e.theme), Yt(u), d.on("transaction", () => We(u));
+    }, u._unregUiOwner = nr(u), Object.defineProperty(d, "ryInst", { value: u, configurable: !0 }), u._locale = t, Ut(u), Xe(u), u._theme = Ee(e.theme), Wt(u), d.on("transaction", () => Xe(u));
     {
-      const f = () => Ut(u);
+      const f = () => Vt(u);
       ["pointerdown", "keydown", "focusin"].forEach((g) => u.wrapper.addEventListener(g, f, !0)), f();
     }
-    return i || (on(u), a.addEventListener("keydown", (f) => {
+    return i || (cn(u), a.addEventListener("keydown", (f) => {
       if (f.isComposing) return;
       const g = f.target;
       !g || g.nodeType !== 1 || !d.view.dom.contains(g) || (f.ctrlKey || f.metaKey) && !f.shiftKey && !f.altKey && f.key.toLowerCase() === "k" && (f.preventDefault(), Le(a.querySelector("[data-cmd=link]") || a, u));
-    }), u._bubbleDestroy = Kr(u, [
+    }), u._bubbleDestroy = Wr(u, [
       { icon: "bold", title: "加粗", run: (f) => f.chain().focus().toggleBold().run(), active: "bold" },
       { icon: "italic", title: "斜体", run: (f) => f.chain().focus().toggleItalic().run(), active: "italic" },
       { icon: "underline", title: "下划线", run: (f) => f.chain().focus().toggleUnderline().run(), active: "underline" },
@@ -2050,50 +2061,50 @@ function bt(e) {
         title: "复制选中内容",
         run: (f) => {
           const { from: g, to: E } = f.state.selection;
-          rr(f.state.doc.textBetween(g, E, `
-`)).then(() => z(S("已复制")), () => z(S("复制失败,请长按选择「复制」"), "error"));
+          or(f.state.doc.textBetween(g, E, `
+`)).then(() => V(T("已复制")), () => V(T("复制失败,请长按选择「复制」"), "error"));
         }
       },
       "|",
       { icon: "link", title: "链接", run: (f, g, E) => Le(E, g), active: "link" }
-    ])), an(u), y && q.set(y, u), u;
+    ])), ln(u), y && $.set(y, u), u;
   }
 }
-function Mt(e) {
-  const t = Bt(e);
-  return q.forEach((r) => {
-    r._locale || Re(r, r.editor);
+function vt(e) {
+  const t = zt(e);
+  return $.forEach((r) => {
+    r._locale || Oe(r, r.editor);
   }), t;
 }
-const yn = {
+const bn = {
   VERSION: re,
-  create: bt,
+  create: Mt,
   get(e) {
-    return q.get(e) || null;
+    return $.get(e) || null;
   },
   /* 界面语言(2026-12-15,2.0) */
-  setLocale: Mt,
+  setLocale: vt,
   getLocale: X,
   registerLocale: pe,
-  locales: Xe,
-  t: S,
-  T: W
+  locales: Ze,
+  t: T,
+  T: U
 };
 if (typeof window < "u") {
-  window.RyEditorLite = window.RyEditorLite || {}, Object.prototype.hasOwnProperty.call(window.RyEditorLite, "create") || (window.RyEditorLite.VERSION = re, window.RyEditorLite.create = bt, window.RyEditorLite.get = (e) => q.get(e) || null, window.RyEditorLite.instances = q, window.RyEditorLite.setLocale = Mt, window.RyEditorLite.getLocale = X, window.RyEditorLite.registerLocale = pe, window.RyEditorLite.locales = Xe, window.RyEditorLite.t = S, window.RyEditorLite.T = W);
+  window.RyEditorLite = window.RyEditorLite || {}, Object.prototype.hasOwnProperty.call(window.RyEditorLite, "create") || (window.RyEditorLite.VERSION = re, window.RyEditorLite.create = Mt, window.RyEditorLite.get = (e) => $.get(e) || null, window.RyEditorLite.instances = $, window.RyEditorLite.setLocale = vt, window.RyEditorLite.getLocale = X, window.RyEditorLite.registerLocale = pe, window.RyEditorLite.locales = Ze, window.RyEditorLite.t = T, window.RyEditorLite.T = U);
   try {
     window.dispatchEvent(new Event("ry-editor-lite-ready"));
   } catch {
   }
 }
 export {
-  yn as RyEditorLiteAPI,
-  W as T,
+  bn as RyEditorLiteAPI,
+  U as T,
   re as VERSION,
-  bt as create,
+  Mt as create,
   X as getLocale,
-  Xe as locales,
+  Ze as locales,
   pe as registerLocale,
-  Mt as setLocale,
-  S as t
+  vt as setLocale,
+  T as t
 };

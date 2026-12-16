@@ -1643,7 +1643,8 @@ async function partK() {
 
   /* ---- K6 状态栏字数:按钮 ---- */
   const wc = inst.wrapper.querySelector('.ry-wordcount');
-  eq([wc.tagName, wc.getAttribute('aria-label'), wc.getAttribute('aria-haspopup'), !!wc.getAttribute('title')], ['BUTTON', '字数统计,点击查看详细统计', 'dialog', true], 'K14 字数统计是个按钮,有名字、说明会弹出面板');
+  /* 名字 = 看得见的"N 字" + 说明(WCAG 2.5.3,2026-12-16;逐处的检查见 W 段) */
+  eq([wc.tagName, wc.getAttribute('aria-haspopup'), !!wc.getAttribute('title'), wc.getAttribute('aria-label')], ['BUTTON', 'dialog', true, wc.textContent + ', 点击查看详细统计'], 'K14 字数统计是个按钮,说明会弹出面板;名字以看得见的字数开头');
   eq(typeof wc.click === 'function' && wc.tabIndex >= 0, true, 'K14b 键盘够得着');
 
   /* ---- K7 读屏播报 ---- */
@@ -1726,6 +1727,195 @@ async function partK() {
   const lprose = lite.wrapper.querySelector('.ProseMirror');
   eq([lprose.getAttribute('role'), lprose.getAttribute('aria-multiline'), lprose.getAttribute('aria-label')], ['textbox', 'true', '正文编辑区'], 'K22 留言版编辑区:角色与名字');
   lite.destroy();
+}
+
+/* ---------------- W. 读屏名字里的可见文字(WCAG 2.5.3 Label in Name,2026-12-16) ----------------
+   放进 run-v31-v2-tests.js 用:await runPart('W', '读屏名字里的可见文字', partW);
+   按钮上看得见的文字必须出现在它的读屏名字里:读屏软件报的得是屏幕上画的,用语音控制的人照着屏幕上的字说才点得中。
+   真浏览器里的 axe-core 审计在 browser-v31-v2 的 C10–C18(装了 axe 才跑);这里是不依赖 axe 的常驻检查——
+   凡是另写了名字(aria-label / aria-labelledby)的控件,名字里必须含有它看得见的文字。
+   背景:axe-core 4.14 起这条规则不再是 experimental、按 WCAG 2.1 A 标签会被跑到,一查 9 类——代码块语言钮 / 主题钮 /
+   状态栏字数钮 / 点「复制」后的 1.2 秒 / 英文界面的换行钮 / 划词条首钮 / 高亮块工具条的「还原正文」/ 序号样式的选项 /
+   工具栏代码下拉的语言项,外加标题折叠条。写法见 src/ui/label-name.js 头部:可见文字是"当前值"的按钮名字 = 可见文字 + 说明
+   并跟着一起变;可见文字本身就是说明的不另写名字。 */
+async function partW() {
+  section('W. 读屏名字里的可见文字(WCAG 2.5.3)');
+  const LN = await import(P + '/src/ui/label-name.js');
+  const core = LN.textCore;
+  /* 页面上"另写了名字、名字里却没有可见文字"的控件。比较口径与 axe 这条规则同一个简化:只比字母 / 数字 / 汉字;
+     只有数字 / 符号的(「25%」「×」「⋮⋮」)不算文字——axe 也只把它们列为需人工判读 */
+  const offenders = (w) => {
+    const d = w.document, out = [];
+    const txt = (n) => Array.from(n.childNodes).map((c) => (c.nodeType === 1 ? (c.getAttribute('aria-hidden') === 'true' ? '' : txt(c)) : c.textContent)).join('');
+    d.body.querySelectorAll('button, a[href], [role=button], [role=menuitem], [role=tab], [role=option], [role=link], input[type=button], input[type=submit], input[type=reset]').forEach((el) => {
+      if (el.closest('[aria-hidden="true"]') || el.hidden || el.closest('[hidden]')) return;
+      const by = el.getAttribute('aria-labelledby');
+      const name = by ? by.split(/\s+/).map((id) => (d.getElementById(id) || {}).textContent || '').join(' ') : el.getAttribute('aria-label');
+      if (name == null || !String(name).trim()) return;   /* 没另写名字:读屏软件本来就按内容读 */
+      const visible = core(txt(el));
+      if (!/\p{L}/u.test(visible)) return;   /* 纯图标钮 */
+      if (core(name).includes(visible)) return;
+      out.push((el.className ? String(el.className).split(/\s+/).join('.') + ' ' : el.tagName + ' ') + '可见「' + txt(el).trim() + '」 名字「' + name + '」');
+    });
+    return out;
+  };
+  /* 一行"看得见的文字 ⇒ 读屏名字" */
+  const pair = (el) => [el.textContent, el.getAttribute('aria-label')];
+  const barOf = (inst) => {
+    const q = (s) => inst.wrapper.querySelector(s);
+    return { lang: q('.ry-codebar-lang'), theme: q('.ry-codebar-theme'), wrap: q('.ry-codebar-btn:not(.ry-codebar-theme)'), copy: q('.ry-codebar-copy'), wc: q('.ry-wordcount') };
+  };
+  /* 把光标放进包含某段文字的块里(改代码块语言 / 设列表样式的命令都认当前选区) */
+  const selectIn = (inst, text, len) => {
+    let p = null;
+    inst.editor.state.doc.descendants((n, pos) => { if (p === null && n.isText && n.text.indexOf(text) >= 0) p = pos + n.text.indexOf(text) + 1; });
+    if (p === null) throw new Error('文稿里找不到「' + text + '」');
+    inst.editor.view.dom.focus();
+    inst.editor.commands.setTextSelection(len ? { from: p, to: p + len } : p);   /* 不给长度 = 光标落在块里(空选区) */
+    return p;
+  };
+
+  /* ---- W1 纯函数 ---- */
+  eq([core('H1 ▾'), core(' 25% '), core('主题·站点默认'), core('⋮⋮'), core('')], ['h1', '25', '主题站点默认', '', ''], 'W1 textCore:去掉空白与符号,只留字母 / 数字 / 汉字');
+  eq([
+    LN.labelName('还原正文', '取消高亮块外壳,保留内部文字'), LN.labelName('25%', '宽度 25%'), LN.labelName('正文 ▾', '转换块类型'),
+    LN.labelName('信息', '切换高亮块样式:信息'), LN.labelName('+ 页签', '新增一个页签'), LN.labelName('', '拖拽移动当前块'), LN.labelName('纯文本', '')
+  ], [
+    '还原正文, 取消高亮块外壳,保留内部文字', '宽度 25%', '正文 ▾, 转换块类型',
+    '切换高亮块样式:信息', '新增一个页签', '拖拽移动当前块', '纯文本'
+  ], 'W2 labelName:说明里已经含着可见文字就用说明,否则"可见文字, 说明";纯图标钮用说明、没有说明的用可见文字');
+
+  /* ---- W2 代码块顶栏(可编辑) ---- */
+  const w = page(false);
+  const a = await make(w, '<p>甲乙丙</p><pre><code>let a = 1;</code></pre>', { wordCount: true });
+  await sleep(60);   /* 节点视图建完后隔一拍还会再对一次只读状态 */
+  let b = barOf(a);
+  eq(pair(b.lang), ['纯文本', '纯文本, 切换代码语言'], 'W3 代码块语言钮:看得见的是语言名,名字 = 语言名 + 说明');
+  eq(pair(b.theme), ['主题·站点默认', '主题·站点默认, 切换代码主题'], 'W3b 主题钮:名字 = 看得见的主题名 + 说明');
+  eq([b.wrap.textContent, b.wrap.getAttribute('aria-label'), b.wrap.title], ['换行', null, '自动换行开关'], 'W3c 换行钮:可见文字就是说明,不另写名字(提示放 title)');
+  eq(pair(b.copy), ['复制', '复制代码'], 'W3d 复制钮:名字里有可见文字');
+  eq(pair(b.wc), ['13 字', '13 字, 点击查看详细统计'], 'W3e 状态栏字数钮:名字 = 看得见的"N 字" + 说明');
+  eq(offenders(w), [], 'W3f 这个页面上没有"名字里缺可见文字"的控件');
+  /* 换语言 / 换主题:可见文字与名字一起换 */
+  selectIn(a, 'let a');
+  a.editor.commands.setCodeBlockLang('python'); await sleep(40);
+  b = barOf(a);
+  eq(pair(b.lang), ['Python', 'Python, 切换代码语言'], 'W4 换语言:语言钮的文字与名字一起换');
+  {
+    let pos = null;
+    a.editor.state.doc.descendants((n, p) => { if (pos === null && n.type.name === 'codeBlock') pos = p; });
+    const n = a.editor.state.doc.nodeAt(pos);
+    a.editor.view.dispatch(a.editor.state.tr.setNodeMarkup(pos, undefined, { ...n.attrs, cls: 'brush:python;toolbar:false;theme:monokai;' }));
+    await sleep(40);
+  }
+  b = barOf(a);
+  eq(pair(b.theme), ['主题·monokai, 切换代码主题'.split(', ')[0], b.theme.textContent + ', 切换代码主题'], 'W4b 换主题:主题钮的文字与名字一起换');
+  /* 没给语言:setCodeBlockLang() 按纯文本(此前插出 class="brush:undefined" 的代码块、语言钮上显示 undefined) */
+  const z = await make(w, '<p>子</p>', { wordCount: true });
+  z.editor.commands.setCodeBlockLang(); await sleep(40);
+  eq([/undefined/.test(z.getContent()), /brush:plain;toolbar:false;/.test(z.getContent()), barOf(z).lang.textContent], [false, true, '纯文本'], 'W4c setCodeBlockLang() 不带语言:按纯文本,不再插出 brush:undefined');
+
+  /* ---- W3 只读 ---- */
+  const ro = await make(w, '<p>丑</p><pre class="brush:js;toolbar:false;">x</pre>', { readonly: true, wordCount: true });
+  await sleep(60);
+  b = barOf(ro);
+  eq(pair(b.lang), ['JavaScript', 'JavaScript, 代码语言(只读)'], 'W5 只读实例的语言钮:名字说明是只读');
+  eq([!!b.theme, !!b.wrap, b.lang.getAttribute('title')], [false, false, null], 'W5b 只读实例:没有主题钮 / 换行钮,语言钮也没有"点击切换"的提示');
+  const rt = await make(w, '<p>寅</p><pre><code>y</code></pre>');
+  rt.editor.setEditable(false); await sleep(60);
+  eq(pair(barOf(rt).lang), ['纯文本', '纯文本, 代码语言(只读)'], 'W6 运行中切成只读:语言钮的名字跟着换成只读的说法');
+  rt.editor.setEditable(true); await sleep(60);
+  eq(pair(barOf(rt).lang), ['纯文本', '纯文本, 切换代码语言'], 'W6b 切回可编辑:换回来');
+
+  /* ---- W4 复制钮的 1.2 秒 ---- */
+  const cy = await make(w, '<pre><code>copy me</code></pre>');
+  const cp = barOf(cy).copy;
+  w.document.execCommand = () => true;   /* jsdom 没有剪贴板:让回退路径报"成功" */
+  cp.click(); await sleep(60);
+  eq(pair(cp), ['已复制', '已复制'], 'W7 点「复制」后:可见文字换成"已复制",名字也换成它');
+  await sleep(1300);
+  eq(pair(cp), ['复制', '复制代码'], 'W7b 1.2 秒后回弹:文字与名字一起换回');
+  w.document.execCommand = () => false;
+  cp.click(); await sleep(60);
+  eq(pair(cp), ['复制失败', '复制失败'], 'W7c 复制失败:同样跟着可见文字走');
+  await sleep(1300);
+  eq(offenders(w), [], 'W7d 以上几种状态后页面上没有"名字里缺可见文字"的控件');
+
+  /* ---- W5 字数钮 ---- */
+  const li = await make(w, '<p>甲乙丙</p>', { wordCount: true, maximumWords: 1000 });
+  eq(pair(barOf(li).wc), ['3 / 1000', '3 / 1000, 点击查看详细统计'], 'W8 设了字数上限:名字含看得见的"N / 上限"');
+  li.editor.commands.insertContentAt(li.editor.state.doc.content.size, '丁戊'); await sleep(40);
+  eq(pair(barOf(li).wc), ['5 / 1000', '5 / 1000, 点击查看详细统计'], 'W8b 字数变了:文字与名字一起变');
+  eq(li.wrapper.querySelector('.ry-wordcount').getAttribute('title'), '点击查看详细统计', 'W8c 提示照旧在 title 上');
+
+  /* ---- W6 划词条首钮(可见文字随光标所在块的类型变) ---- */
+  const wb = page(false);
+  const bub = await make(wb, '<h2>标题文字</h2><p>正文文字</p>');
+  const first = () => wb.document.querySelector('.ry-bubble .ry-bubble-txt');
+  const iconBtn = () => wb.document.querySelector('.ry-bubble .ry-bubble-btn:not(.ry-bubble-txt)');
+  eq(pair(first()), ['H2 ▾', 'H2 ▾, 转换块类型'], 'W9 划词条首钮:光标在标题里,看得见"H2 ▾",名字以它开头(此前名字只有"转换块类型")');
+  eq([iconBtn().textContent.trim(), iconBtn().getAttribute('aria-label') === iconBtn().title], ['', true], 'W9b 纯图标的划词条按钮:名字仍是说明,不变');
+  selectIn(bub, '正文文', 2); await sleep(60);
+  eq(pair(first()), ['正文 ▾', '正文 ▾, 转换块类型'], 'W9c 光标挪到段落里:可见文字与名字一起换');
+
+  /* ---- W7 高亮块的上下文工具条 ---- */
+  const wcx = page(false);
+  const cal = await make(wcx, '<p>辰</p><blockquote class="ry-card-info"><p>高亮块里的文字</p></blockquote>');
+  selectIn(cal, '高亮块'); await sleep(80);   /* 上下文工具条管的是"光标落在块里";给了文字选区出来的是划词条 */
+  const ctxBtn = (text) => Array.from(wcx.document.querySelectorAll('.ry-bubble-btn')).find((x) => x.textContent === text);
+  eq(pair(ctxBtn('还原正文')), ['还原正文', '还原正文, 取消高亮块外壳,保留内部文字'], 'W10 高亮块工具条的「还原正文」:名字以可见文字开头(此前名字只有"取消高亮块外壳,保留内部文字")');
+  eq([pair(ctxBtn('信息')), ctxBtn('信息').querySelector('.ry-ctx-dot') !== null], [['信息', '切换高亮块样式:信息'], true], 'W10b 说明里本来就含着可见文字的(「信息」对"切换高亮块样式:信息"):名字不变');
+  eq(offenders(wcx), [], 'W10c 这个页面上没有"名字里缺可见文字"的控件');
+
+  /* ---- W8 序号样式面板的选项 / 工具栏下拉 ---- */
+  const wl = page(false);
+  const ls = await make(wl, '<ol><li>列表项</li></ol>');
+  selectIn(ls, '列表项');
+  ls.wrapper.querySelector('.ry-tool-split[data-cmd="insertorderedlist:style"]').click(); await sleep(80);
+  const opts = Array.from(wl.document.querySelectorAll('.ry-ls-opt'));
+  eq([opts.length, opts.every((x) => !x.hasAttribute('aria-label')), opts.map((x) => x.textContent)], [5, true, ['1.数字', 'a.小写字母', 'A.大写字母', 'i.小写罗马', 'I.大写罗马']], 'W11 序号样式的 5 个选项:不另写名字,读屏软件按看得见的"样例 名称"读(此前名字只有名称,样例不在名字里)');
+  Array.from(wl.document.querySelectorAll('.ry-popover')).forEach((x) => x.remove());
+  ls.wrapper.querySelector('.ry-tool-btn[data-cmd="insertcode"]').click(); await sleep(80);
+  const codeItems = Array.from(wl.document.querySelectorAll('.ry-popover .ry-menu-item'));
+  const jsItem = codeItems.find((x) => x.textContent === 'JavaScriptjs');
+  eq([codeItems.length > 50, codeItems.every((x) => !x.hasAttribute('aria-label')), !!jsItem, jsItem && jsItem.title], [true, true, true, 'JavaScript'], 'W12 工具栏「代码」下拉的语言项:看得见的是"名称 标识"(如「JavaScript js」),不另写名字(此前名字只有名称)');
+  Array.from(wl.document.querySelectorAll('.ry-popover')).forEach((x) => x.remove());
+  ls.wrapper.querySelector('.ry-tool-btn[data-cmd="paragraph"]').click(); await sleep(80);
+  const paraItems = Array.from(wl.document.querySelectorAll('.ry-popover .ry-menu-item'));
+  eq([paraItems.length, paraItems.every((x) => x.getAttribute('aria-label') === x.textContent)], [9, true], 'W12b 没有提示文字的下拉项(段落类型):名字仍 = 可见文字,不变');
+  eq(offenders(wl), [], 'W12c 下拉开着时没有"名字里缺可见文字"的控件');
+
+  /* ---- W9 标题折叠条 ---- */
+  const wf = page(false);
+  const fo = await make(wf, '<h2>标题</h2><p>正文一</p><p>正文二</p>');
+  fo.wrapper.querySelector('.ry-hfold').click(); await sleep(80);
+  const bar = fo.wrapper.querySelector('.ry-hfold-bar');
+  eq([!!bar, bar && bar.getAttribute('role'), bar && bar.getAttribute('aria-label'), bar && bar.textContent, /^展开本节/.test(bar && bar.title)], [true, 'button', null, '已折叠 2 段 · 6 字展开', true], 'W13 折叠条:不另写名字,读屏软件按看得见的"已折叠 2 段 · 6 字 展开"读(此前名字是"展开本节");提示在 title 上');
+  eq(fo.wrapper.querySelector('.ry-hfold').getAttribute('aria-label'), '展开本节', 'W13b 标题前的折叠箭头是纯图标钮:名字仍是"展开本节"');
+  eq(offenders(wf), [], 'W13c 折叠之后没有"名字里缺可见文字"的控件');
+
+  /* ---- W10 英文界面 ---- */
+  const we = page(false);
+  we.eval(fs.readFileSync(DIST_DIR + '/locales/en-US.js', 'utf8'));
+  const en = await make(we, '<p>abc</p><pre class="brush:js;toolbar:false;theme:monokai;">let a = 1;</pre>', { wordCount: true, locale: 'en-US' });
+  await sleep(60);
+  b = barOf(en);
+  eq([pair(b.lang), pair(b.theme), pair(b.wc)], [['JavaScript', 'JavaScript, switch code language'], ['Theme · monokai', 'Theme · monokai, switch code theme'], ['13 characters', '13 characters - click for details']], 'W14 英文界面:语言钮 / 主题钮 / 字数钮的名字都以看得见的文字开头');
+  eq([b.wrap.textContent, b.wrap.getAttribute('aria-label'), b.wrap.title], ['Line break', null, 'Word wrap toggle'], 'W14b 英文界面的换行钮:可见 Line break;不另写名字(此前名字是 Word wrap,和可见文字对不上)');
+  eq(offenders(we), [], 'W14c 英文界面没有"名字里缺可见文字"的控件');
+
+  /* ---- W11 运行中切换界面语言:文字与名字一起换 ---- */
+  const ws = page(false);
+  ws.eval(fs.readFileSync(DIST_DIR + '/locales/en-US.js', 'utf8'));
+  const sw = await make(ws, '<p>巳</p><pre><code>let a = 1;</code></pre>', { wordCount: true });
+  await sleep(60);
+  const snap = () => { const x = barOf(sw); return [pair(x.lang), pair(x.theme), pair(x.wc)].map((p) => p.join(' ⇒ ')).join(' | '); };
+  eq(snap(), '纯文本 ⇒ 纯文本, 切换代码语言 | 主题·站点默认 ⇒ 主题·站点默认, 切换代码主题 | 11 字 ⇒ 11 字, 点击查看详细统计', 'W15 (前提)中文');
+  sw.setLocale('en-US'); await sleep(120);
+  eq(snap(), 'Plain text ⇒ Plain text, switch code language | Theme · Site default ⇒ Theme · Site default, switch code theme | 11 characters ⇒ 11 characters - click for details', 'W15b 切到英文:语言钮 / 主题钮的文字与名字一起换(此前文字留在中文、名字已换成英文)');
+  sw.setLocale(''); await sleep(120);
+  eq(snap(), '纯文本 ⇒ 纯文本, 切换代码语言 | 主题·站点默认 ⇒ 主题·站点默认, 切换代码主题 | 11 字 ⇒ 11 字, 点击查看详细统计', 'W15c 切回中文:一起换回来');
+  eq(offenders(ws), [], 'W15d 切换语言之后没有"名字里缺可见文字"的控件');
 }
 
 /* ---------------- M. 设计令牌与主题(阶段 3d) ----------------
@@ -2978,6 +3168,7 @@ async function partE() {
   await runPart('L', '按需分块', partL);
   await runPart('I', '界面语言', partI);
   await runPart('K', '无障碍', partK);
+  await runPart('W', '读屏名字里的可见文字', partW);
   await runPart('M', '设计令牌与主题', partM);
   await runPart('N', '多块选择与跨容器拖拽', partN);
   await runPart('R', '审阅', partR);

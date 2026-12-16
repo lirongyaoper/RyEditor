@@ -577,7 +577,7 @@ function barDom(view, getPos) {
   bar.contentEditable = 'false';
   bar.setAttribute('role', 'button');
   bar.tabIndex = 0;   /* 无障碍(2026-12-15):键盘够得着,回车 / 空格展开 */
-  setAttr(bar, 'aria-label', T('展开本节'));
+  /* 不另写 aria-label,读屏名字就是看得见的"已折叠 N 段 · M 字 展开"(WCAG 2.5.3,2026-12-16):此前名字是"展开本节",和可见文字对不上;提示放 title */
   setText(bar, 'innerHTML', T('<span class="ry-hfold-bar-icon" aria-hidden="true"></span><span class="ry-hfold-bar-text"></span><span class="ry-hfold-bar-act">展开</span>'));
   bar._ryGetPos = getPos;
   bar._ryView = view;

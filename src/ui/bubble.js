@@ -11,7 +11,8 @@
  * 滚动/resize 随动重定位;destroy 返回清理函数由宿主实例销毁时调用。
  */
 import { h, fixedTopInset } from './dom.js';
-import { asT, resolve, setText } from '../i18n/index.js';
+import { T, asT, resolve, setAttr, setText } from '../i18n/index.js';
+import { labelName } from './label-name.js';
 import { ICONS } from './icons.js';
 import { paintTheme } from './theme.js';
 
@@ -42,10 +43,15 @@ export function mountBubbleMenu(inst, tools, opts) {
     prevSep = null;
     /* 界面语言:按钮表里的 title / label 是中文原文,显示时才取文案(循环变量叫 t,所以这里不用同名的取文案函数,只用 asT / setText) */
     const labelSpan = t.label ? h('span', { class: 'ry-bubble-label' }, asT(typeof t.label === 'function' ? t.label(ed) : t.label)) : null;
+    /* 读屏名字(WCAG 2.5.3 Label in Name,2026-12-16):带可见文字的按钮,名字里要有这段文字——说明里已经含它就用说明,否则"可见文字, 说明"
+       (见 ui/label-name.js)。此前一律拿说明当名字:首钮看得见的是"正文 ▾",读屏软件报的却是"转换块类型" */
+    const nameOf = () => (labelSpan
+      ? labelName(resolve(asT(typeof t.label === 'function' ? t.label(ed) : t.label)), resolve(asT(t.title)))
+      : resolve(asT(t.title)));
     const btn = h('button', {
       type: 'button',
       class: 'ry-bubble-btn' + (t.label ? ' ry-bubble-txt' : ''),
-      title: asT(t.title), 'aria-label': asT(t.title),
+      title: asT(t.title), 'aria-label': labelSpan ? T(nameOf) : asT(t.title),
       onclick: (e) => {
         e.preventDefault();
         try { t.run(ed, inst, btn); } catch (err) { console.error('[ry-editor] bubble 命令异常', err); }
@@ -57,7 +63,7 @@ export function mountBubbleMenu(inst, tools, opts) {
     /* when(inst):这个按钮在这个实例上出不出(比如「批注」只在开着审阅的实例上)。每次显示时现算——划词条比审阅插件先装配,
        建的时候问还问不到 reviewApi;它前面那条分隔线跟着它一起藏 */
     conditional.push({ btn, gate: typeof t.when === 'function' ? t.when : null, sep: prevSep });
-    if (typeof t.label === 'function' && labelSpan) labelUpdaters.push({ span: labelSpan, fn: t.label });
+    if (typeof t.label === 'function' && labelSpan) labelUpdaters.push({ span: labelSpan, fn: t.label, btn, nameOf });
     bar.appendChild(btn);
   });
   bar.style.display = 'none';
@@ -89,10 +95,10 @@ export function mountBubbleMenu(inst, tools, opts) {
       btn.classList.toggle('ry-bubble-on', on);
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    labelUpdaters.forEach(({ span, fn }) => {
+    labelUpdaters.forEach(({ span, fn, btn, nameOf }) => {
       const tag = asT(fn(ed));
       const txt = String(resolve(tag));
-      if (span.textContent !== txt) setText(span, 'textContent', tag);
+      if (span.textContent !== txt) { setText(span, 'textContent', tag); setAttr(btn, 'aria-label', T(nameOf)); }   /* 可见文字换了,读屏名字跟着换 */
     });
   }
 

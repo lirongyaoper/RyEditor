@@ -28,6 +28,13 @@ export function codeBlockNodeView() {
        只读判定每次现取,不在建控件时取一次就定死:实例创建期间 view.editable 还没就位,只读实例里一开始就带着的代码块
        曾按"可编辑"画出了文件名框 / 换行 / 主题按钮;运行中切可编辑性(setEditable)也要跟着变 */
     const readonlyNow = () => view.editable === false;
+    /* 读屏名字(WCAG 2.5.3 Label in Name,2026-12-16):按钮上看得见的是语言名,读屏名字里必须有它——"语言名, 说明",只读时"语言名, 代码语言(只读)"。
+       可见文字一变(换语言 / 切只读 / 换界面语言)名字跟着变:此前写死一句"切换代码语言",读屏软件报的和屏幕上画的不是一回事 */
+    const instOf = () => (editor && editor.ryInst) || undefined;   /* 实例刚建、还没挂在 editor 上时先不归属,由 claimBindings 认领 */
+    const langLabel = () => langName(parseBrushClass(node.attrs.cls).brush);
+    const syncLangName = () => setAttr(langBtn, 'aria-label', T(() => (readonlyNow()
+      ? t('{name}, 代码语言(只读)', { name: langLabel() })
+      : t('{name}, 切换代码语言', { name: langLabel() }))), instOf());
     const setAttrs = (patch) => {
       const p = nodePos(view.state.doc);
       if (p === null || view.editable === false) return;
@@ -43,7 +50,7 @@ export function codeBlockNodeView() {
     const box = document.createElement('div');
     const bar = document.createElement('div');
     bar.className = 'ry-codebar';
-    const langBtn = h('button', { type: 'button', class: 'ry-codebar-lang', title: T('点击切换语言'), 'aria-label': T('切换代码语言') });
+    const langBtn = h('button', { type: 'button', class: 'ry-codebar-lang', title: T('点击切换语言') });   /* 读屏名字由 syncLangName 跟着语言名写 */
     const titleIn = h('input', {
       type: 'text', class: 'ry-codebar-title', placeholder: T('文件名(可选)'), title: T('代码块标题/文件名'),
       'aria-label': T('代码块文件名'), spellcheck: 'false', maxlength: '80'
@@ -62,7 +69,8 @@ export function codeBlockNodeView() {
     });
     titleIn.addEventListener('mousedown', (e) => e.stopPropagation());
 
-    const wrapBtn = h('button', { type: 'button', class: 'ry-codebar-btn', title: T('自动换行开关'), 'aria-label': T('自动换行') }, T('换行'));
+    /* 不另写 aria-label,读屏名字就是看得见的「换行」(WCAG 2.5.3):另写一句"自动换行"的话,英文界面下可见文字是 Line break、名字是 Word wrap,对不上 */
+    const wrapBtn = h('button', { type: 'button', class: 'ry-codebar-btn', title: T('自动换行开关') }, T('换行'));
     wrapBtn.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
     wrapBtn.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation();
@@ -73,7 +81,7 @@ export function codeBlockNodeView() {
 
     /* 主题按钮(2026-12-12):十套配色此前只有存量数据能用,编辑器里没有任何切换入口。
        选中的主题写进 brush class 的 theme:xxx(契约里早就有这一段),前台渲染器按它配色——所见即所得 */
-    const themeBtn = h('button', { type: 'button', class: 'ry-codebar-btn ry-codebar-theme', title: T('代码配色主题'), 'aria-label': T('切换代码主题'), 'aria-haspopup': 'true' });
+    const themeBtn = h('button', { type: 'button', class: 'ry-codebar-btn ry-codebar-theme', title: T('代码配色主题'), 'aria-haspopup': 'true' });   /* 读屏名字在 sync 里跟着主题名写 */
     themeBtn.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
     let themeOpen = false;
     themeBtn.addEventListener('click', (e) => {
@@ -115,12 +123,15 @@ export function codeBlockNodeView() {
     copy.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
     copy.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation();
+      /* 这 1.2 秒里按钮上写的是"已复制 / 复制失败",读屏名字也得是它(WCAG 2.5.3),回弹时再换回"复制代码" */
       copyText(node.textContent).then(() => {
         setText(copy, 'textContent', T('已复制'));
-        setTimeout(() => { setText(copy, 'textContent', T('复制')); }, 1200);
+        setAttr(copy, 'aria-label', T('已复制'), instOf());
+        setTimeout(() => { setText(copy, 'textContent', T('复制')); setAttr(copy, 'aria-label', T('复制代码'), instOf()); }, 1200);
       }, () => {
         setText(copy, 'textContent', T('复制失败'));
-        setTimeout(() => { setText(copy, 'textContent', T('复制')); }, 1200);
+        setAttr(copy, 'aria-label', T('复制失败'), instOf());
+        setTimeout(() => { setText(copy, 'textContent', T('复制')); setAttr(copy, 'aria-label', T('复制代码'), instOf()); }, 1200);
       });
     });
 
@@ -209,8 +220,9 @@ export function codeBlockNodeView() {
       place(themeBtn, copy);
       place(wrapBtn, copy);
       langBtn.classList.toggle('ry-codebar-readonly', ro);
-      if (ro) { langBtn.removeAttribute('title'); setAttr(langBtn, 'aria-label', T('代码语言(只读)')); }
-      else { setText(langBtn, 'title', T('点击切换语言')); setAttr(langBtn, 'aria-label', T('切换代码语言')); }
+      if (ro) langBtn.removeAttribute('title');
+      else setText(langBtn, 'title', T('点击切换语言'));
+      syncLangName();
       return ro;
     };
     syncReadonly();
@@ -239,8 +251,9 @@ export function codeBlockNodeView() {
     let lastLines = 0;
     const sync = (n) => {
       const readonly = syncReadonly();
-      const { brush, theme } = parseBrushClass(n.attrs.cls);
-      langBtn.textContent = langName(brush);
+      const { theme } = parseBrushClass(n.attrs.cls);
+      /* 走 setText 登记(2026-12-16):运行中切换界面语言时文字跟着换——直接写 textContent 的话语言名留在旧语言,和已经换掉的读屏名字对不上 */
+      setText(langBtn, 'textContent', T(langLabel), instOf());
       /* 未指定主题:跟随宿主页面前台的默认主题(见 code-highlight.js 的 defaultThemeClass) */
       const inst = themeOwner(editor);   /* 实例还没挂上时是编辑器自己(见 ui/theme.js) */
       const tc = themeClass(theme) || defaultThemeClass() || darkDefaultThemeClass(inst);
@@ -250,7 +263,10 @@ export function codeBlockNodeView() {
       if (pre.className !== preCls.trim()) pre.className = preCls.trim();
       if (!readonly && document.activeElement !== titleIn) titleIn.value = n.attrs.title || '';
       if (!readonly) {
-        themeBtn.textContent = themeName(theme || (!themeClass(theme) && !defaultThemeClass() ? darkDefaultThemeId(inst) : ''));   /* 深色界面下自动用了 one-dark:按钮上照实显示 */
+        /* 深色界面下自动用了 one-dark:按钮上照实显示。读屏名字(WCAG 2.5.3):看得见的是主题名,名字 = "主题名, 说明",跟着一起换 */
+        const themeLabel = () => themeName(theme || (!themeClass(theme) && !defaultThemeClass() ? darkDefaultThemeId(inst) : ''));
+        setText(themeBtn, 'textContent', T(themeLabel), instOf());   /* 同上:登记后切换界面语言时跟着换 */
+        setAttr(themeBtn, 'aria-label', T(() => t('{name}, 切换代码主题', { name: themeLabel() })), instOf());
         wrapBtn.classList.toggle('ry-codebar-btn-on', !!n.attrs.wrap);
         wrapBtn.setAttribute('aria-pressed', n.attrs.wrap ? 'true' : 'false');
       }

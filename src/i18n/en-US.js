@@ -4,7 +4,8 @@
  * 生成方式:tools/i18n-dict.cjs 合并各份译文、订正、校验后写出,不要手改这一份;
  * 新增 / 修改了界面文字后重新生成。校验项(run-v31 的 I 段也会再查一遍):键与源码里取文案的原文一一对应、
  * {占位符} 一致、HTML 标签一致、值里没有中文。
- * 共 1164 条。
+ * 共 1163 条。
+ * 2026-12-16(读屏名字里的可见文字,WCAG 2.5.3):+4 / -6 条是手工按本文件格式改的——tools/i18n-dict.cjs 不在仓库里。
  */
 export default {
   messages: {
@@ -80,10 +81,14 @@ export default {
   "https://…(仅允许可嵌入页面)": "https://… (only embeddable pages are allowed)",
   "showdown 加载失败:{url}": "showdown failed to load: {url}",
   "{a}本节({key})": "{a} this section ({key})",
+  "{count}, 点击查看详细统计": "{count} - click for details",
   "{hint},发布后会原样显示在正文里": "{hint}, it will be shown as-is in the body after publishing",
   "{label}请填 0~{max} 的整数(留空表示不指定)": "{label}: enter a whole number from 0 to {max} (leave blank for unspecified)",
   "{label}请填 1~20000 的整数像素(留空表示不指定)": "{label}: enter a whole number of pixels from 1 to 20000 (leave blank for unspecified)",
   "{m} 分 {s} 秒": "{m} min {s} sec",
+  "{name}, 代码语言(只读)": "{name}, code language (read-only)",
+  "{name}, 切换代码主题": "{name}, switch code theme",
+  "{name}, 切换代码语言": "{name}, switch code language",
   "{n} 分钟": "{n} minute(s)",
   "{n} 个{what}": "{n} {what}(s)",
   "{n} 个便签": "{n} note(s)",
@@ -194,7 +199,6 @@ export default {
   "代码块内不能添加链接,请先把文字移出代码块": "Links cannot be added inside a code block; move the text out of the code block first",
   "代码块文件名": "Code block filename",
   "代码配色主题": "Code color theme",
-  "代码语言(只读)": "Code language (read-only)",
   "任务 ▾": "Task ▾",
   "任务列表": "Task list",
   "任务清单": "Task checklist",
@@ -268,8 +272,6 @@ export default {
   "分式": "Fraction",
   "分式 \\frac{分子}{分母}": "Fraction \\frac{numerator}{denominator}",
   "分页符": "Page break",
-  "切换代码语言": "Switch code language",
-  "切换代码主题": "Switch code theme",
   "切换方向:纵向 / 横向": "Switch direction: vertical / horizontal",
   "切换高亮块样式:{label}": "Switch callout style: {label}",
   "切换关系类型(图上记号随之改变)": "Switch relationship type (the marker on the diagram changes accordingly)",
@@ -439,8 +441,6 @@ export default {
   "字符数(含空白)": "Characters (including whitespace)",
   "字号": "Font size",
   "字距": "Letter spacing",
-  "字数统计": "Word count",
-  "字数统计,点击查看详细统计": "Word count - click for details",
   "字体": "Font",
   "宋体": "SimSun",
   "实时预览": "Live preview",
@@ -963,7 +963,6 @@ export default {
   "自定义颜色": "Custom color",
   "自定义要求,如:改成三点总结": "Custom request, e.g. turn this into three bullet points",
   "自动保留最近 {SNAP_MAX_COUNT} 份本地快照(每变化 200 字或满 10 分钟记录一次)": "Automatically keeps the latest {SNAP_MAX_COUNT} local snapshots (one is recorded for every 200 characters changed or every 10 minutes)",
-  "自动换行": "Word wrap",
   "自动换行开关": "Word wrap toggle",
   "自动排版": "Auto-format",
   "自适应()": "Auto-fit ()",

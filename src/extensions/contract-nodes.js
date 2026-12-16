@@ -151,20 +151,22 @@ export const RyCodeBlock = Node.create({
   },
   addCommands() {
     return {
-      /* 对齐旧 execCommand('insertcode', langId):无代码块则插入,有则改语言 */
+      /* 对齐旧 execCommand('insertcode', langId):无代码块则插入,有则改语言。
+         langId 没给(或给了空值)按纯文本(2026-12-16):此前不带参数调用会插出 class="brush:undefined;…" 的代码块,顶栏语言钮上显示 undefined */
       setCodeBlockLang: (langId) => ({ state, chain, commands }) => {
+        const id = langId || 'plain';
         const pos = state.selection.$from;
         for (let d = pos.depth; d > 0; d--) {
           const node = pos.node(d);
           if (node.type.name === 'codeBlock') {
             const { theme } = parseBrushClass(node.attrs.cls);
-            const cls = buildBrushClass(langId, theme);
+            const cls = buildBrushClass(id, theme);
             return chain().updateAttributes('codeBlock', { cls }).run();
           }
         }
         return commands.insertContent({
           type: 'codeBlock',
-          attrs: { cls: buildBrushClass(langId, '') }
+          attrs: { cls: buildBrushClass(id, '') }
         });
       },
       toggleCodeBlock: () => ({ commands }) => commands.setNode(this.name)

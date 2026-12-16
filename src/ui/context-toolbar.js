@@ -27,7 +27,8 @@ import { openFormulaDialog, setMathForm } from './formula.js';
 import { openBookmarkDialog, openRenameTabDialog } from './block-dialogs.js';
 import { findTabsAt } from '../extensions/tabs.js';
 import { footnoteContextAt, jumpToFootnoteDef, jumpToFootnoteRef, removeFootnoteAndRenumber, fnN } from './footnote.js';
-import { t, T, asT } from '../i18n/index.js';
+import { t, T, asT, resolve } from '../i18n/index.js';
+import { labelName } from './label-name.js';
 import { paintTheme } from './theme.js';
 
 /* ---------------- 判定(纯函数) ---------------- */
@@ -620,9 +621,14 @@ export function mountContextToolbar(inst) {
         }, asT(t.label));
       } else {
         /* 界面语言:各工具表里的 title / label 是中文原文,显示时才取文案(循环变量叫 t,取文案用 inst.t / asT) */
+        /* 读屏名字(WCAG 2.5.3 Label in Name,2026-12-16):带可见文字的按钮,名字里要有这段文字——说明里已经含它就用说明,否则"可见文字, 说明"
+           (见 ui/label-name.js)。此前一律拿说明当名字:「还原正文」看得见,读屏软件报的却是"取消高亮块外壳,保留内部文字" */
+        const labelTag = t.label ? asT(t.label) : null;
+        const hintTag = asT(t.title || t.label || '');
+        const nameOf = () => (labelTag ? labelName(resolve(labelTag), resolve(hintTag)) : resolve(hintTag));
         btn = h('button', {
           type: 'button', class: 'ry-bubble-btn' + (t.label ? ' ry-ctx-txt' : '') + (t.flip ? ' ry-ctx-flip' : ''),
-          title: asT(t.title || t.label), 'aria-label': asT(t.title || t.label || ''),
+          title: asT(t.title || t.label), 'aria-label': labelTag ? T(nameOf) : asT(t.title || t.label || ''),
           disabled: t.disabled || false,
           onclick: (e) => {
             e.preventDefault();
@@ -631,7 +637,7 @@ export function mountContextToolbar(inst) {
         },
         t.dot ? h('span', { class: 'ry-ctx-dot', style: { background: t.dot } }) : null,
         t.icon ? h('span', { class: 'ry-bubble-icon', html: ICONS[t.icon] || '' }) : null,
-        t.label ? h('span', null, asT(t.label)) : null);
+        labelTag ? h('span', null, labelTag) : null);
       }
       t._btn = btn;
       bar.appendChild(btn);

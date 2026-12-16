@@ -2094,8 +2094,8 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   const C = mk('code110', '<pre class="brush:js;">const a = 1;</pre>', { autosave: false });
   await tick(40);
   const barC = () => [...C.wrapper.querySelectorAll('.ry-codebar > *')].map((e) => e.className).join('|');
-  ok(/ry-codebar-theme/.test(barC()) && C.wrapper.querySelector('button[aria-label="自动换行"]') && C.wrapper.querySelector('.ry-codebar-title'), 'v1.10.0 代码块顶栏:语言 / 文件名 / 主题 / 换行 ' + barC());
-  C.wrapper.querySelector('button[aria-label="自动换行"]').click();
+  ok(/ry-codebar-theme/.test(barC()) && C.wrapper.querySelector('.ry-codebar-btn:not(.ry-codebar-theme)') && C.wrapper.querySelector('.ry-codebar-title'), 'v1.10.0 代码块顶栏:语言 / 文件名 / 主题 / 换行 ' + barC());
+  C.wrapper.querySelector('.ry-codebar-btn:not(.ry-codebar-theme)').click();
   await tick(40);
   ok(/ry-code-wrap/.test(C.getContent()) && /ry-code-wrap/.test(C.wrapper.querySelector('.ry-codebox').className), 'v1.10.0 换行开关:状态进存库内容的 class ' + C.getContent());
   C.wrapper.querySelector('.ry-codebar-theme').click();

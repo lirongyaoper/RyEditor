@@ -1117,7 +1117,7 @@ try {
       const box = document.querySelector('#editor .ry-codebox');
       return {
         kw: document.querySelectorAll('#editor .hljs-keyword').length,
-        themeBtn: !!box.querySelector('.ry-codebar-theme'), wrap: !!box.querySelector('button[aria-label="自动换行"]'),
+        themeBtn: !!box.querySelector('.ry-codebar-theme'), wrap: !!box.querySelector('.ry-codebar-btn:not(.ry-codebar-theme)'),
         reqs: performance.getEntriesByType('resource').map((e) => e.name).filter((u) => /third-party/.test(u)).map((u) => u.replace(/^https?:\/\/[^/]+/, ''))
       };
     });
@@ -1169,7 +1169,7 @@ try {
     await sleep(300);
     ok(!/theme:/.test(await page.evaluate(() => window.t110.getContent())), 'v1.10.0 选回站点默认:主题从内容里摘掉');
     const ws0 = await page.evaluate(() => getComputedStyle(document.querySelector('#t110 pre')).whiteSpace);
-    ok(ws0 === 'pre' && await click110('#t110 button[aria-label="自动换行"]'), 'v1.10.0 默认不换行(' + ws0 + ');真实鼠标点「换行」');
+    ok(ws0 === 'pre' && await click110('#t110 .ry-codebar-btn:not(.ry-codebar-theme)'), 'v1.10.0 默认不换行(' + ws0 + ');真实鼠标点「换行」');
     await sleep(250);
     const ws1 = await page.evaluate(() => ({ ws: getComputedStyle(document.querySelector('#t110 pre')).whiteSpace, out: window.t110.getContent() }));
     ok(ws1.ws === 'pre-wrap' && /ry-code-wrap/.test(ws1.out), 'v1.10.0 打开后自动换行(' + ws1.ws + '),状态进内容');

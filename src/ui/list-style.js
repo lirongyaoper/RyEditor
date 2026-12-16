@@ -38,11 +38,11 @@ export function openListStylePanel(anchor, inst, kind) {
 
   const box = h('div', { class: 'ry-ls-panel' });
   box.appendChild(h('div', { class: 'ry-ls-title' }, ordered ? T('序号样式') : T('项目符号')));
+  /* 不另写 aria-label,读屏名字就是看得见的"样例 名称"(如「1. 数字」)(WCAG 2.5.3):另写只有名称的话,可见文字里的样例就不在名字里 */
   box.appendChild(h('div', { class: 'ry-ls-opts' }, options.map((opt) => h('button', {
     type: 'button',
     class: 'ry-ls-opt' + (marker === opt.id ? ' ry-ls-on' : ''),
     title: asT(opt.label),
-    'aria-label': asT(opt.label),
     'aria-pressed': marker === opt.id ? 'true' : 'false',
     /* 面板在 body 上,按下时保住编辑器选区,否则 focus() 回去时光标已丢 */
     onmousedown: (e) => e.preventDefault(),

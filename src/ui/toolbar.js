@@ -578,7 +578,10 @@ export function mountToolbar(inst) {
             /* 无障碍(2026-12-15 真实浏览器回归抓到):工具栏的下拉菜单补上 menu / menuitem 的角色(划词条等处走 menuList 早就有,这里是单独拼的) */
             popover(trigger, h('div', { class: 'ry-menu ry-menu-scroll', role: 'menu' },
               items.map((it) => h('button', {
-                type: 'button', class: 'ry-menu-item', role: 'menuitem', title: asT(it.label), 'aria-label': asT(it.label),
+                /* 读屏名字(WCAG 2.5.3 Label in Name,2026-12-16):带提示的项看得见的是"名称 提示"(如「JavaScript js」),不另写名字、按内容读;
+                   没提示的名字 = 名称 */
+                type: 'button', class: 'ry-menu-item', role: 'menuitem', title: asT(it.label),
+                'aria-label': it.hint ? null : asT(it.label),
                 onclick: () => { it.pick(); closePopover(); }
               },
                 /* 带预览的项(标题 1~4、样式组)只画预览:此前预览和文字标签都画,菜单里显示成"标题1 标题1" */

@@ -348,35 +348,88 @@ async function main() {
     /* axe-core */
     if (fs.existsSync(AXE)) {
       const axeRun = async (sel) => { await page.addScriptTag({ path: AXE }); return page.evaluate(async (s) => { const r = await axe.run(document.querySelector(s), { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } }); return r.violations.map((v) => v.id + ':' + v.impact + '×' + v.nodes.length + '@' + v.nodes.slice(0, 3).map((n) => n.target.join(' ') + (v.id === 'color-contrast' && n.any[0] && n.any[0].data ? '[fg ' + n.any[0].data.fgColor + ' bg ' + n.any[0].data.bgColor + ' ratio ' + n.any[0].data.contrastRatio + ']' : '[' + String(n.failureSummary || '').replace(/\s+/g, ' ').slice(0, 160) + ']' + (n.html ? ' <' + String(n.html).slice(0, 160) + '>' : ''))).join(' ; ')); }, sel); };
-      /* 已知项(不计入失败,条数受控):axe-core 4.14 起 label-content-name-mismatch(WCAG 2.5.3 Label in Name)带上了 A / AA 标签,
-         站内做这轮审计时的版本还不查它。查出的 3 处都是"按钮的可见文字不在 aria-label 里":代码块的语言按钮(可见"纯文本"、名字"切换代码语言")、
-         主题按钮(可见"主题·…"、名字"切换代码主题")、字数按钮(可见"N 字"、名字"字数统计,…")。要修得改 src/(站内与开源是同一份源码,应在站内修);
-         修好之后把这里的上限调回 0,这条就重新变成硬断言 */
-      const KNOWN = { 'label-content-name-mismatch': 3 };
-      const judge = (list, msg) => {
-        const severe = list.filter((v) => /:(serious|critical)/.test(v));
-        const known = severe.filter((x) => Object.prototype.hasOwnProperty.call(KNOWN, x.split(':')[0]));
-        const bad = severe.filter((x) => known.indexOf(x) < 0);
-        const over = known.filter((x) => +(/×(\d+)/.exec(x) || [0, 0])[1] > KNOWN[x.split(':')[0]]);
-        ok(bad.length === 0 && over.length === 0, msg + (bad.length + over.length ? ';' + J(bad.concat(over)) : (list.length ? ';其余 ' + J(list.filter((x) => severe.indexOf(x) < 0)) : '')));
-        known.forEach((x) => console.log('  (已知,不计入:' + x.split(':')[0] + ')' + x.slice(0, 200)));
-      };
+      /* 没有白名单:axe-core 4.14 起 label-content-name-mismatch(WCAG 2.5.3,可见文字要在读屏名字里)会被跑到,2026-12-16 已在源码里修干净,这里是硬断言 */
+      const severe = (list) => list.filter((x) => /:(serious|critical)/.test(x)).length === 0;
       const v1 = await axeRun('#ed');
-      judge(v1, 'C10 axe 审计编辑器(WCAG 2.0/2.1 A+AA):没有严重 / 致命问题');
+      ok(severe(v1), 'C10 axe 审计编辑器(WCAG 2.0/2.1 A+AA):没有严重 / 致命问题' + (v1.length ? ';' + J(v1) : ''));
       await make('<p>甲乙丙</p>', { review: { storage: false }, wordCount: true });
       await ev(() => { window.__inst.reviewApi.open(); });
       await page.waitForFunction(() => !!document.querySelector('.ry-dialog .ry-review'), { timeout: 15000 });
       await sleep(400);
       const v2 = await axeRun('.ry-dialog');
-      judge(v2, 'C11 axe 审计审阅侧栏:没有严重 / 致命问题');
+      ok(severe(v2), 'C11 axe 审计审阅侧栏:没有严重 / 致命问题' + (v2.length ? ';' + J(v2) : ''));
       await ev(() => { window.__inst.reviewApi && window.__inst.reviewApi._panel && window.__inst.reviewApi._panel.close(true); });
       await make('<p>甲乙丙</p><pre><code>let a = 1;</code></pre>', { wordCount: true });
       await ev(() => window.__inst.setTheme('dark'));
       await sleep(250);
       const v3 = await axeRun('#ed');
-      judge(v3, 'C12 axe 审计深色主题下的编辑器:没有严重 / 致命问题');
+      ok(severe(v3), 'C12 axe 审计深色主题下的编辑器:没有严重 / 致命问题' + (v3.length ? ';' + J(v3) : ''));
       await ev(() => window.__inst.setTheme('light'));
-    } else skip('C10/C11/C12 axe-core 不在(设 LRY_AXE=<axe.min.js 的路径>,或 npm i --no-save axe-core):无障碍审计跳过');
+      /* 2026-12-16:axe-core 4.14 起 label-content-name-mismatch(WCAG 2.5.3,可见文字要在读屏名字里)不再是 experimental,
+         按 WCAG 2.1 A 标签会被跑到。C10–C12 的内容(无语言的代码块)与三个状态扫不全——同一轮里一查 9 类。这里补上其余几种界面:
+         C13 / C14 按标签全查;C15 起只查这一条规则(下拉 / 浮条 / 折叠条 / 点复制后的 1.2 秒 / 多块操作条)。
+         不依赖 axe 的常驻检查在 run-v31 的 W 段 */
+      const axeNames = async () => {
+        await page.addScriptTag({ path: AXE });
+        return page.evaluate(async () => {
+          const r = await axe.run(document.body, { runOnly: { type: 'rule', values: ['label-content-name-mismatch'] } });
+          const v = r.violations.find((x) => x.id === 'label-content-name-mismatch');
+          return v ? v.nodes.map((n) => { const sel = Array.isArray(n.target) ? n.target.join(' ') : String(n.target); const el = document.querySelector(sel); return el ? ((el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40) + ' ⇒ ' + el.getAttribute('aria-label')) : sel; }) : [];
+        });
+      };
+      const noMismatch = async (label) => { const bad = await axeNames(); ok(bad.length === 0, label + ':axe 这条规则 0 处' + (bad.length ? ';' + J(bad.slice(0, 6)) : '')); };
+      const clickSel = async (sel) => { const r = await ev((s) => window.__rect(s), sel); if (!r) throw new Error('页面上没有 ' + sel); await page.mouse.click(r.x, r.y); await sleep(300); };
+      const esc = async () => { await kb.press('Escape'); await sleep(200); await page.mouse.click(6, 6).catch(() => {}); await sleep(200); };
+      const C10_HTML = '<p>甲乙丙</p><pre><code>let a = 1;</code></pre>';
+      const BRUSH_HTML = '<p>甲乙丙</p><pre class="brush:js;theme:monokai;" title="demo.js">function hi(name) {\n  return "hi " + name;\n}</pre>';
+
+      await make(C10_HTML, { wordCount: true, readonly: true });
+      await sleep(200);
+      const v4 = await axeRun('#ed');
+      ok(severe(v4), 'C13 axe 审计只读实例:没有严重 / 致命问题' + (v4.length ? ';' + J(v4) : ''));
+      await make(C10_HTML, { wordCount: true, locale: 'en-US' });
+      await page.waitForFunction(() => { const bar = document.querySelector('#ed [role=toolbar]'); return !!bar && bar.getAttribute('aria-label') === 'Editing toolbar'; }, { timeout: 15000 });   /* 语言包单跑这一段时才去取 */
+      await sleep(300);
+      const v5 = await axeRun('#ed');
+      ok(severe(v5), 'C14 axe 审计英文界面(en-US)的编辑器:没有严重 / 致命问题' + (v5.length ? ';' + J(v5) : ''));
+      await make(BRUSH_HTML, { wordCount: true });
+      await clickSel('#ed .ry-codebar-lang'); await noMismatch('C15 代码块的语言下拉开着'); await esc();
+      await clickSel('#ed .ry-codebar-theme'); await noMismatch('C16 主题下拉开着'); await esc();
+      /* 点「复制」后的 1.2 秒里按钮上写的是"已复制":把回弹定时器拉长来定格,审完恢复 */
+      await ev(() => { window.__st = window.setTimeout; window.setTimeout = function (f, ms) { return window.__st(f, ms >= 1000 ? ms * 300 : ms); }; });
+      await clickSel('#ed .ry-codebar-copy');
+      eq(await ev(() => { const c = document.querySelector('#ed .ry-codebar-copy'); return c.textContent + ' ⇒ ' + c.getAttribute('aria-label'); }), '已复制 ⇒ 已复制', 'C17 (前提)点「复制」后:文字与读屏名字都是"已复制"');
+      await noMismatch('C17b 点「复制」后的 1.2 秒内');
+      await ev(() => { window.setTimeout = window.__st; });
+      await make('<ol><li>列表项一</li></ol>', { wordCount: true });
+      await clickSel('#ed .ProseMirror li');
+      await clickSel('#ed .ry-tool-split[data-cmd="insertorderedlist:style"]'); await noMismatch('C18 序号样式面板开着(选项看得见的是"1. 数字"这类)'); await esc();
+      await make('<p>甲乙丙</p>', { wordCount: true });
+      await clickSel('#ed [role=toolbar] [data-cmd="insertcode"]'); await noMismatch('C19 工具栏「代码」下拉的语言项(看得见的是"JavaScript js"这类)'); await esc();
+      await make('<h2>标题</h2><p>这是一段用来划词的文字内容</p><blockquote class="ry-card-info"><p>高亮块里的文字</p></blockquote>', { wordCount: true });
+      const pr = await ev(() => window.__rect('#ed .ProseMirror > p', 0));
+      await page.mouse.move(pr.x - pr.w * 0.4, pr.y); await page.mouse.down(); await page.mouse.move(pr.x + pr.w * 0.4, pr.y, { steps: 8 }); await page.mouse.up(); await sleep(400);
+      ok(!!(await ev(() => !!document.querySelector('.ry-bubble .ry-bubble-txt'))), 'C20 (前提)划词后出现划词条');
+      await noMismatch('C20b 划词条(首钮看得见的是当前块类型)');
+      await esc();
+      await clickSel('#ed blockquote p'); await noMismatch('C21 高亮块的上下文工具条(有「还原正文」)'); await esc();
+      await ev(() => { const b = document.querySelector('#ed .ry-hfold'); if (b) b.click(); }); await sleep(400);
+      ok(!!(await ev(() => !!document.querySelector('#ed .ry-hfold-bar'))), 'C22 (前提)点标题的折叠箭头后出现折叠条');
+      await noMismatch('C22b 折叠条(看得见的是"已折叠 N 段 · M 字 展开")');
+      await ev(() => { const b = document.querySelector('#ed .ry-hfold'); if (b) b.click(); }); await sleep(200);
+      await make('<p>一</p><p>二</p><p>三</p><p>四</p>', { wordCount: true });
+      const rects = await ev(() => Array.from(document.querySelectorAll('#ed .ProseMirror > p')).map((p) => { const r = p.getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2 }; }));
+      await page.mouse.move(rects[1].x + 40, rects[1].y); await sleep(250);
+      const grip = await ev(() => Array.from(document.querySelectorAll('#ed .ProseMirror .ry-row-drag')).map((h) => { const r = h.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }));
+      await page.mouse.click(grip[0].x, grip[0].y); await sleep(120);
+      await kb.down('Shift'); await page.mouse.click(grip[2].x, grip[2].y); await kb.up('Shift'); await sleep(300);
+      ok(!!(await ev(() => !!document.querySelector('.ry-blockbar'))), 'C23 (前提)点行柄、再 Shift 点行柄:出现多块操作条');
+      await noMismatch('C23b 多块操作条');
+      /* 后面的段从"无语言的代码块、浅色"接着来 */
+      await make(C10_HTML, { wordCount: true });
+      await ev(() => window.__inst.setTheme('light'));
+
+    } else skip('C10–C23 axe-core 不在(设 LRY_AXE=<axe.min.js 的路径>,或 npm i --no-save axe-core):无障碍审计跳过');
     } catch (e) { if (e !== SKIP) throw e; }
 
     /* ==================== D. 键盘 ==================== */
