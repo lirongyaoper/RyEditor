@@ -2,12 +2,12 @@
  * 画布布局层(v1.4.0 自由画布):Mermaid 负责"把节点画出来",这里负责"节点放在哪、连线怎么走"。
  *
  * 两件事:
- *  1. 布局数据的编解码——节点坐标、自由元素存进图源码末尾的 %% 注释块。存储格式不变(仍是 <pre class="lry-mermaid"> + 纯文本),
+ *  1. 布局数据的编解码——节点坐标、自由元素存进图源码末尾的 %% 注释块。存储格式不变(仍是 <pre class="ry-mermaid"> + 纯文本),
  *     Mermaid 把它当注释;在别的 Markdown 工具里打开,仍是一张自动排版的正常 Mermaid 图。
  *  2. 把布局落到 Mermaid 的渲染结果上:平移节点、重画连线、连线文字跟到中点、子图框按成员重算、重算画布大小;
  *     思维导图的自动排版(左→右树形,确定性)和语雀风格的样式也在这里做。
  *
- * **无依赖**:编辑器直接 import;前台渲染器加载同一份源码的独立构建(dist/lry-diagram-layout.js,挂 window.LryDiagramLayout)。
+ * **无依赖**:编辑器直接 import;前台渲染器加载同一份源码的独立构建(dist/ry-diagram-layout.js,挂 window.RyDiagramLayout)。
  * "编辑器里看到的 = 发布后的",靠的就是两边跑同一份代码。
  *
  * 只认 Mermaid 12.3.0 写进 DOM 的标识(浏览器实测,见 browser-v16.js 首段探针):
@@ -30,10 +30,10 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export const LAYOUT_VERSION = 1;
-const MARK_LINE = '%% lry-layout v' + LAYOUT_VERSION;
+const MARK_LINE = '%% ry-layout v' + LAYOUT_VERSION;
 /* 行尾兼容 CRLF:表单提交上来的内容是 CRLF(浏览器对 textarea 的规定),从接口 / 导入拿到的源码也可能带 \r */
-const BLOCK_RE = /\r?\n?%% lry-layout v1\r?\n%% ([^\n\r]*)(?=\r?\n|$)/;
-const BLOCK_RE_ALL = /\r?\n?%% lry-layout v1\r?\n%% ([^\n\r]*)(?=\r?\n|$)/g;
+const BLOCK_RE = /\r?\n?%% ry-layout v1\r?\n%% ([^\n\r]*)(?=\r?\n|$)/;
+const BLOCK_RE_ALL = /\r?\n?%% ry-layout v1\r?\n%% ([^\n\r]*)(?=\r?\n|$)/g;
 
 /* ---------- 布局块 ---------- */
 
@@ -150,6 +150,26 @@ export const MERMAID_INIT = {
   class: { useMaxWidth: true },
   mindmap: { useMaxWidth: true }
 };
+
+/* 暗色界面上的那一套(2026-12-15,2.0):与上面逐项对应——面底、节点底、描边、字、连线换成深色界面的值,
+   字体、线宽、间距这些与主题无关的照旧。Mermaid 的 initialize 是整页一份、出图那一刻用哪套就是哪套,
+   所以每次出图前按"这张图此刻是不是深色界面"重设一遍(ui/mermaid-loader.js、前台渲染器各做一次,都经 mermaidInitFor) */
+export const MERMAID_INIT_DARK = Object.assign({}, MERMAID_INIT, {
+  themeVariables: Object.assign({}, MERMAID_INIT.themeVariables, {
+    background: '#1e222d',
+    primaryColor: '#2a303d', primaryTextColor: '#e2e6ee', primaryBorderColor: '#454d5e',
+    secondaryColor: '#232835', secondaryTextColor: '#e2e6ee', secondaryBorderColor: '#454d5e',
+    tertiaryColor: '#1e222d', tertiaryTextColor: '#e2e6ee', tertiaryBorderColor: '#3a4150',
+    lineColor: '#8b95a8', textColor: '#e2e6ee',
+    mainBkg: '#2a303d', nodeBorder: '#454d5e',
+    clusterBkg: '#232835', clusterBorder: '#3a4150', edgeLabelBackground: '#1e222d',
+    titleColor: '#e8ebf2'
+  })
+});
+/** 按界面主题取 initialize 的参数:'dark' 取暗色那一套,其余(浅色 / 没说)取浅色 */
+export function mermaidInitFor(theme) {
+  return theme === 'dark' ? MERMAID_INIT_DARK : MERMAID_INIT;
+}
 
 /* 思维导图配色:按一级分支取色,子节点沿用所在分支的颜色 */
 export const MIND_PALETTE = ['#a07de8', '#5b8def', '#36c5bd', '#f2a84b', '#5fbf73', '#e8709a', '#6fb3e0', '#c9cf56'];
@@ -523,24 +543,24 @@ function htmlLabel(g, x, y, w, h, text, style) {
   return div;
 }
 
-/** 把自由元素画进 g.lry-items(每次重画都整组重建;编辑器在它上面叠交互层) */
+/** 把自由元素画进 g.ry-items(每次重画都整组重建;编辑器在它上面叠交互层) */
 export function renderItems(svg, scene, items) {
   const root = svg.querySelector('g') || svg;
-  const old = svg.querySelector('g.lry-items');
+  const old = svg.querySelector('g.ry-items');
   if (old) old.parentNode.removeChild(old);
   const list = (items || []).filter(validItem);
   if (!list.length) return null;
-  const g = svgEl('g', { class: 'lry-items' }, root);
+  const g = svgEl('g', { class: 'ry-items' }, root);
   list.forEach((it, i) => {
     const x = +it.x || 0, y = +it.y || 0;
     /* 连线有一端认不出来(绑着的节点已经不在)就整条不画:得在建分组之前判断,
-       否则留下一个空的 g.lry-item——看不见,却占着一个可点中的元素位(2026-12-08 审计) */
+       否则留下一个空的 g.ry-item——看不见,却占着一个可点中的元素位(2026-12-08 审计) */
     if (it.k === 'line' && (!itemPoint(it.a, scene) || !itemPoint(it.b, scene))) return;
     /* data-iid:元素的 id(选中、拖动、缩放都按它找);data-item:在表里的序号 */
-    const grp = svgEl('g', { class: 'lry-item', 'data-item': i, 'data-kind': it.k, 'data-iid': it.id || '' }, g);
+    const grp = svgEl('g', { class: 'ry-item', 'data-item': i, 'data-kind': it.k, 'data-iid': it.id || '' }, g);
     if (it.k === 'text') {
       const div = htmlLabel(grp, x, y, +it.w || 80, +it.h || 24, it.t, 'justify-content:flex-start;text-align:left;font-size:' + (+it.s || 14) + 'px;color:' + safeColor(it.c, MIND_TEXT) + ';');
-      div.setAttribute('data-lry-text', '1'); /* 编辑器按它量文字的实际高度 */
+      div.setAttribute('data-ry-text', '1'); /* 编辑器按它量文字的实际高度 */
     } else if (it.k === 'shape') {
       const w = +it.w || 120, h = +it.h || 56, form = it.f || 'rect';
       const attrs = { fill: safeColor(it.fc, '#ffffff'), stroke: safeColor(it.sc, '#8f959e'), 'stroke-width': +it.sw || 1.5 };
@@ -568,8 +588,8 @@ export function renderItems(svg, scene, items) {
       const color = safeColor(it.c, '#8f959e');
       const d = routePath(rectOf(a.x - 1, a.y - 1, 2, 2), rectOf(b.x - 1, b.y - 1, 2, 2)).d;
       /* 加宽的透明线:细线本身点不中 */
-      svgEl('path', { d, class: 'lry-item-hit', fill: 'none', stroke: 'transparent', 'stroke-width': 14, 'stroke-linecap': 'round' }, grp);
-      const p = svgEl('path', { d, class: 'lry-item-line', fill: 'none', stroke: color, 'stroke-width': +it.sw || 1.5, 'stroke-linecap': 'round' }, grp);
+      svgEl('path', { d, class: 'ry-item-hit', fill: 'none', stroke: 'transparent', 'stroke-width': 14, 'stroke-linecap': 'round' }, grp);
+      const p = svgEl('path', { d, class: 'ry-item-line', fill: 'none', stroke: color, 'stroke-width': +it.sw || 1.5, 'stroke-linecap': 'round' }, grp);
       if (it.dash) p.setAttribute('stroke-dasharray', '6 4');
       if (it.arrow) p.setAttribute('marker-end', 'url(#' + itemArrowId(svg, color) + ')');
       if (it.t) svgEl('text', { x: f((a.x + b.x) / 2), y: f((a.y + b.y) / 2 - 6), 'text-anchor': 'middle', fill: MIND_TEXT, 'font-size': 12 }, grp).textContent = it.t;
@@ -580,7 +600,7 @@ export function renderItems(svg, scene, items) {
 
 /* 自由连线的箭头(同色共用一个):画在 svg 最前面的 defs 里,不挡 Mermaid 自己的 marker */
 function itemArrowId(svg, color) {
-  const id = (svg.getAttribute('id') || 'lry') + '_lry-item-arrow-' + String(color).replace(/[^a-z0-9]/gi, '');
+  const id = (svg.getAttribute('id') || 'ry') + '_ry-item-arrow-' + String(color).replace(/[^a-z0-9]/gi, '');
   /* 在 svg 里面找,不用 document.getElementById:svg 还没挂进文档时(离屏渲染)后者找不到,会重复建 */
   if (!svg.querySelector('[id="' + id + '"]')) {
     const defs = svgEl('defs', null, null);

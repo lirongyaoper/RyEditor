@@ -1,0 +1,253 @@
+/**
+ * ry-editor-lite 样式:留言/评论简约版。
+ * 视觉令牌与 full 版一致(radius/边色/工具栏底色);作用域 .ry-lite。
+ * 工具栏/弹层/表情等与 full 版共用类名(ry-tool-btn/ry-popover/ry-emoji-*),
+ * 两份 CSS 同页加载时取值相同,互不冲突。
+ */
+/* 设计令牌(2026-12-15,2.0):本文件里的颜色一律写 var(--rye-c-…)(一项颜色一个令牌),调色板与语义令牌都在 tokens.css——
+   那是生成物,不要手改:加一种颜色就在这里直接写 var(--rye-c-xxxxxx),然后跑 node scripts/build-tokens.mjs。
+   主题:外框上的 data-ry-theme="light|dark|auto" 决定这批令牌取浅色还是暗色那套(见 src/ui/theme.js);
+   挂在 body 下的浮层(对话框 / 弹层)继承不到外框的属性,创建时按所属实例把主题抄到自己的根上 */
+@import './tokens.css';
+.ry-lite {
+  --rye-radius: var(--radius-sm, 6px);
+  --rye-border: var(--rye-c-dcdfe6);
+  --rye-toolbar-bg: var(--rye-c-f7f8fa);
+  --rye-readonly: var(--rye-c-f5f7fa);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--rye-border);
+  border-radius: var(--rye-radius);
+  background: var(--rye-c-ffffff);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+}
+.ry-lite *,
+.ry-lite *::before,
+.ry-lite *::after { box-sizing: border-box; }
+
+/* ---------- 工具栏 ---------- */
+.ry-lite-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 1px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  background: var(--rye-toolbar-bg);
+  border-bottom: 1px solid var(--rye-border);
+  border-radius: var(--rye-radius) var(--rye-radius) 0 0;
+  min-height: 36px;
+  padding: 2px 4px;
+}
+.ry-lite-toolbar:empty { display: none; }
+.ry-toolbar-sep { width: 1px; height: 20px; background: var(--rye-c-dcdfe6); margin: 0 3px; flex: none; }
+.ry-tool-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 3px;
+  height: 30px; min-width: 30px; padding: 0 5px; border: 0; border-radius: 5px;
+  background: transparent; color: var(--rye-c-4a5160); cursor: pointer; font-size: 12px;
+}
+.ry-tool-btn:hover { background: var(--rye-c-e8ebf1); color: var(--rye-c-1f2430); }
+.ry-tool-btn.ry-btn-tool-active { background: var(--rye-c-dceafe); color: var(--rye-c-1a66d6); }
+.ry-tool-icon { display: inline-flex; }
+.ry-tool-icon svg { display: block; }
+
+/* ---------- 编辑区 ---------- */
+.ry-lite-content { position: relative; width: 100%; }
+.ry-lite .ProseMirror {
+  outline: none;
+  min-height: inherit;
+  padding: 10px 14px;
+  line-height: 1.7;
+  color: var(--rye-c-2b2f36);
+  word-break: break-word;
+}
+.ry-lite .ProseMirror p,
+.ry-lite .ProseMirror blockquote,
+.ry-lite .ProseMirror ul,
+.ry-lite .ProseMirror ol { margin: 0 0 8px; }
+.ry-lite .ProseMirror :last-child { margin-bottom: 0; }
+.ry-lite .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--rye-c-adb2bb);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+.ry-lite .ProseMirror blockquote {
+  border-left: 4px solid var(--rye-c-d4d7de);
+  padding: 2px 12px;
+  color: var(--rye-c-5a6068);
+  background: var(--rye-c-f9fafb);
+  border-radius: 0 4px 4px 0;
+}
+/* 列表标记必须自己声明:留言 / 评论所在的主站、会员中心皮肤都有 ul,ol{list-style:none} 全局重置,
+   只设 padding 的话列表有缩进却没有圆点和编号(2026-12-07);嵌套逐级换标记,与 full 版一致 */
+.ry-lite .ProseMirror ul,
+.ry-lite .ProseMirror ol { padding-left: 22px; list-style-position: outside; }
+.ry-lite .ProseMirror ul { list-style-type: disc; }
+.ry-lite .ProseMirror ol { list-style-type: decimal; }
+.ry-lite .ProseMirror ul ul { list-style-type: circle; }
+.ry-lite .ProseMirror ul ul ul { list-style-type: square; }
+.ry-lite .ProseMirror ol ol { list-style-type: lower-alpha; }
+.ry-lite .ProseMirror ol ol ol { list-style-type: lower-roman; }
+/* 行内语义同样自带(后台皮肤把 em,i 重置成了正体、sub,sup 重置成了基线对齐) */
+.ry-lite .ProseMirror :is(em, i) { font-style: italic; }
+.ry-lite .ProseMirror :is(strong, b) { font-weight: bolder; }
+.ry-lite .ProseMirror u { text-decoration: underline; }
+.ry-lite .ProseMirror :is(s, strike, del) { text-decoration: line-through; }
+.ry-lite .ProseMirror li > p { margin: 0 0 4px; }
+.ry-lite .ProseMirror li > p:last-child { margin-bottom: 0; }
+/* 列表项不带宿主页面的"表单行"装饰(间距 / 底部分隔线) */
+.ry-lite .ProseMirror li { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
+.ry-lite .ProseMirror a { color: var(--rye-c-1a66d6); }
+.ry-lite .ProseMirror code {
+  background: var(--rye-c-f0f2f5);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: .92em;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  color: var(--rye-c-c7254e);
+}
+.ry-lite.ry-lite-readonly .ry-lite-content { background: var(--rye-readonly); }
+
+/* ---------- 状态栏(字数) ---------- */
+.ry-lite-status {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--rye-border);
+  background: var(--rye-c-fafbfc);
+  border-radius: 0 0 var(--rye-radius) var(--rye-radius);
+  font-size: 12px;
+  color: var(--rye-c-909399);
+  padding: 2px 10px;
+  min-height: 24px;
+}
+.ry-lite-status:empty { display: none; }
+.ry-wc-over { color: var(--rye-c-d4380d); font-weight: 600; }
+
+/* ================= 弹层 / 小部件(与 full 版共用类名,取值一致) ================= */
+.ry-popover {
+  position: fixed; z-index: 10080; background: var(--rye-c-ffffff); border: 1px solid var(--rye-c-dfe3ea);
+  border-radius: 8px; box-shadow: 0 6px 24px var(--rye-c-141e3c-140);
+  padding: 6px; max-height: 60vh; overflow: auto; animation: ryLitePop .12s ease-out;
+  /* 基准字号自带,不跟随页面 body(同一面板在后台 / 论坛 / 主站曾是三种大小) */
+  font-size: 13px; line-height: 1.6; color: var(--rye-c-333a46);
+}
+@keyframes ryLitePop { from { opacity: 0; transform: translateY(-4px); } }
+.ry-popover-sheet {
+  left: 0 !important; right: 0; bottom: 0; top: auto !important;
+  border-radius: 14px 14px 0 0; max-height: 70vh;
+}
+
+.ry-input {
+  width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 13px;
+  border: 1px solid var(--rye-c-dcdfe6); border-radius: 6px; outline: none; background: var(--rye-c-ffffff);
+  color: var(--rye-c-2b2f36); font-family: inherit;
+}
+.ry-input:focus { border-color: var(--rye-c-4a9eff); box-shadow: 0 0 0 2px var(--rye-c-4a9eff-150); }
+.ry-btn {
+  padding: 7px 14px; font-size: 13px; border: 1px solid var(--rye-c-dcdfe6); border-radius: 6px;
+  background: var(--rye-c-ffffff); color: var(--rye-c-333a46); cursor: pointer; flex: none;
+}
+.ry-btn:hover:not(:disabled) { border-color: var(--rye-c-b9c2d0); background: var(--rye-c-f7f9fc); }
+.ry-btn-primary { background: var(--rye-c-1a66d6); border-color: var(--rye-c-1a66d6); color: var(--rye-c-ffffff); }
+.ry-btn-primary:hover:not(:disabled) { background: var(--rye-c-1554b3); }
+
+/* 链接 popover */
+.ry-lite-link { display: flex; align-items: center; gap: 8px; padding: 6px; }
+.ry-lite-link .ry-lite-link-input { width: 240px; }
+
+/* 表情面板 */
+.ry-emoji-panel { width: 316px; }
+.ry-emoji-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--rye-c-eceff4); margin-bottom: 6px; }
+.ry-emoji-tabs .ry-tab {
+  border: 0; background: transparent; padding: 5px 9px; font-size: 12px;
+  color: var(--rye-c-5a626e); cursor: pointer; border-radius: 6px 6px 0 0;
+}
+.ry-emoji-tabs .ry-tab.ry-tab-active { background: var(--rye-c-eef1f6); color: var(--rye-c-1a66d6); font-weight: 600; }
+.ry-emoji-pane { display: grid; grid-template-columns: repeat(8, 1fr); max-height: 208px; overflow-y: auto; }
+.ry-emoji { border: 0; background: transparent; font-size: 21px; padding: 4px 0; cursor: pointer; border-radius: 6px; }
+.ry-emoji:hover { background: var(--rye-c-eef1f6); }
+
+/* ---------- 移动端 ---------- */
+@media screen and (max-width: 1023px) {
+  .ry-lite .ry-toolbar-sep { display: none; }
+  .ry-tool-btn { height: 34px; min-width: 34px; }
+  .ry-tool-btn .ry-tool-icon svg { width: 17px; height: 17px; }
+}
+
+/* 贴图(images:true,2026-11-21):编辑区与只读态图片自适应宽度 */
+.ry-lite-content img { max-width: 100%; height: auto; border-radius: 4px; margin: 4px 0; }
+
+/* ====================================================================
+ * 2026-11-21 现代编辑器增强:划词气泡条 / 待办清单
+ * ==================================================================== */
+
+/* 划词浮动工具条(与 full 版同皮肤) */
+.ry-bubble {
+  position: fixed;
+  z-index: 10050;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  background: var(--rye-c-1f2733);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px var(--rye-c-0f172a-280);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ry-bubble-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--rye-c-e6ebf2);
+  cursor: pointer;
+  padding: 0;
+}
+.ry-bubble-btn:hover { background: var(--rye-c-ffffff-140); }
+.ry-bubble-btn.ry-bubble-on { background: var(--rye-c-1ab394); color: var(--rye-c-ffffff); }
+.ry-bubble-btn .ry-bubble-icon svg { width: 15px; height: 15px; display: block; }
+.ry-bubble-sep { width: 1px; height: 16px; margin: 0 3px; background: var(--rye-c-ffffff-180); }
+
+/* 待办清单(编辑态:官方 NodeView 的 label+checkbox;序列化态:☑/☐ 字符) */
+.ry-lite .ProseMirror ul.ry-task { list-style: none; padding-left: 6px; }
+.ry-lite .ProseMirror ul.ry-task li { position: relative; padding-left: 26px; }
+.ry-lite .ProseMirror ul.ry-task li > label {
+  position: absolute; left: 0; top: 0;
+  display: flex; align-items: center; height: 1.7em; /* 一行高,复选框对准首行文字中线 */
+}
+.ry-lite .ProseMirror ul.ry-task li > label input[type=checkbox] { accent-color: var(--rye-c-1ab394); width: 16px; height: 16px; margin: 0; flex: none; }
+.ry-lite .ProseMirror ul.ry-task li.ry-task-done > div { color: var(--rye-c-9aa1ab); text-decoration: line-through; }
+.ry-lite .ProseMirror ul.ry-task li > div { margin: 0; }
+.ry-lite-readonly ul.ry-task li.ry-task-done { color: var(--rye-c-9aa1ab); text-decoration: line-through; }
+
+/* ---------- 提示条兜底(宿主页面没有 layer.msg / LRY.toast 时;见 ui/dom.js 的 toast) ---------- */
+.ry-toast-box{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483000;display:flex;flex-direction:column;align-items:center;gap:8px;max-width:min(86vw,560px);pointer-events:none}
+.ry-toast{padding:9px 18px;border-radius:var(--radius-sm,6px);background:var(--rye-c-262626-920);color:var(--rye-c-ffffff);font:13px/1.6 "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;text-align:center;box-shadow:0 4px 16px var(--rye-c-000000-180);opacity:0;transform:translateY(-6px);transition:opacity .2s,transform .2s;overflow-wrap:anywhere}
+.ry-toast-show{opacity:1;transform:none}
+.ry-toast-out{opacity:0;transform:translateY(-6px)}
+.ry-toast-error{background:var(--rye-c-c42a2a-940)}
+.ry-toast-success{background:var(--rye-c-288e54-940)}
+
+/* 读屏播报区(2026-12-15):提示文案另往这个看不见的区块里写一句,读屏软件会念出来;只占 1px、裁掉,不影响排版 */
+.ry-sr-live{position:absolute;top:0;left:0;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* ---- 无障碍(2026-12-15,2.0) ----
+   键盘焦点看得见:工具栏 / 菜单 / 弹层 / 对话框 / 划词条里落了焦点的按钮与项。鼠标点出来的焦点不画框(:focus-visible) */
+.ry-editor :focus-visible, .ry-popover :focus-visible, .ry-dialog :focus-visible, .ry-bubble :focus-visible, .ry-lightbox :focus-visible { outline: 2px solid var(--rye-c-1a66d6); outline-offset: 1px; }
+.ry-editor .ProseMirror:focus-visible { outline: none; }
+/* 系统设了「减少动效」:编辑器自己的过渡与动画一律不要 */
+@media (prefers-reduced-motion: reduce) {
+  .ry-editor *, .ry-editor *::before, .ry-editor *::after,
+  .ry-popover *, .ry-dialog *, .ry-bubble *, .ry-toast *, .ry-lightbox * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

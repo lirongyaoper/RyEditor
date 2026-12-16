@@ -9,12 +9,8 @@
  * - 懒加载:文档里出现非空代码块时才拉取两个脚本(与 showdown/mermaid/katex 同策略),
  *   打包体积零增长;加载失败只是不高亮,不影响编辑
  * - 缓存:以代码块节点(不可变对象)为键,未改动的块不重复分词
- * - 资源目录(开源包约定,与 showdown / mermaid / katex 一致):
- *     window.LRY_EDITOR_HIGHLIGHT_BASE 显式指定(须含 highlight.min.js,可选 lry-code-themes.js);
- *     否则 <包根>/third-party/highlight/,包根取址见 md/base.js(按自身 script src 推断,
- *     window.LRY_EDITOR_BASE 可覆写;npm 引入无 script 标签时退回 ./)。建议宿主页自行先加载 highlight.js
- * - 主题:brush class 里的 theme:xxx 决定调色板;未指定时不加主题类(或跟宿主给的默认主题,见 defaultThemeClass),
- *   样式表里的默认值即 one-dark(其底色/前景色与编辑器代码块既有配色完全一致)
+ * - 主题:brush class 里的 theme:xxx 决定调色板;未指定时不加主题类,样式表里的默认值
+ *   即 one-dark(其底色/前景色与编辑器代码块既有配色完全一致)
  * - 粘贴自动识别语言:向"纯文本"代码块粘贴多行内容时按确定性特征识别(见 detectLanguage),
  *   认不出就保持纯文本,不猜(明确选过其它语言的块不动)
  */
@@ -24,47 +20,52 @@ import { BRUSH_TO_HLJS } from '../config.js';
 import { editorBase, loadScript } from '../md/base.js';
 import { parseBrushClass, buildBrushClass } from '../extensions/brush.js';
 import { changedRanges } from './pm-ranges.js';
+import { isDarkNow } from './theme.js';
+import { codeThemeClass, codeThemeList, codeThemePalette } from '../render-kernel/code.js';
 
 const MAX_HIGHLIGHT_CHARS = 30000; /* 超长代码块不做编辑态分词(逐键重算会卡) */
-const key = new PluginKey('lryCodeHighlight');
+const key = new PluginKey('ryCodeHighlight');
 
 const MAX_DETECT_CHARS = 6000;
+
+/* highlight.js 资源目录(包内 third-party/highlight/,包根取址见 md/base.js,按自身 script src 推断、
+   window.RY_EDITOR_BASE 可覆写);宿主也可以用 window.RY_EDITOR_HIGHLIGHT_BASE 单独指定(须含 highlight.min.js)。
+   没有窗口的环境(服务端渲染)返回 null:不高亮 */
+function highlightBase() {
+  const fix = (u) => String(u).replace(/\/?$/, '/');
+  if (typeof window === 'undefined') return null;
+  if (window.RY_EDITOR_HIGHLIGHT_BASE) return fix(window.RY_EDITOR_HIGHLIGHT_BASE);
+  return editorBase() + 'third-party/highlight/';
+}
 
 export function highlightReady() {
   return typeof window !== 'undefined' && !!window.hljs;
 }
 
 /* 高亮组件与主题调色板都就绪。此前只看 highlight.js 在不在:宿主页面自己先载了 highlight.js 时,
-   包里的主题调色板(lry-code-themes.js)永远不加载——代码块的十套配色在这一页全都不生效
+   包里的主题调色板(ry-code-themes.js)永远不加载——代码块的十套配色在这一页全都不生效
    (2026-12-12 第 6 轮审计;真实浏览器复核:预载之后连加载的触发条件都不成立) */
 export function codeHighlightReady() {
-  return highlightReady() && !!window.LryCodeThemes && !!document.querySelector('style[data-lry-code-themes="editor"]');
+  return highlightReady() && !!window.RyCodeThemes && !!document.querySelector('style[data-ry-code-themes="editor"]');
 }
 
-/* 把全部主题的调色板注入成一份样式(作用域 .lry-codebox.theme-xxx),只注入一次 */
+/* 把全部主题的调色板注入成一份样式(作用域 .ry-codebox.theme-xxx),只注入一次 */
 function injectThemeCss() {
-  const themes = window.LryCodeThemes;
-  if (!themes || document.querySelector('style[data-lry-code-themes="editor"]')) return;
+  const themes = window.RyCodeThemes;
+  if (!themes || document.querySelector('style[data-ry-code-themes="editor"]')) return;
   const css = [];
   themes.list().forEach(({ id }) => {
     const p = themes.palette(id);
-    const scope = '.lry-codebox.theme-' + id;
-    css.push(scope + ' .lry-codebody,' + scope + ' .lry-codebody pre{background:' + p.bg + ';color:' + p.fg + ';}');
+    const scope = '.ry-codebox.theme-' + id;
+    css.push(scope + ' .ry-codebody,' + scope + ' .ry-codebody pre{background:' + p.bg + ';color:' + p.fg + ';}');
     Object.keys(p.token).forEach((slot) => {
       css.push(scope + ' .hljs-' + slot + '{color:' + p.token[slot] + ';}');
     });
   });
   const style = document.createElement('style');
-  style.setAttribute('data-lry-code-themes', 'editor');
+  style.setAttribute('data-ry-code-themes', 'editor');
   style.textContent = css.join('\n');
   document.head.appendChild(style);
-}
-
-function highlightBase() {
-  const fix = (u) => String(u).replace(/\/?$/, '/');
-  if (typeof window === 'undefined') return null; /* SSR */
-  if (window.LRY_EDITOR_HIGHLIGHT_BASE) return fix(window.LRY_EDITOR_HIGHLIGHT_BASE);
-  return editorBase() + 'third-party/highlight/';
 }
 
 let loading = null;
@@ -77,9 +78,9 @@ export function ensureCodeHighlight() {
   loading = (async () => {
     /* 主题缺失不致命:令牌色退回样式表默认值(one-dark) */
     try {
-      if (!window.LryCodeThemes) await loadScript(base + 'lry-code-themes.js', 20000);
+      if (!window.RyCodeThemes) await loadScript(base + 'ry-code-themes.js', 20000);
     } catch (e) {
-      console.warn('[lry-editor] 代码主题调色板加载失败,使用默认配色', e);
+      console.warn('[ry-editor] 代码主题调色板加载失败,使用默认配色', e);
     }
     /* 20 秒没加载完按失败处理并允许下次重试(2026-12-12 审计:此前请求挂住时"加载中"永不结束,这一页再也着不了色);
        宿主已经载过 highlight.js 就不再载第二份 */
@@ -93,39 +94,42 @@ export function ensureCodeHighlight() {
 }
 
 /** 主题类名:只收安全字符,未知/非法值不加类(走默认配色) */
-export function themeClass(theme) {
-  const t = String(theme || '').toLowerCase();
-  return /^[a-z0-9_-]{1,32}$/.test(t) ? 'theme-' + t : '';
-}
+export function themeClass(theme) { return codeThemeClass(theme); }
 
 /** 全部主题 [{id, name, dark}](调色板脚本还没加载时返回空数组) */
-export function themeList() {
-  try {
-    const themes = typeof window !== 'undefined' && window.LryCodeThemes;
-    return themes && typeof themes.list === 'function' ? themes.list() : [];
-  } catch (e) { return []; }
-}
+export function themeList() { return codeThemeList(); }
 
 /** 某个主题的调色板 {bg, border, fg, token};没有返回 null */
-export function themePalette(id) {
-  try {
-    const themes = typeof window !== 'undefined' && window.LryCodeThemes;
-    return id && themes && typeof themes.palette === 'function' ? themes.palette(id) : null;
-  } catch (e) { return null; }
-}
+export function themePalette(id) { return codeThemePalette(id); }
 
 /**
  * 未指定主题的代码块用什么配色(2026-12-12 审计)。此前编辑器一律是 one-dark,而前台是另一套:
  * 论坛帖按论坛前台的默认主题(github 浅色)、主站文章按文章页的默认主题(github-dark)——同一个代码块,
  * 写的时候和发出去的颜色不一样。宿主页面可以这样指定:
- *   window.LRY_EDITOR_DEFAULT_CODE_THEME                      编辑器专用(优先)
- *   window.LryContentRenderOptions.defaultTheme               前台渲染器的默认主题(页面加载了渲染器时就在)
+ *   window.RY_EDITOR_DEFAULT_CODE_THEME                      编辑器专用(优先)
+ *   window.RyContentRenderOptions.defaultTheme               前台渲染器的默认主题(页面加载了渲染器时就在)
  * 都没有时返回空串 = 样式表里的 one-dark 默认值
  */
 export function defaultThemeClass() {
   if (typeof window === 'undefined') return '';
-  const o = window.LRY_EDITOR_DEFAULT_CODE_THEME || (window.LryContentRenderOptions && window.LryContentRenderOptions.defaultTheme) || '';
+  const o = window.RY_EDITOR_DEFAULT_CODE_THEME || (window.RyContentRenderOptions && window.RyContentRenderOptions.defaultTheme) || '';
   return themeClass(o);
+}
+
+/** 这个实例此刻是不是深色界面(2026-12-15):dark 就是;auto 看系统;light 不是(判定在 ui/theme.js) */
+export function isDarkTheme(inst) {
+  return isDarkNow(inst);
+}
+
+/** 深色界面下、又没人指定默认代码配色(块上没写、页面也没配):用 one-dark——否则没指定主题的代码块在深色界面里是一块白。
+ *  返回的是类名(theme-one-dark);拿不到主题表(调色板脚本还没加载)就不加 */
+export function darkDefaultThemeClass(inst) {
+  if (!isDarkTheme(inst)) return '';
+  return themeList().some((t) => (t && t.id) === 'one-dark') ? themeClass('one-dark') : '';
+}
+/** 深色界面下自动选的那个主题的 id(没选返回 ''):给"主题·One Dark"这类显示用 */
+export function darkDefaultThemeId(inst) {
+  return darkDefaultThemeClass(inst) ? 'one-dark' : '';
 }
 
 function resolveLanguage(brush) {
@@ -308,7 +312,7 @@ export function codeHighlightPlugin() {
       if (ok && !view.isDestroyed) view.dispatch(view.state.tr.setMeta(key, true));
     }).catch((e) => {
       nextTry = Date.now() + 30000;
-      console.warn('[lry-editor] 代码高亮组件加载失败,编辑态暂不着色', e);
+      console.warn('[ry-editor] 代码高亮组件加载失败,编辑态暂不着色', e);
     });
   };
   return new Plugin({

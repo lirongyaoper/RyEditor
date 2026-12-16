@@ -18,6 +18,7 @@ import { DiagramCanvas, MINI } from './diagram-canvas.js';
 import { parseMind, serializeMind, flattenMind, sibling, detachMind, containsMind, subtreeList, MIND_LABELS } from './mind-syntax.js';
 import { svgEl, nodeRect, labelRect, toCanvasPoint, mapMindSvg } from './svg-map.js';
 import { nodeRectOf, mindPlaceSubtree, mindSubtree, mindSwapSlots, mindCloseGap, groupRect, tidyLayout, setNodePos } from './layout-core.js';
+import { t } from '../i18n/index.js';
 
 const SHAPES = ['default', 'square', 'rounded', 'circle', 'hexagon', 'bang', 'cloud'];
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -219,7 +220,7 @@ export class MindEditor extends DiagramCanvas {
     this.setupScene(svg, 'mind'); /* 认图 + 布局:树形自动排版(或已存的坐标)+ 曲线 + 配色 */
     this.afterLayout(); /* 这一步的结构变化(加 / 挂 / 换序 / 删)在新图上落位 */
     this.ov = this.newOverlay();
-    this.dyn = svgEl('g', { class: 'lry-ov-dyn' }, this.ov);
+    this.dyn = svgEl('g', { class: 'ry-ov-dyn' }, this.ov);
     this.ctx.onState({ empty: false });
     this.refresh();
     if (this.sel) this.showTools(); /* 图变了位置:工具条跟着重定位 */
@@ -234,7 +235,7 @@ export class MindEditor extends DiagramCanvas {
     if (this.sel && this.sel.kind !== 'item') {
       const r = this.nodeBox(this.sel);
       if (!r) { if (!this.pending) this.loseSelection(); } else {
-        this.box(this.dyn, r, 'lry-ov-selbox', 3);
+        this.box(this.dyn, r, 'ry-ov-selbox', 3);
         if (!this.editing) this.gripHandle(r.cx, r.y - 12, { 'data-ref': this.indexOf(this.sel) }); /* 移动抓手 */
       }
     }
@@ -249,14 +250,14 @@ export class MindEditor extends DiagramCanvas {
     /* 「挂到其它节点下」的第二步:提示点目标 */
     if (this.reparentPick && !this.drag) {
       const r = this.nodeBox(this.reparentPick);
-      if (r) svgEl('rect', { x: r.x - 4 / this.k, y: r.y - 4 / this.k, width: r.w + 8 / this.k, height: r.h + 8 / this.k, rx: 6 / this.k, class: 'lry-ov-target', 'vector-effect': 'non-scaling-stroke', 'stroke-dasharray': (5 / this.k) + ' ' + (4 / this.k) }, this.dyn);
+      if (r) svgEl('rect', { x: r.x - 4 / this.k, y: r.y - 4 / this.k, width: r.w + 8 / this.k, height: r.h + 8 / this.k, rx: 6 / this.k, class: 'ry-ov-target', 'vector-effect': 'non-scaling-stroke', 'stroke-dasharray': (5 / this.k) + ' ' + (4 / this.k) }, this.dyn);
     }
     /* 拖动节点换父:橡皮筋 + 目标高亮 */
     const d = this.drag;
     if (d) {
       const end = d.targetEl ? nodeRect(d.targetEl) : null;
-      svgEl('line', { x1: d.x, y1: d.y, x2: end ? end.cx : d.pt.x, y2: end ? end.cy : d.pt.y, class: 'lry-ov-rubber', 'vector-effect': 'non-scaling-stroke', 'stroke-dasharray': (6 / this.k) + ' ' + (4 / this.k) }, this.dyn);
-      if (end) this.box(this.dyn, end, 'lry-ov-target', 3);
+      svgEl('line', { x1: d.x, y1: d.y, x2: end ? end.cx : d.pt.x, y2: end ? end.cy : d.pt.y, class: 'ry-ov-rubber', 'vector-effect': 'non-scaling-stroke', 'stroke-dasharray': (6 / this.k) + ' ' + (4 / this.k) }, this.dyn);
+      if (end) this.box(this.dyn, end, 'ry-ov-target', 3);
     }
     if (this.sel) this.placeTools();
     this.drawExtra(); /* 多选框、自由元素的手柄、框选矩形、工具的草稿(见 canvas-tools.js) */
@@ -271,7 +272,7 @@ export class MindEditor extends DiagramCanvas {
   /* ---------- 指针 ---------- */
 
   handleOver(e) {
-    const h = e.target.closest && e.target.closest('.lry-ov-handle');
+    const h = e.target.closest && e.target.closest('.ry-ov-handle');
     if (h) { const x = this.flat()[+h.getAttribute('data-idx')]; if (x) this.setHover(x.node); return; }
     const g = e.target.closest && e.target.closest('g.mindmap-node');
     const i = g ? this.nodeEls.indexOf(g) : -1;
@@ -283,7 +284,7 @@ export class MindEditor extends DiagramCanvas {
     const g = e.target.closest && e.target.closest('g.mindmap-node');
     if (!g) return;
     const to = e.relatedTarget;
-    const h = to && to.closest && to.closest('.lry-ov-handle');
+    const h = to && to.closest && to.closest('.ry-ov-handle');
     if (to && g.contains(to)) return;
     const hovered = h && this.flat()[+h.getAttribute('data-idx')];
     if (hovered && hovered.node === this.hover) return; /* 移到本节点的手柄上不算离开 */
@@ -307,7 +308,7 @@ export class MindEditor extends DiagramCanvas {
 
   pointerDown(e) {
     if (this.commonDown(e)) return; /* 工具条上的工具、自由元素、空白处框选(见 canvas-tools.js) */
-    const h = e.target.closest('.lry-ov-handle');
+    const h = e.target.closest('.ry-ov-handle');
     if (h) {
       e.preventDefault();
       if (h.getAttribute('data-act') === 'move') {
@@ -331,7 +332,7 @@ export class MindEditor extends DiagramCanvas {
       if (root && containsMind(root, pick)) {
         if (node && node !== pick) {
           if (this.canDrop(pick, node)) this.reparent(pick, node);
-          else this.ctx.toast('不能挂到它自己的子节点下面');
+          else this.ctx.toast(t('不能挂到它自己的子节点下面'));
         }
         this.select(pick);
         return;
@@ -375,10 +376,10 @@ export class MindEditor extends DiagramCanvas {
 
   /* 工具条 / 右键里的「挂到其它节点下」:先点它,再点目标节点 */
   startReparentPick(node) {
-    if (node === this.model.root) { this.ctx.toast('根节点不能挂到别的节点下面'); return; }
+    if (node === this.model.root) { this.ctx.toast(t('根节点不能挂到别的节点下面')); return; }
     this.reparentPick = node;
     this.hideTools();
-    this.ctx.toast('请点一下要挂到的节点(Esc 取消)');
+    this.ctx.toast(t('请点一下要挂到的节点(Esc 取消)'));
     this.refresh();
   }
 
@@ -386,7 +387,7 @@ export class MindEditor extends DiagramCanvas {
     if (this.reparentPick && e.key === 'Escape') {
       e.preventDefault(); e.stopPropagation();
       this.reparentPick = null;
-      this.ctx.toast('已取消');
+      this.ctx.toast(t('已取消'));
       this.refresh();
       return true;
     }
@@ -444,7 +445,7 @@ export class MindEditor extends DiagramCanvas {
 
   remove(node) {
     if (!node) return;
-    if (node === this.model.root) { this.ctx.toast('思维导图的根节点不能删除'); return; }
+    if (node === this.model.root) { this.ctx.toast(t('思维导图的根节点不能删除')); return; }
     const parent = this.parentOf(node);
     const nd = this.sceneNode(node);
     let followers = [], height = 0;
@@ -461,7 +462,7 @@ export class MindEditor extends DiagramCanvas {
 
   shift(node, dir) {
     const other = sibling(node, dir, this.model.root);
-    if (!other) { this.ctx.toast(dir < 0 ? '已经是第一个' : '已经是最后一个'); return; }
+    if (!other) { this.ctx.toast(dir < 0 ? t('已经是第一个') : t('已经是最后一个')); return; }
     const parent = this.parentOf(node);
     if (!parent) return;
     const list = parent.children;
@@ -550,8 +551,8 @@ export class MindEditor extends DiagramCanvas {
     if (sel.kind === 'item') return this.itemTools(sel);
     const node = sel;
     return [
-      { label: '子级', title: '添加子节点 (Tab)', icon: MINI.branch, onPick: () => this.addChild(node) },
-      { label: '同级', title: '添加同级节点 (Enter)', icon: MINI.sibling, onPick: () => this.addSibling(node) },
+      { label: '子级', title: '添加子节点 (Tab)', icon: MINI.branch, quick: true, onPick: () => this.addChild(node) },
+      { label: '同级', title: '添加同级节点 (Enter)', icon: MINI.sibling, quick: true, onPick: () => this.addSibling(node) },
       { label: '改文字', title: '修改文字 (双击)', icon: MINI.edit, onPick: () => this.editNode(node) },
       {
         key: 'shape', label: '形状', title: '切换形状', icon: MINI.shape[node.shape] || MINI.shape.default,
@@ -611,13 +612,13 @@ export class MindEditor extends DiagramCanvas {
       return true;
     });
     if (!gone.length && !iids.length) {
-      if (nodes.length) this.ctx.toast('思维导图的根节点不能删除');
+      if (nodes.length) this.ctx.toast(t('思维导图的根节点不能删除'));
       return false;
     }
     this.select(null);
     if (iids.length) this.layout.items = (this.layout.items || []).filter((it) => iids.indexOf(it.id) < 0);
     this.mutate('删除节点', (m) => { gone.forEach((n) => detachMind(n, m.root)); });
-    if (nodes.some((n) => n === root)) this.ctx.toast('思维导图的根节点不能删除');
+    if (nodes.some((n) => n === root)) this.ctx.toast(t('思维导图的根节点不能删除'));
     return true;
   }
 
@@ -636,12 +637,12 @@ export class MindEditor extends DiagramCanvas {
   /* 粘贴:挂在选中的节点下面(没选中 = 根下面);每个节点落在原来的相对位置上(整体平移) */
   applyPaste(payload, at) {
     if (payload.kind !== 'mind') {
-      if (!(payload.items || []).length) { this.ctx.toast('只能粘贴到思维导图画板(剪贴板里是' + ({ flow: '流程图', class: '类图' }[payload.kind] || '别的') + ')'); return false; }
+      if (!(payload.items || []).length) { this.ctx.toast(t('只能粘贴到思维导图画板(剪贴板里是{kind})', { kind: t(({ flow: '流程图', class: '类图' }[payload.kind] || '别的')) })); return false; }
       const off0 = this.pasteOffset(payload, at);
       this.pasteItems(payload, off0, null, null);
       this.repaintItems();
       this.commitLayout('粘贴', { norender: true });
-      this.ctx.toast('已粘贴 ' + this.countCopied(payload));
+      this.ctx.toast(t('已粘贴 {countCopied}', {  countCopied: this.countCopied(payload) }));
       return true;
     }
     const off = this.pasteOffset(payload, at);
@@ -662,7 +663,7 @@ export class MindEditor extends DiagramCanvas {
     this.job = { type: 'at', place }; /* 渲染出来后各就各位,见 afterLayout */
     this.selExtra = made.concat(items.map((it) => ({ kind: 'item', ref: it.id })));
     this.sel = this.selExtra.pop() || null;
-    this.ctx.toast('已粘贴 ' + this.countCopied(payload));
+    this.ctx.toast(t('已粘贴 {countCopied}', {  countCopied: this.countCopied(payload) }));
     return true;
   }
 

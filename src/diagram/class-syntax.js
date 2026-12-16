@@ -33,6 +33,7 @@
  */
 
 import { stripHtmlTags, trimChars, isWs } from './plain-text.js';
+import { t as tr } from '../i18n/index.js';   /* 这个文件里 t 是惯用的变量名,取文案的函数用别名 */
 
 const RE_WS = /\s/;
 /* 去掉值尾的 !important(连同它前面的空白)。
@@ -441,7 +442,7 @@ export function parseClass(src) {
       continue;
     }
     put({ t: 'l', text: t });
-    model.warnings.push('第 ' + (k + 1) + ' 行含暂不支持在图上编辑的语法,已原样保留');
+    model.warnings.push(tr('第 {line} 行含暂不支持在图上编辑的语法,已原样保留', { line: k + 1 }));
   }
   styles.forEach((s) => {
     const c = byId[s.id];
@@ -551,7 +552,7 @@ export function serializeClass(model) {
   model.classes.forEach((c) => {
     if (!c.cssItem || !c.fill) return;
     /* 原稿自定义的 cssClass(非 lry* 前缀)且未改动配色:沿用原样式名,不额外生成重复的 lry* classDef */
-    if (!c.cssItem.dirty && c.cssItem.cssName && !/^lry[0-9A-F_]/i.test(c.cssItem.cssName)) return;
+    if (!c.cssItem.dirty && c.cssItem.cssName && !/^(?:lry|ry)[0-9A-F_]/i.test(c.cssItem.cssName)) return;
     const base = cssName(c.fill);
     const decls = 'fill:' + c.fill + (c.styleRest ? ',' + c.styleRest : '');
     let name = base, k = 1;
@@ -597,8 +598,8 @@ export function serializeClass(model) {
     if (!have && !emitted.has(name)) { out.push('classDef ' + name + ' ' + defDecls.get(name)); emitted.add(name); }
   });
   /*
-   * 自家写出的 classDef(样式名是我们起的 lryXXXXXX)不再被任何类引用时不再输出。
-   * 只要还被人引用(cssClass 之外,类名后面 :::lryXXXXXX 的行内引用也算)就一律保留:此前凡是 lryXXXXXX
+   * 自家写出的 classDef(样式名是我们起的 ryXXXXXX)不再被任何类引用时不再输出。
+   * 只要还被人引用(cssClass 之外,类名后面 :::ryXXXXXX 的行内引用也算)就一律保留:此前凡是 ryXXXXXX
    * 开头的 classDef、没有对应的 cssClass 就按"无主即删"处理,行内引用的样式被连带删掉,图上的配色就没了
    * (2026-12-08 审计)
    */
@@ -606,7 +607,7 @@ export function serializeClass(model) {
   model.classes.forEach((c) => (c.defs || []).forEach((d) => String(d.css || '').split(',').forEach((n) => { if (n.trim()) used.add(n.trim()); })));
   const body = out.length - emitted.size; /* 以上 classDef 行之外的部分 */
   const ours = (line) => {
-    const m = /^classDef\s+(lry[0-9A-F]{6}(?:_\d+)?)\s/i.exec(line);
+    const m = /^classDef\s+((?:lry|ry)[0-9A-F]{6}(?:_\d+)?)\s/i.exec(line);
     return m ? m[1] : null;
   };
   return out.slice(0, body).filter((line) => { const name = ours(line); return !name || used.has(name); })
@@ -616,8 +617,8 @@ export function serializeClass(model) {
 /* 配色对应的样式名:按颜色定,同一个颜色只有一条 classDef;非 #hex 颜色清洗非字母数字字符,避免非法 classDef 名 */
 const cssName = (fill) => {
   const s = String(fill || '').trim();
-  if (/^#[0-9a-f]{3,8}$/i.test(s)) return 'lry' + s.slice(1).toUpperCase();
-  return 'lry' + (s.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase() || 'COLOR');
+  if (/^#[0-9a-f]{3,8}$/i.test(s)) return 'ry' + s.slice(1).toUpperCase();
+  return 'ry' + (s.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase() || 'COLOR');
 };
 
 /* ---------- 模型操作(画布用;这里只动模型,文档写回由调用方收尾) ---------- */
@@ -653,7 +654,7 @@ export function classIdProblem(model, id, self) {
   if (!s) return '类名不能为空';
   if (!ID_FULL_RE.test(s) || RESERVED_RE.test(s)) return '类名只能由字母、数字、下划线、中文和点组成,且不能用保留字';
   const other = model.byId[s];
-  if (other && other !== self) return '已经有叫「' + s + '」的类了';
+  if (other && other !== self) return tr('已经有叫「{name}」的类了', { name: s });
   return '';
 }
 

@@ -16,10 +16,10 @@ export function hookNativeSubmit(form, flush) {
     st = { flushers: new Set(), restore: () => { if (own) form.submit = native; else delete form.submit; } };
     submitHooks.set(form, st);
     const hooked = function () {
-      st.flushers.forEach((fn) => { try { fn(); } catch (e) { console.error('[lry-editor] 提交前写回异常', e); } });
+      st.flushers.forEach((fn) => { try { fn(); } catch (e) { console.error('[ry-editor] 提交前写回异常', e); } });
       return native.apply(this, arguments);
     };
-    hooked._lryHook = true;
+    hooked._ryHook = true;
     form.submit = hooked;
   }
   st.flushers.add(flush);
@@ -32,5 +32,5 @@ export function unhookNativeSubmit(form, flush) {
   if (st.flushers.size) return;
   submitHooks.delete(form);
   /* 别的脚本后来又包过一层的话,现在这个 submit 已不是我们装的那个:不动它 */
-  if (form.submit && form.submit._lryHook) st.restore();
+  if (form.submit && form.submit._ryHook) st.restore();
 }

@@ -1,4 +1,4 @@
-KaTeX(随包,许可证见同目录 LICENSE;npm dist 原样拷贝):katex.min.js / katex.min.css / contrib/mhchem.min.js / fonts(woff2 + woff)
+KaTeX 0.19.1(随包,许可证见同目录 LICENSE;npm dist 原样拷贝):katex.min.js / katex.min.css / contrib/auto-render.min.js / contrib/mhchem.min.js / fonts(woff2 + woff)
 2026-12-12(v1.10.0)起 contrib/mhchem.min.js 随包:编辑器加载 KaTeX 后接着加载它,\ce{H2O} 这类化学式才能渲染
      (此前开源包不带它,化学式在编辑器里是红色报错)。加载失败不算错——不用化学式的人无感。
 katex.min.css 改动两处:
@@ -8,5 +8,5 @@ katex.min.css 改动两处:
   2. @font-face 的 font-display 由 block 改为 swap(共 20 处,等同上游的 katex-swap.css):block 时字体下载完成前
      公式整段不可见,swap 先用回退字体显示、字体到位后替换。
 接入:src/ui/katex.js(公式对话框预览 + 公式节点编辑态;地址带缓存串,超时 20 秒)。
-升级:在临时目录里 npm pack katex@<版本>,核对 dist.integrity 后把 katex.min.js / katex.min.css / contrib/mhchem.min.js / fonts
+升级:在临时目录里 npm pack katex@<版本>,核对 dist.integrity 后把 katex.min.js / katex.min.css / contrib/auto-render.min.js / contrib/mhchem.min.js / fonts
      拷进来,跑构建(改写字体地址串),再跑 npm test 与 npm run test:browser。

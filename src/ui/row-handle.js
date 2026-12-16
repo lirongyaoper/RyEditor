@@ -16,7 +16,7 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection, NodeSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { DOMSerializer } from '@tiptap/pm/model';
+import { DOMSerializer, Fragment } from '@tiptap/pm/model';
 import { h, popover, closePopover, toast, copyRich } from './dom.js';
 import { DIALOGS } from './dialogs.js';
 import { openEmojiPicker } from './emoji.js';
@@ -27,8 +27,12 @@ import { isBlankParagraph, slotRange, settleAfterBlock } from './insert-slot.js'
 import { headingFoldPlan, sectionHasBody, sectionBlocks, toggleHeadingFold, remapHeadingFolds, isHeading, FOLD_SHORTCUT_LABEL, foldKey } from './outline.js';
 import { focusDiagramAt } from './mermaid-view.js';
 import { STARTER } from '../diagram/kind.js';
+import { t, T, setText, setAttr } from '../i18n/index.js';
+import { paintTheme } from './theme.js';
+/* 多块选择(2026-12-15,2.0):Shift 点行柄选一块 range、拖着整个选区走;见 ui/block-select.js */
+import { blockSelection, blocksIn, extendBlockSelection, moveSelected, setRangeMover, blockSelKey } from './block-select.js';
 
-const rowKey = new PluginKey('lryRowHandle');
+const rowKey = new PluginKey('ryRowHandle');
 
 /* 顶层块按索引查起点偏移 */
 function topBlockOffset(doc, idx) {
@@ -46,6 +50,22 @@ export function topBlockIndexAt($pos) {
     return $pos.nodeAfter && $pos.nodeAfter.isAtom && $pos.index(0) < $pos.parent.childCount ? $pos.index(0) : -1;
   }
   return $pos.index(0);
+}
+
+/* 容器里可以直接挂手柄的块:分栏的每一栏、折叠正文、引用——它们的直接子块。cb 收到每个子块的起点位置 */
+export function nestedBlockStarts(node, offset, cb) {
+  const n = node.type.name;
+  if (n === 'ryCols') {
+    let p = offset + 1;
+    node.forEach((col) => { let q = p + 1; col.forEach((child, off) => cb(q + off)); p += col.nodeSize; });
+  } else if (n === 'ryFold') {
+    if (node.childCount < 2) return;
+    const q = offset + 1 + node.child(0).nodeSize + 1;
+    node.child(1).forEach((child, off) => cb(q + off));
+  } else if (n === 'blockquote') {
+    const q = offset + 1;
+    node.forEach((child, off) => cb(q + off));
+  }
 }
 
 /**
@@ -109,7 +129,7 @@ export function moveVisibleUnit(ed, idx, dir) {
 }
 /** 把连续 count 个顶层块(从 fromIndex 起)整体移到第 toIndex 个块之前。两个索引都按搬动前的文档计
  *  (toIndex === 子节点总数表示移到文末;落在被搬范围内部的 toIndex 视为原地) */
-export function moveTopRange(ed, fromIndex, count, toIndex) {
+export function moveTopRange(ed, fromIndex, count, toIndex, after) {
   const { state } = ed;
   const doc = state.doc;
   count = Math.max(1, count);
@@ -139,11 +159,83 @@ export function moveTopRange(ed, fromIndex, count, toIndex) {
   } else {
     tr.setSelection(TextSelection.near(tr.doc.resolve(target + 1)));
   }
+  /* after:搬完之后、派发之前要让调用方补一笔的(多块选择用它把选区落到搬过去的块上) */
+  if (typeof after === 'function') after(tr, target, size);
   tr.scrollIntoView();
   ed.view.dispatch(tr);
   return true;
 }
+setRangeMover(moveTopRange);   /* 多块选择的"整体上移 / 下移"用的是这一个(不另写一份,免得两边走样) */
 
+/**
+ * 跨容器搬块(2026-12-15,2.0):把 [src.pos, src.pos + src.size) 里完整的块搬到 target.pos;
+ * target.side 给了('left' | 'right')表示"放到 target.pos 那一块的左边 / 右边"——做成两栏。
+ * 来源与落点都可以在顶层,也可以在分栏的一栏 / 折叠正文 / 引用里。一笔事务(一步撤销)。
+ * 来源所在的容器被搬空了的,补一个空段落(容器要求至少有一个块);落点的容器放不下这些块时往外一层找。
+ * 顶层 → 顶层且不做分栏的,走上面的 moveTopRange(带着标题的折叠态),不进这里。
+ */
+export function moveBlocks(ed, src, target) {
+  const state = ed.state;
+  const doc = state.doc;
+  const schema = state.schema;
+  const end = src.pos + src.size;
+  if (!(src.size > 0) || target.pos == null || target.pos < 0 || target.pos > doc.content.size) return false;
+  if (target.pos > src.pos && target.pos < end) return false;   /* 放进自己里面 */
+  if (target.side && target.pos >= src.pos && target.pos < end) return false;
+  const nodes = [];
+  let p = src.pos;
+  while (p < end) {
+    let n = null;
+    try { n = doc.nodeAt(p); } catch (e) { return false; }
+    if (!n || n.isInline || n.isText) return false;   /* 落在字的中间:不是整块 */
+    nodes.push(n);
+    p += n.nodeSize;
+  }
+  if (p !== end) return false;   /* 不是整块 */
+  const content = Fragment.fromArray(nodes);
+  const tr = state.tr;
+  tr.delete(src.pos, end);
+  /* 来源所在的栏 / 折叠正文 / 引用被搬空了:不用手工补段落——ProseMirror 的替换会自己给"至少要有一个块"的容器
+     填上默认块(2026-12-15 变异验证:把原来手工补的那段去掉,N25"搬空的栏补一个空段落"、N30"引用里补一个空段落"照样过) */
+  const heads = [];   /* 被搬的标题在片段里的偏移(折叠态要跟着走) */
+  let off = 0;
+  nodes.forEach((n) => { if (isHeading(n)) heads.push(off); off += n.nodeSize; });
+  if (target.side) {
+    const tp = tr.mapping.map(target.pos, -1);
+    const $t = tr.doc.resolve(tp);
+    const block = $t.nodeAfter;
+    if (!block || $t.depth !== 0) return false;   /* 做分栏只对顶层块 */
+    const first = target.side === 'left' ? content : Fragment.from(block);
+    const second = target.side === 'left' ? Fragment.from(block) : content;
+    const node = schema.nodes.ryCols.createChecked(null, [
+      schema.nodes.ryCol.createChecked(null, first),
+      schema.nodes.ryCol.createChecked(null, second)
+    ]);
+    if (!tr.replaceWith(tp, tp + block.nodeSize, node)) return false;
+  } else {
+    /* 落点按删过之后的文档算;这一层放不下就往外一层(列表项放不下表格,就放到列表后面) */
+    let at = tr.mapping.map(target.pos, -1);
+    let $d = tr.doc.resolve(at);
+    let ok = false;
+    for (let guard = 0; guard < 12 && !ok; guard++) {
+      let match = $d.parent.contentMatchAt($d.index());
+      ok = content.content.every((n) => {
+        match = match && match.matchType(n.type, n.marks);
+        return !!match;
+      });
+      if (ok) ok = tr.insert(at, content);
+      if (ok || !$d.depth) break;
+      at = $d.after();
+      try { $d = tr.doc.resolve(at); } catch (e) { break; }
+    }
+    if (!ok) return false;
+    if (heads.length) remapHeadingFolds(tr, heads.map((o) => [src.pos + o, at + o]));
+    tr.setSelection(TextSelection.near(tr.doc.resolve(at + 1)));
+  }
+  tr.scrollIntoView();
+  ed.view.dispatch(tr);
+  return true;
+}
 
 /** 复制当前顶层块并插入在其正下方(单事务可一次撤销)。
     标题连整个板块一起复制(2026-12-09 审计):只复制标题的话,同级副本插在标题正后方,
@@ -185,19 +277,19 @@ export function isWaitingLine(doc) {
    纯编辑态装饰,文档不变,不影响序列化契约 */
 /* 工厂与 spec 都是模块级常量(2026-12-12):ProseMirror 按"同一个函数 + spec 各项相等"认出是同一个 widget,
    装饰集重建时 DOM 才能复用(以前每次重建都是新闭包,待写行的 DOM 跟着整篇重建) */
-const NEXT_LINE_SPEC = { side: 3, ignoreSelection: true, key: 'lry-next-line', marker: 'next-line', stopEvent: () => true };
+const NEXT_LINE_SPEC = { side: 3, ignoreSelection: true, key: 'ry-next-line', marker: 'next-line', stopEvent: () => true };
 function nextLineDom(view) {
     const line = document.createElement('div');
-    line.className = 'lry-next-line';
+    line.className = 'ry-next-line';
     line.contentEditable = 'false';
     const add = document.createElement('button');
     add.type = 'button';
-    add.className = 'lry-row-handle lry-next-add';
-    add.title = '插入内容(图片、表格、画板、代码块…)';
+    add.className = 'ry-row-handle ry-next-add';
+    setText(add, 'title', T('插入内容(图片、表格、画板、代码块…)'));
     add.textContent = '+';
     const hint = document.createElement('span');
-    hint.className = 'lry-next-hint';
-    hint.textContent = '继续输入,或点「+」插入内容';
+    hint.className = 'ry-next-hint';
+    setText(hint, 'textContent', T('继续输入,或点「+」插入内容'));
     line.appendChild(add);
     line.appendChild(hint);
     const startNew = (withMenu) => {
@@ -218,7 +310,7 @@ function nextLineDom(view) {
       view.focus();
       if (withMenu) {
         /* 新段落的行柄是最后一个普通行柄:走它的 mousedown,弹出与点中已有行相同的菜单 */
-        const handles = view.dom.querySelectorAll('.lry-row-handle:not(.lry-next-add)');
+        const handles = view.dom.querySelectorAll('.ry-row-handle:not(.ry-next-add)');
         const target = handles[handles.length - 1];
         if (target) target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
       }
@@ -235,15 +327,15 @@ function nextLineWidget(pos) {
 /* 行柄默认画在编辑器左外侧 26px 处(靠页面留白摆放)。宿主页面若把编辑器放进会裁剪的容器
    (overflow:hidden 且左侧不留边),行柄会被整个裁掉——看不见也点不到(2026-11-24 实测:会员中心
    投稿页的模板就是这样包的)。创建时与窗口尺寸变化时各量一次:外突位置露出来的不足一半,
-   就给编辑器加 .lry-row-handle-in,行柄改画进 ProseMirror 自己的 30px 左内边距(与窄屏同款摆法)。
+   就给编辑器加 .ry-row-handle-in,行柄改画进 ProseMirror 自己的 30px 左内边距(与窄屏同款摆法)。
    量的必须是外突位置:先把"收进来"的状态撤掉再量,否则永远量到没被裁。 */
 export function syncHandleMode(editor) {
   try {
     const dom = editor.view && editor.view.dom;
-    const wrap = dom && dom.closest ? dom.closest('.lry-editor') : null;
+    const wrap = dom && dom.closest ? dom.closest('.ry-editor') : null;
     if (!wrap || !dom.isConnected) return false;
-    wrap.classList.remove('lry-row-handle-in');
-    const btn = dom.querySelector('.lry-row-handle');
+    wrap.classList.remove('ry-row-handle-in');
+    const btn = dom.querySelector('.ry-row-handle');
     if (!btn) return false;
     const r = btn.getBoundingClientRect();
     if (!r.width) return false; /* 无布局环境(jsdom)/ 编辑器此刻不可见 */
@@ -257,7 +349,7 @@ export function syncHandleMode(editor) {
       right = Math.min(right, l + p.clientWidth);
     }
     const inside = (right - left) < r.width * 0.5;
-    wrap.classList.toggle('lry-row-handle-in', inside);
+    wrap.classList.toggle('ry-row-handle-in', inside);
     return inside;
   } catch (e) { return false; }
 }
@@ -276,7 +368,7 @@ function watchHandleMode(editor) {
 }
 
 export const RowHandle = Extension.create({
-  name: 'lryRowHandle',
+  name: 'ryRowHandle',
 
   /* 监听的摘除挂在 editor 的 destroy 事件上(2026-12-09 审计):此前写在 onDestroy 钩子里,
      而扩展的 onCreate / onDestroy 两次调用拿到的不是同一个 this,清理函数落空——每建销毁一轮编辑器,
@@ -289,6 +381,8 @@ export const RowHandle = Extension.create({
   addKeyboardShortcuts() {
     const moveDir = (dir) => {
       if (this.editor.view.composing || !this.editor.isEditable) return false;
+      /* 多块选区在的时候:挪的是整个选区(2026-12-15) */
+      if (blockSelection(this.editor.state)) return moveSelected(this.editor, dir);
       const idx = topBlockIndexAt(this.editor.state.selection.$from);
       if (idx < 0) return false;
       return moveVisibleUnit(this.editor, idx, dir);
@@ -305,12 +399,28 @@ export const RowHandle = Extension.create({
     let dragFrom = -1;
     let dropTo = -1;
     let dropLine = null;
+    let dragSrc = null;      /* 被拖的整块 / 整段选区(文档位置与长度;顶层或嵌在容器里的都记在这) */
+    let dropSideLine = null; /* "放到左边 / 右边做成两栏"的竖线 */
 
     const clearDrop = () => {
       dragFrom = -1;
       dropTo = -1;
+      dragSrc = null;
       if (dropLine && dropLine.parentNode) dropLine.parentNode.removeChild(dropLine);
       dropLine = null;
+      if (dropSideLine && dropSideLine.parentNode) dropSideLine.parentNode.removeChild(dropSideLine);
+      dropSideLine = null;
+    };
+
+    /* 手柄挂在哪一块上(顶层块、或分栏 / 折叠正文 / 引用里的块):手柄这个 widget 自己的位置就是那一块的起点 */
+    const resolveGripBlock = (view, el) => {
+      let pos;
+      try { pos = view.posAtDOM(el); } catch (err) { return null; }
+      if (pos == null || pos < 0 || pos > view.state.doc.content.size) return null;
+      const $p = view.state.doc.resolve(pos);
+      const node = $p.nodeAfter;
+      if (!node || node.isInline || node.isText) return null;
+      return { pos, node, size: node.nodeSize };
     };
 
     const resolveBlockFromBtn = (view, el) => {
@@ -350,46 +460,71 @@ export const RowHandle = Extension.create({
       return false;
     };
 
-    const makeDrag = (offset) => Decoration.widget(offset, (view) => {
+    const makeDrag = (offset, nested) => Decoration.widget(offset, (view) => {
       const drag = document.createElement('button');
       drag.type = 'button';
-      drag.className = 'lry-row-drag';
+      drag.className = 'ry-row-drag' + (nested ? ' ry-row-drag-nested' : '');
       drag.draggable = true;
-      drag.title = '拖拽重排块 (Alt+↑/↓)';
-      drag.setAttribute('aria-label', '拖拽移动当前块');
+      setText(drag, 'title', T('拖拽重排块 (Alt+↑/↓)'));
+      setAttr(drag, 'aria-label', T('拖拽移动当前块'));
       drag.textContent = '⋮⋮';
-      drag.addEventListener('dragstart', (e) => {
+      /* Shift 点手柄:从锚点块到这一块做多块选区(不拖) */
+      drag.addEventListener('mousedown', (e) => {
+        if (!e.shiftKey) return;
+        e.preventDefault();
+        e.stopPropagation();
         const hit = resolveBlockFromBtn(view, drag);
-        if (!hit || hit.idx < 0) { e.preventDefault(); return; }
-        dragFrom = hit.idx;
-        dropTo = hit.idx;
+        if (hit && hit.idx >= 0) extendBlockSelection(editor, hit.idx);
+      });
+      drag.addEventListener('dragstart', (e) => {
+        const grip = resolveGripBlock(view, drag);
+        if (!grip) { e.preventDefault(); return; }
+        const hit = resolveBlockFromBtn(view, drag);   /* 顶层下标(嵌在容器里的块是它所在的那一整个顶层块) */
+        dragFrom = hit && hit.idx >= 0 ? hit.idx : -1;
+        dropTo = dragFrom;
+        /* 这一块在多块选区里:拖着整个选区走(选中范围里任意一块的手柄都算) */
+        const bs = blockSelection(view.state);
+        const sel = bs ? blocksIn(view.state.doc, bs.from, bs.to) : [];
+        const multi = sel.length > 1 && hit && hit.idx >= 0 && sel.some((b) => b.pos === hit.blockPos);
+        dragSrc = multi ? { pos: bs.from, size: bs.to - bs.from, top: true, count: sel.length } : { pos: grip.pos, size: grip.size, top: !!(hit && hit.idx >= 0 && hit.blockPos === grip.pos), count: 1 };
         if (e.dataTransfer) {
           e.dataTransfer.effectAllowed = 'move';
-          try { e.dataTransfer.setData('text/lry-block', String(hit.idx)); } catch (err) { /* ignore */ }
+          try { e.dataTransfer.setData('text/ry-block', String(dragFrom)); } catch (err) { /* ignore */ }
         }
       });
       drag.addEventListener('dragend', clearDrop);
       return drag;
     }, {
-      side: 1, ignoreSelection: true, marker: 'drag',
+      side: 1, ignoreSelection: true, marker: nested ? 'drag-nested' : 'drag',
       /* 手柄上的 mousedown 不交给编辑器(prosemirror-view 1.43 起鼠标划选由库接管,view 的 mousedown
          处理器默认 preventDefault——原生拖拽就起不来了:拖 ⋮⋮ 没有反应)。只拦 mousedown:
          拖到编辑区上方的 dragover / drop 仍要走到下面的 handleDOMEvents */
       stopEvent: (e) => e.type === 'mousedown'
     });
+    /* 嵌在容器里的块(分栏的一栏 / 折叠正文 / 引用的直接子块)也挂拖拽手柄:能把块拖出来,也能在栏内重排 */
+    const nestedGrips = (state, hidden) => {
+      const out = [];
+      state.doc.forEach((node, offset) => {
+        if (skipRowHandle(node, offset, hidden)) return;
+        nestedBlockStarts(node, offset, (start) => out.push(makeDrag(start, true)));
+      });
+      return out;
+    };
     const makeAdd = (offset, next) => Decoration.widget(offset, (view) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'lry-row-handle' + (next ? ' lry-row-handle-next' : '');
+      btn.className = 'ry-row-handle' + (next ? ' ry-row-handle-next' : '');
       /* 文末待写行的行柄常显(非悬停才出现),让"下一行"始终可见可点 */
-      btn.title = '行操作';
-      btn.setAttribute('aria-label', '行操作菜单');
+      setText(btn, 'title', T('行操作'));
+      setAttr(btn, 'aria-label', T('行操作菜单'));
       btn.textContent = '+';
       const trigger = (e) => {
         e.preventDefault();
         e.stopPropagation();
         const hit = resolveBlockFromBtn(view, btn);
         if (!hit) return;
+        /* Shift 点「+」:做多块选区,不开菜单(2026-12-15) */
+        if (e.shiftKey) { extendBlockSelection(editor, hit.idx); return; }
         openMenu(editor, btn, hit.blockPos, hit.block, hit.idx);
       };
       btn.addEventListener('mousedown', trigger);
@@ -411,11 +546,12 @@ export const RowHandle = Extension.create({
         decos.push(makeAdd(offset, waiting && index === count - 1));
       });
       if (!waiting && count) decos.push(nextLineWidget(state.doc.content.size));
+      decos.push(...nestedGrips(state, hidden));
       return DecorationSet.create(state.doc, decos);
     };
 
     /* 不挂行柄的顶层块:分页符;被标题折叠隐藏的块(块本身不渲染,行柄却会画在下一块的同位置上,与它的行柄叠在一起) */
-    const skipRowHandle = (node, offset, hidden) => node.type.name === 'lryPageBreak' || !!(hidden && hidden.has(offset));
+    const skipRowHandle = (node, offset, hidden) => node.type.name === 'ryPageBreak' || !!(hidden && hidden.has(offset));
 
     const alignRowDecos = (set, state) => {
       const doc = state.doc;
@@ -429,6 +565,7 @@ export const RowHandle = Extension.create({
       set.find().forEach((d) => {
         const m = d.type && d.type.spec ? d.type.spec.marker : '';
         if (m === 'next-line') { nextLines.push(d); return; }
+        if (m === 'drag-nested') { drop.push(d); return; }   /* 容器里那些手柄数量少:对齐的时候整个重画 */
         if (m !== 'drag' && m !== 'add' && m !== 'add-next') return;
         if (!at.has(d.from)) at.set(d.from, {});
         const slot = at.get(d.from);
@@ -452,6 +589,7 @@ export const RowHandle = Extension.create({
       const wantLine = !waiting && count > 0;
       if (!wantLine) drop.push(...nextLines);
       else if (!nextLines.length) add.push(nextLineWidget(doc.content.size));
+      add.push(...nestedGrips(state, hidden));
       if (drop.length) set = set.remove(drop);
       if (add.length) set = set.add(doc, add);
       return set;
@@ -521,6 +659,45 @@ export const RowHandle = Extension.create({
       return { idx: bestIdx, y: bestY !== null ? bestY : domRect.bottom, left: domRect.left, width: domRect.width };
     };
 
+    /* 鼠标下面那一块(可以嵌在容器里):起点、长度、矩形、所在容器的深度(0 = 顶层)。取不到返回 null */
+    const blockAtPoint = (view, clientX, clientY) => {
+      let hit;
+      try { hit = view.posAtCoords({ left: clientX, top: clientY }); } catch (e) { return null; }
+      if (!hit || typeof hit.pos !== 'number') return null;
+      let $p;
+      try { $p = view.state.doc.resolve(hit.inside >= 0 ? hit.inside : hit.pos); } catch (e) { return null; }
+      const rectOf = (pos) => { const dom = view.nodeDOM(pos); return dom && typeof dom.getBoundingClientRect === 'function' ? dom.getBoundingClientRect() : null; };
+      /* 在文字块里面:块就是它 */
+      if ($p.depth > 0 && $p.parent.inlineContent) {
+        const pos = $p.start($p.depth) - 1;
+        const r = rectOf(pos);
+        return r ? { pos, size: $p.parent.nodeSize, node: $p.parent, rect: r, depth: $p.depth - 1 } : null;
+      }
+      /* 落在块的边界上(块与块之间、原子块旁):前后两块里谁在鼠标下面就是谁 */
+      const cands = [];
+      if ($p.nodeAfter && !$p.nodeAfter.isInline) cands.push({ node: $p.nodeAfter, pos: $p.pos });
+      if ($p.nodeBefore && !$p.nodeBefore.isInline) cands.push({ node: $p.nodeBefore, pos: $p.pos - $p.nodeBefore.nodeSize });
+      for (const c of cands) {
+        const r = rectOf(c.pos);
+        if (r && clientY >= r.top - 2 && clientY <= r.bottom + 2 && clientX >= r.left - 2 && clientX <= r.right + 2) return { pos: c.pos, size: c.node.nodeSize, node: c.node, rect: r, depth: $p.depth };
+      }
+      return null;
+    };
+    const inSource = (src, pos) => pos > src.pos && pos < src.pos + src.size;
+    /* 跨容器拖拽(2026-12-15,2.0):鼠标靠到某个顶层块的左沿 / 右沿(SIDE_RATIO 以内)= 放到它旁边做成两栏。
+       拖的也得是顶层的内容;落点自己已经是分栏、或者是被拖的那一块(选区里的块)时不做 */
+    const SIDE_RATIO = 0.28;
+    const sideZone = (b) => {
+      if (!b || !dragSrc || b.depth !== 0 || !dragSrc.top) return null;
+      if (inSource(dragSrc, b.pos) || b.pos === dragSrc.pos) return null;
+      if (!b.node || b.node.type.name === 'ryCols') return null;
+      const w = b.rect.width;
+      if (b.rect.width < 160) return null;   /* 很窄的块(手机上的)不留这个区,免得想上下挪也被当成做分栏 */
+      if (dragSrc.clientX < b.rect.left + w * SIDE_RATIO) return 'left';
+      if (dragSrc.clientX > b.rect.right - w * SIDE_RATIO) return 'right';
+      return null;
+    };
+
     return [
       new Plugin({
         key: rowKey,
@@ -558,37 +735,90 @@ export const RowHandle = Extension.create({
           },
           handleDOMEvents: {
             dragover(view, event) {
-              if (dragFrom < 0) return false;
+              if (!dragSrc) return false;
               event.preventDefault();
               if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-              const target = computeDropTarget(view, event.clientY);
-              dropTo = target.idx;
-              if (!dropLine) {
-                dropLine = document.createElement('div');
-                dropLine.className = 'lry-drop-line';
-                document.body.appendChild(dropLine);
+              dragSrc.clientX = event.clientX;
+              const b = blockAtPoint(view, event.clientX, event.clientY);
+              const side = sideZone(b);
+              if (dropLine && dropLine.parentNode) { dropLine.parentNode.removeChild(dropLine); dropLine = null; }
+              if (dropSideLine && dropSideLine.parentNode) { dropSideLine.parentNode.removeChild(dropSideLine); dropSideLine = null; }
+              /* 做分栏:竖线画在那一块的左沿 / 右沿 */
+              if (side) {
+                dropTo = -3;
+                dropSideLine = document.createElement('div');
+                dropSideLine.className = 'ry-drop-line ry-drop-side';
+                paintTheme(dropSideLine, editor.ryInst);   /* 主题(2026-12-15) */
+                document.body.appendChild(dropSideLine);
+                dropSideLine.style.top = Math.round(b.rect.top) + 'px';
+                dropSideLine.style.left = Math.round(side === 'left' ? b.rect.left - 4 : b.rect.right - 2) + 'px';
+                dropSideLine.style.height = Math.max(12, Math.round(b.rect.height)) + 'px';
+                return true;
               }
-              dropLine.style.top = Math.round(target.y) + 'px';
-              dropLine.style.left = Math.round(target.left + 8) + 'px';
-              dropLine.style.width = Math.max(80, Math.round(target.width - 16)) + 'px';
+              const nested = b && b.depth > 0;
+              if (!nested) {
+                /* 落点在顶层(或鼠标在编辑区的留白上):沿用按纵坐标二分找顶层落点的那条路(被标题折叠隐藏的块不参与) */
+                const target = computeDropTarget(view, event.clientY);
+                dropTo = target.idx;
+                dropLine = document.createElement('div');
+                dropLine.className = 'ry-drop-line';
+                paintTheme(dropLine, editor.ryInst);   /* 主题(2026-12-15) */
+                document.body.appendChild(dropLine);
+                dropLine.style.top = Math.round(target.y) + 'px';
+                dropLine.style.left = Math.round(target.left + 8) + 'px';
+                dropLine.style.width = Math.max(80, Math.round(target.width - 16)) + 'px';
+                return true;
+              }
+              /* 落在栏里 / 折叠正文里 / 引用里的某一块上:线画在那个容器里这一块的上沿或下沿 */
+              dropTo = -2;
+              const before = event.clientY < b.rect.top + b.rect.height / 2;
+              dropLine = document.createElement('div');
+              dropLine.className = 'ry-drop-line ry-drop-in';
+              paintTheme(dropLine, editor.ryInst);   /* 主题(2026-12-15) */
+              document.body.appendChild(dropLine);
+              dropLine.style.top = Math.round(before ? b.rect.top : b.rect.bottom) + 'px';
+              dropLine.style.left = Math.round(b.rect.left + 2) + 'px';
+              dropLine.style.width = Math.max(60, Math.round(b.rect.width - 4)) + 'px';
               return true;
             },
             drop(view, event) {
-              if (dragFrom < 0) return false;
+              if (!dragSrc) return false;
               event.preventDefault();
               event.stopPropagation();
+              const src = dragSrc;
               const from = dragFrom;
-              const to = dropTo >= 0 ? dropTo : computeDropTarget(view, event.clientY).idx;
+              const b = blockAtPoint(view, event.clientX, event.clientY);
+              const side = sideZone(b);
+              const nested = !!(b && b.depth > 0);
+              const before = !!(b && event.clientY < b.rect.top + b.rect.height / 2);
+              const topTarget = nested || side ? null : computeDropTarget(view, event.clientY);
               clearDrop();
-              /* 拖的是折叠中的标题:连它名下被隐藏的块一起搬(只搬标题的话,正文留在原地、归到下一个标题名下) */
+              if (!side && !nested && !topTarget) return true;
+              /* 做两栏:拖过去的块(或选区)与落点那一块左右并排 */
+              if (side) { moveBlocks(editor, src, { pos: b.pos, side }); return true; }
+              /* 落在容器里:跨容器搬(顶层 → 容器、容器 → 顶层、容器 → 容器都走这一条) */
+              if (nested) { moveBlocks(editor, src, { pos: before ? b.pos : b.pos + b.size }); return true; }
+              const to = topTarget.idx;
               const d = view.state.doc;
-              let count = 1;
-              if (from >= 0 && from < d.childCount && isHeading(d.child(from))) {
-                const sec = headingFoldPlan(view.state, editor).byPos.get(topBlockOffset(d, from));
-                if (sec && sec.folded) count = 1 + sec.blocks.length;
+              /* 来源与落点都在顶层:走原来那条路(带着标题的折叠态) */
+              if (src.top && from >= 0) {
+                if (src.count > 1) moveTopRange(editor, from, src.count, to, (tr, target, size) => tr.setMeta(blockSelKey, { set: { from: target, to: target + size, anchor: target } }));
+                else {
+                  /* 拖的是折叠中的标题:连它名下被隐藏的块一起搬(只搬标题的话,正文留在原地、归到下一个标题名下) */
+                  let count = 1;
+                  if (from < d.childCount && isHeading(d.child(from))) {
+                    const sec = headingFoldPlan(view.state, editor).byPos.get(topBlockOffset(d, from));
+                    if (sec && sec.folded) count = 1 + sec.blocks.length;
+                  }
+                  if (count > 1) moveTopRange(editor, from, count, to);
+                  else moveTopBlock(editor, from, to);
+                }
+                return true;
               }
-              if (count > 1) moveTopRange(editor, from, count, to);
-              else moveTopBlock(editor, from, to);
+              /* 顶层的落点,拖的却是容器里的块:把它搬出来,放到那个顶层位置 */
+              let pos = d.content.size;
+              if (to < d.childCount) pos = topBlockOffset(d, to);
+              moveBlocks(editor, src, { pos });
               return true;
             }
           }
@@ -652,14 +882,14 @@ function openMenu(editor, anchor, pos, node, idx) {
 
   const run = (label, fn) => () => {
     closePopover();
-    try { fn(); } catch (e) { console.error('[lry-editor] 行操作失败:' + label, e); toast('操作失败:' + e.message, 'error'); }
+    try { fn(); } catch (e) { console.error('[ry-editor] 行操作失败:' + label, e); toast(t('操作失败:{message}', { message: e.message }), 'error'); }
   };
 
   /* 「插入」落位(2026-11-24,规则见 ui/insert-slot.js):空段落原位替换、否则插在其后;
      块级内容落在文末时其后补空段落并把光标放进去(此前一律插在空行下方,上方留一个空行,
      且文末是原子块时光标被弹回上一行末尾) */
   const isBlank = isBlankParagraph(node);
-  const mmd = (src) => ed.schema.nodes.lryMermaid.create({ src });
+  const mmd = (src) => ed.schema.nodes.ryMermaid.create({ src });
   let insertedAt = null;
   const putBlock = (blockNode, after) => ed.chain().focus().command(({ tr }) => {
     const slot = slotRange(node, pos);
@@ -671,107 +901,107 @@ function openMenu(editor, anchor, pos, node, idx) {
   /* 画板:插入后把焦点交给画布(插入即可编辑);正文光标仍在画板后的空段落里 */
   const putDiagram = (src) => { putBlock(mmd(src), true); if (insertedAt !== null) focusDiagramAt(ed, insertedAt); };
 
-  const G = (t) => h('div', { class: 'lry-row-group' }, t);
-  const I = (label, fn, hint) => h('button', { type: 'button', class: 'lry-menu-item', onclick: run(label, fn) },
-    h('span', { class: 'lry-menu-text' }, label), hint ? h('span', { class: 'lry-menu-hint' }, hint) : null);
+  const G = (t) => h('div', { class: 'ry-row-group' }, t);
+  const I = (label, fn, hint) => h('button', { type: 'button', class: 'ry-menu-item', onclick: run(label, fn) },
+    h('span', { class: 'ry-menu-text' }, label), hint ? h('span', { class: 'ry-menu-hint' }, hint) : null);
 
   /* 表情锚:菜单内嵌按钮。表情插在"当前选区"上,先落到被点的那一行再开面板(2026-12-12 第 6 轮审计,
      与下面「插入」一组的图片 / 附件卡 / 书签卡片同款:此前四项都插到光标碰巧停着的行里) */
   let emojiBtn = null;
-  emojiBtn = I('表情', () => { inlineSlot().run(); openEmojiPicker(emojiBtn, { editor: ed }); });
+  emojiBtn = I(T('表情'), () => { inlineSlot().run(); openEmojiPicker(emojiBtn, { editor: ed }); });
 
-  const menu = h('div', { class: 'lry-menu lry-row-menu' },
-    G('转换为'),
-    convertible ? [1, 2, 3, 4, 5, 6].map((lv) => I('标题 H' + lv, () => {
+  const menu = h('div', { class: 'ry-menu ry-row-menu' },
+    G(T('转换为')),
+    convertible ? [1, 2, 3, 4, 5, 6].map((lv) => I(t('标题 H{n}', { n: lv }), () => {
       if (node.type.name === 'heading' && node.attrs.level === lv) {
         selectBlock().setParagraph().run();
       } else {
         selectBlock().toggleHeading({ level: lv }).run();
       }
     })) : null,
-    CARDS.map(([tp, name]) => I('高亮块·' + name, () => {
+    CARDS.map(([tp, name]) => I(t('高亮块·{label}', { label: t(name) }), () => {
       const cls = node.type.name === 'blockquote' ? (node.attrs.cls || '') : '';
-      if (cls.includes('lry-card-' + tp)) {
+      if (cls.includes('ry-card-' + tp)) {
         /* 同类型再点 = 解除高亮:光标入块内首个位置后 lift */
         ed.chain().focus().setTextSelection(pos + 1).lift('blockquote').run();
       } else {
         /* 整块替换(选区替换会造成原块外壳残留/内容重复) */
         ed.chain().focus().insertContentAt({ from: pos, to: endPos },
-          '<blockquote class="lry-card lry-card-' + tp + '">' + nodeBlockHtml() + '</blockquote><p></p>'
+          '<blockquote class="ry-card ry-card-' + tp + '">' + nodeBlockHtml() + '</blockquote><p></p>'
         ).run();
       }
     })),
-    convertible ? I('引用', () => selectBlock().toggleBlockquote().run()) : null,
-    convertible ? I('有序列表', () => selectBlock().toggleOrderedList().run()) : null,
-    convertible ? I('无序列表', () => selectBlock().toggleBulletList().run()) : null,
-    convertible ? I('任务列表', () => {
+    convertible ? I(T('引用'), () => selectBlock().toggleBlockquote().run()) : null,
+    convertible ? I(T('有序列表'), () => selectBlock().toggleOrderedList().run()) : null,
+    convertible ? I(T('无序列表'), () => selectBlock().toggleBulletList().run()) : null,
+    convertible ? I(T('任务列表'), () => {
       /* 非任务列表 → 任务列表;已是 → 解除 */
       ed.chain().focus().setTextSelection({ from: pos, to: endPos }).toggleTaskList().run();
     }) : null,
-    convertible ? I('代码块', () => selectBlock().toggleCodeBlock().run()) : null,
-    I('折叠块', () => {
+    convertible ? I(T('代码块'), () => selectBlock().toggleCodeBlock().run()) : null,
+    I(T('折叠块'), () => {
       const headText = (nodeText() || '折叠标题').trim().slice(0, 60) || '折叠标题';
       const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       ed.chain().focus().insertContentAt({ from: pos, to: endPos },
-        '<div class="lry-fold"><div class="lry-fold-head">' + esc(headText) + '</div>'
-        + '<div class="lry-fold-body">' + nodeBlockHtml() + '</div></div><p></p>'
+        '<div class="ry-fold"><div class="ry-fold-head">' + esc(headText) + '</div>'
+        + '<div class="ry-fold-body">' + nodeBlockHtml() + '</div></div><p></p>'
       ).run();
     }),
     /* 已是折叠块:菜单里也能切换开合(与点标题栏箭头等价;触屏 / 键盘用户的兜底)。
        光标先落进标题文字里再执行——整块选区的两个端点落在折叠块的子块边界上,不是行内位置 */
-    node.type.name === 'lryFold' ? I(node.attrs.open === false ? '展开折叠块' : '收起折叠块', () => ed.chain().focus().setTextSelection(pos + 2).toggleFold().run()) : null,
+    node.type.name === 'ryFold' ? I(node.attrs.open === false ? T('展开折叠块') : T('收起折叠块'), () => ed.chain().focus().setTextSelection(pos + 2).toggleFold().run()) : null,
 
-    G('操作'),
-    canMoveUp(ed, blockIdx) ? I('上移块', () => moveVisibleUnit(ed, blockIdx, -1), 'Alt+↑') : null,
-    canMoveDown(ed, blockIdx) ? I('下移块', () => moveVisibleUnit(ed, blockIdx, 1), 'Alt+↓') : null,
-    I('创建副本', () => duplicateTopBlock(ed, pos, node)),
-    I('复制行', () => {
+    G(T('操作')),
+    canMoveUp(ed, blockIdx) ? I(T('上移块'), () => moveVisibleUnit(ed, blockIdx, -1), 'Alt+↑') : null,
+    canMoveDown(ed, blockIdx) ? I(T('下移块'), () => moveVisibleUnit(ed, blockIdx, 1), 'Alt+↓') : null,
+    I(T('创建副本'), () => duplicateTopBlock(ed, pos, node)),
+    I(T('复制行'), () => {
       const p = copyPayload();
-      copyRich(p.html, p.text).then(() => toast('已复制该行', 'success'), () => toast('复制失败', 'error'));
+      copyRich(p.html, p.text).then(() => toast(t('已复制该行'), 'success'), () => toast(t('复制失败'), 'error'));
       ed.chain().focus().setTextSelection(pos + 1).run();
     }),
-    I('剪切行', () => {
+    I(T('剪切行'), () => {
       const p = copyPayload();
       copyRich(p.html, p.text).catch(() => {});
       const tr = ed.state.tr.delete(pos, unitEnd());
       ed.view.dispatch(tr);
-      toast('已剪切', 'success');
+      toast(t('已剪切'), 'success');
     }),
-    I('删除行', () => {
+    I(T('删除行'), () => {
       ed.view.dispatch(ed.state.tr.delete(pos, unitEnd()));
     }),
     /* 标题板块折叠(与点标题左侧箭头等价;触屏 / 键盘用户的兜底入口)。下面没有内容的标题不出此项 */
     node.type.name === 'heading' && sectionHasBody(ed.state.doc, pos)
-      ? I((headingFoldPlan(ed.state, ed).byPos.get(pos) || {}).folded ? '展开本节' : '折叠本节', () => toggleHeadingFold(ed, pos), FOLD_SHORTCUT_LABEL)
+      ? I((headingFoldPlan(ed.state, ed).byPos.get(pos) || {}).folded ? T('展开本节') : T('折叠本节'), () => toggleHeadingFold(ed, pos), FOLD_SHORTCUT_LABEL)
       : null,
-    I('增加缩进', () => indentRow(ed, pos, node, 1)),
-    I('减少缩进', () => indentRow(ed, pos, node, -1)),
+    I(T('增加缩进'), () => indentRow(ed, pos, node, 1)),
+    I(T('减少缩进'), () => indentRow(ed, pos, node, -1)),
 
-    G('插入'),
+    G(T('插入')),
     /* 图片 / 附件卡 / 书签卡片(2026-12-12 第 6 轮审计):对话框与表情面板一样都插在"当前选区"上,
        先用 inlineSlot() 把光标落到被点的那一行(规则见下),再开对话框——
        此前三项都插到光标碰巧停着的行里,和同菜单的「脚注 / 状态卡」口径不一致 */
-    I('图片', () => { inlineSlot().run(); openDialogDirect(ed, 'insertimage'); }),
-    I('附件卡', () => { inlineSlot().run(); openDialogDirect(ed, 'attachment'); }),
-    I('书签卡片', () => { inlineSlot().run(); const inst = ed.lryInst; if (inst) openBookmarkDialog(inst); }),
-    I('选项卡', () => putBlock(ed.schema.nodes.lryTabs.create(null, [
-      ed.schema.nodes.lryTabsNav.create(null, [
-        ed.schema.nodes.lryTab.create({ active: true }, ed.schema.text('标签一')),
-        ed.schema.nodes.lryTab.create({ active: false }, ed.schema.text('标签二'))
+    I(T('图片'), () => { inlineSlot().run(); openDialogDirect(ed, 'insertimage'); }),
+    I(T('附件卡'), () => { inlineSlot().run(); openDialogDirect(ed, 'attachment'); }),
+    I(T('书签卡片'), () => { inlineSlot().run(); const inst = ed.ryInst; if (inst) openBookmarkDialog(inst); }),
+    I(T('选项卡'), () => putBlock(ed.schema.nodes.ryTabs.create(null, [
+      ed.schema.nodes.ryTabsNav.create(null, [
+        ed.schema.nodes.ryTab.create({ active: true }, ed.schema.text('标签一')),
+        ed.schema.nodes.ryTab.create({ active: false }, ed.schema.text('标签二'))
       ]),
-      ed.schema.nodes.lryTabpane.create(null, [ed.schema.nodes.paragraph.create()]),
-      ed.schema.nodes.lryTabpane.create(null, [ed.schema.nodes.paragraph.create()])
+      ed.schema.nodes.ryTabpane.create(null, [ed.schema.nodes.paragraph.create()]),
+      ed.schema.nodes.ryTabpane.create(null, [ed.schema.nodes.paragraph.create()])
     ]))),
-    I('脚注', () => { inlineSlot().run(); insertFootnote(ed); }),
+    I(T('脚注'), () => { inlineSlot().run(); insertFootnote(ed); }),
     /* 状态卡是行内胶囊:落点规则同上(此前落在块边界上,是个越界的非法光标位置) */
-    I('状态卡', () => inlineSlot().insertStatus('info', '进行中').run()),
-    I('画板', () => putDiagram(STARTER.flow)),
-    I('思维导图', () => putDiagram(STARTER.mind)),
-    I('流程图', () => putDiagram(STARTER.flow)),
-    I('UML 类图', () => putDiagram(STARTER.class)),
+    I(T('状态卡'), () => inlineSlot().insertStatus('info', '进行中').run()),
+    I(T('画板'), () => putDiagram(STARTER.flow)),
+    I(T('思维导图'), () => putDiagram(STARTER.mind)),
+    I(T('流程图'), () => putDiagram(STARTER.flow)),
+    I(T('UML 类图'), () => putDiagram(STARTER.class)),
     /* 打开公式对话框(此前直接插入 E=mc^2 占位块,既不弹输入框也没法改) */
-    I('公式', () => openFormulaDialog(ed, { mode: 'block', blockPos: pos })),
-    I('分割线', () => putBlock(ed.schema.nodes.horizontalRule.create())),
+    I(T('公式'), () => openFormulaDialog(ed, { mode: 'block', blockPos: pos })),
+    I(T('分割线'), () => putBlock(ed.schema.nodes.horizontalRule.create())),
     emojiBtn
   );
 
@@ -794,7 +1024,7 @@ function openMenu(editor, anchor, pos, node, idx) {
   const onDocChange = ({ transaction }) => { if (transaction && transaction.docChanged) closePopover(); };
   ed.on('transaction', onDocChange);
   popover(anchor, menu, {
-    className: 'lry-row-pop',
+    className: 'ry-row-pop',
     onClose: () => ed.off('transaction', onDocChange)
   });
 }
@@ -811,9 +1041,9 @@ function indentRow(ed, pos, node, dir) {
        sink/lift 必须用对类型(错类型静默失败) */
     let itemTypeName = 'listItem';
     for (let d = $p.depth; d > 0; d--) {
-      const t = $p.node(d).type.name;
-      if (t === 'taskItem') { itemTypeName = 'taskItem'; break; }
-      if (t === 'listItem') { itemTypeName = 'listItem'; break; }
+      const typeName = $p.node(d).type.name;   /* 不叫 t:这个名字留给取文案的函数 */
+      if (typeName === 'taskItem') { itemTypeName = 'taskItem'; break; }
+      if (typeName === 'listItem') { itemTypeName = 'listItem'; break; }
     }
     const c = dir > 0 ? ed.chain().focus().setTextSelection(pos + 1).sinkListItem(itemTypeName)
       : ed.chain().focus().setTextSelection(pos + 1).liftListItem(itemTypeName);
@@ -827,16 +1057,16 @@ function indentRow(ed, pos, node, dir) {
       ...node.attrs, indentLeft: next > 0 ? next + 'em' : null
     }));
   } else {
-    toast('该类型块不支持缩进', 'error');
+    toast(t('该类型块不支持缩进'), 'error');
   }
 }
 
 /* 直接调对话框(不依赖工具栏是否存在该按钮,mini 预设与自定义工具栏下同样可用) */
 function openDialogDirect(ed, cmd) {
-  const inst = ed.lryInst;
+  const inst = ed.ryInst;
   if (inst && DIALOGS[cmd]) { DIALOGS[cmd](inst); return; }
-  const wrapper = ed.view.dom.closest('.lry-editor');
+  const wrapper = ed.view.dom.closest('.ry-editor');
   const btn = wrapper && wrapper.querySelector('[data-cmd=' + cmd + ']');
   if (btn) btn.click();
-  else toast('未找到「' + cmd + '」入口', 'error');
+  else toast(t('未找到「{cmd}」入口', { cmd: cmd }), 'error');
 }

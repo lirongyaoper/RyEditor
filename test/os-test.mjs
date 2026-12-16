@@ -8,17 +8,24 @@ w.Text.prototype.getBoundingClientRect = function () { return { top: 0, bottom: 
 w.document.elementFromPoint = () => null;
 w.__toasts = [];
 w.layer = { msg: (message) => w.__toasts.push(String(message)) };
-w.eval(fs.readFileSync(new URL('../dist/lry-editor.js', import.meta.url), 'utf8'));
+w.eval(fs.readFileSync(new URL('../dist/ry-editor.js', import.meta.url), 'utf8'));
+/* 2.0 起画板可视化编辑器 / 审阅侧栏 / 内联 AI 改写 / 协作是按需分块(dist/chunks/*.js),主包里没有。jsdom 不取子资源,
+   编辑器"用到才去取"的那一步在测试里永远等不到——加载主包后紧接着把分块也求值一遍(与真实页面"主包先到、分块后到"同一次序;
+   分块到齐后 core/chunk-loader.js 认出它已经在了,节点视图走同步路径,与 1.x 的行为相同)。
+   "只带主包 → 触发 → 才加载分块"的真实路径另有一组用例,见 test/os-test-v2.cjs 的 L 段 */
+for (const chunk of fs.readdirSync(new URL('../dist/chunks/', import.meta.url)).filter((f) => f.endsWith('.js')).sort()) {
+  w.eval(fs.readFileSync(new URL('../dist/chunks/' + chunk, import.meta.url), 'utf8'));
+}
 const PKG_VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version; /* 编辑器版本的事实源 */
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.error('  FAIL ' + m); } };
 const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const doc = w.document;
 
-ok(!!w.LRYEditor && !!w.LRYEditor.create, 'global create');
-ok(w.LRYEditor.VERSION === PKG_VERSION, 'version 与 package.json 一致(' + w.LRYEditor.VERSION + ')');
-const inst = w.LRYEditor.create({ mount: doc.querySelector('#h'), textarea: 't', value: '<p>hello</p><ul class="lry-task"><li class="lry-task-item lry-task-done"><span class="lry-task-check">☑</span><div class="lry-task-body"><p>done</p></div></li></ul>', wordCount: false });
-ok(inst.getContent().includes('hello') && inst.getContent().includes('lry-task-done'), 'contract roundtrip');
+ok(!!w.RyEditor && !!w.RyEditor.create, 'global create');
+ok(w.RyEditor.VERSION === PKG_VERSION, 'version 与 package.json 一致(' + w.RyEditor.VERSION + ')');
+const inst = w.RyEditor.create({ mount: doc.querySelector('#h'), textarea: 't', value: '<p>hello</p><ul class="ry-task"><li class="ry-task-item ry-task-done"><span class="ry-task-check">☑</span><div class="ry-task-body"><p>done</p></div></li></ul>', wordCount: false });
+ok(inst.getContent().includes('hello') && inst.getContent().includes('ry-task-done'), 'contract roundtrip');
 ok(inst.getContent().includes('task-done'), 'task done attr');
 
 const { uploadFile, listAttachments } = await import('../src/upload.js');
@@ -45,7 +52,7 @@ ok((await listAttachments(1, 0, inst)).total === 3, 'memory list: 被拒绝的�
 
 const { createUrlAdapter } = await import('../src/adapters.js');
 ok(createUrlAdapter({ base: '/api/editor' }).name === 'url', 'createUrlAdapter factory');
-ok(typeof w.LRYEditor.setAdapter === 'function' && typeof w.LRYEditor.createUrlAdapter === 'function', 'adapter 全局入口已挂到 window.LRYEditor');
+ok(typeof w.RyEditor.setAdapter === 'function' && typeof w.RyEditor.createUrlAdapter === 'function', 'adapter 全局入口已挂到 window.RyEditor');
 /* URL 适配器:query 串基址的端点拼接(CMS 集成形态);上传表单只带可序列化字段
    (onProgress 回调、未定义的 module 不进表单)。fetch 在 Node 全局,桩掉看入参 */
 {
@@ -151,7 +158,7 @@ ok(typeof w.LRYEditor.setAdapter === 'function' && typeof w.LRYEditor.createUrlA
 }
 
 inst.destroy();
-ok(!doc.querySelector('.lry-editor'), 'destroy cleanup');
+ok(!doc.querySelector('.ry-editor'), 'destroy cleanup');
 
 /* =====================================================================
  * 适配器贯穿:每个实例的 adapter 必须在该实例的每个上传/列表/抓图入口生效
@@ -167,7 +174,7 @@ const probe = {
   async ai() { calls.push(['ai']); return '## 标题\n\n- 项一\n\n```js\nconsole.log("<b>")\n```'; }
 };
 const host = doc.createElement('div'); doc.body.appendChild(host);
-const P = w.LRYEditor.create({ mount: host, textarea: 'p1', value: '<p>文字</p><p><img src="/x/a.png"></p><p><img src="https://ext.example/a.png"></p>', adapter: probe });
+const P = w.RyEditor.create({ mount: host, textarea: 'p1', value: '<p>文字</p><p><img src="/x/a.png"></p><p><img src="https://ext.example/a.png"></p>', adapter: probe });
 await tick(); /* 粘贴/拖拽监听在 Tiptap 的 create 事件(下一拍)里挂载 */
 const paste = (inst2, sel, flavors, files) => {
   if (sel != null) inst2.editor.chain().setTextSelection(sel).run();
@@ -182,12 +189,12 @@ const drop = async (inst2, files) => {
   inst2.editor.view.dom.dispatchEvent(ev);
   await tick();
 };
-const I = w.LRYEditor._internals;
-ok(!!I, 'window.LRYEditor._internals(纯逻辑测试钩子)');
+const I = w.RyEditor._internals;
+ok(!!I, 'window.RyEditor._internals(纯逻辑测试钩子)');
 
 /* 独立画板布局层:与编辑器共用同一份序列化,emoji/尖括号不会破坏 HTML 或 utf8 存储 */
-w.eval(fs.readFileSync(new URL('../dist/lry-diagram-layout.js', import.meta.url), 'utf8'));
-const DL = w.LryDiagramLayout;
+w.eval(fs.readFileSync(new URL('../dist/ry-diagram-layout.js', import.meta.url), 'utf8'));
+const DL = w.RyDiagramLayout;
 ok(!!DL && DL.LAYOUT_VERSION === 1, '画板布局层独立构建可用');
 const diagramSrc = 'graph TD\n  A-->B';
 const diagramLayout = { v: 1, n: { A: [12.345, 20] }, items: [{ id: 's1', k: 'sticker', x: 3, y: 4, s: 40, t: '😀<&' }] };
@@ -195,7 +202,7 @@ const diagramEncoded = DL.attachLayout(diagramSrc, diagramLayout);
 ok(DL.stripLayout(diagramEncoded) === diagramSrc && !!DL.parseLayout(diagramEncoded).n.A, '画板布局:写入图源并可解析');
 const diagramJsonLine = diagramEncoded.split('\n').pop();
 ok(!/😀|<|>/.test(diagramJsonLine) && DL.parseLayout(diagramEncoded).items[0].t === '😀<&', '画板布局:四字节字符与 HTML 尖括号转义后无损还原');
-ok(DL.attachLayout(diagramSrc + '\r\n%% lry-layout v1\r\n%% {"v":1}', DL.emptyLayout()) === diagramSrc, '画板布局:空布局移除旧块并保留原源码');
+ok(DL.attachLayout(diagramSrc + '\r\n%% ry-layout v1\r\n%% {"v":1}', DL.emptyLayout()) === diagramSrc, '画板布局:空布局移除旧块并保留原源码');
 const hostileSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
 DL.renderItems(hostileSvg, { byKey: {} }, [
   { id: 't', k: 'text', t: '安全文字', c: 'red;background-image:url(https://evil.example/x)' },
@@ -218,7 +225,7 @@ ok(calls.some((c) => c[0] === 'upload' && c[1] === 'p.png'), '粘贴截图文件
    - 默认 memory 适配器把图片存成 dataURI,带图的内容重新载入时图片整张丢掉;
    - 富文本粘贴里的 data: 图片在解析阶段就被丢弃,「延迟转存」从未触发过。
    jsdom 窗口没有 fetch(转存要把 data: 地址取成 blob),这里借 Node 的 */
-const RT = w.LRYEditor.create({ mount: host, textarea: 'rt', value: '<p>锚点</p>', wordCount: false });
+const RT = w.RyEditor.create({ mount: host, textarea: 'rt', value: '<p>锚点</p>', wordCount: false });
 await tick();
 RT.editor.chain().setTextSelection(3).run();
 paste(RT, null, null, [new w.File(['i'], 'p.png', { type: 'image/png' })]);
@@ -231,7 +238,7 @@ ok(RT.getContent() === '<p><img src="data:image/gif;base64,R0lGODlhAQABAIAAAP///
 RT.destroy();
 w.fetch = (u, i) => globalThis.fetch(u, i);
 calls.length = 0;
-const PX = w.LRYEditor.create({ mount: host, textarea: 'px', value: '<p>锚点</p>', wordCount: false, adapter: probe });
+const PX = w.RyEditor.create({ mount: host, textarea: 'px', value: '<p>锚点</p>', wordCount: false, adapter: probe });
 await tick();
 PX.editor.chain().setTextSelection(3).run();
 paste(PX, null, { 'text/html': '<p>图文<b>混排</b><img src="data:image/png;base64,aQ=="></p>', 'text/plain': '图文混排' }, null);
@@ -277,8 +284,8 @@ ok(calls.some((c) => c[0] === 'upload' && c[1] === 's.png') && /\/probe\/s\.png/
 calls.length = 0;
 P.wrapper.querySelector('[data-cmd=insertimage]').click();
 await tick(30);
-ok(calls.some((c) => c[0] === 'list') && !!doc.querySelector('.lry-gallery-item'), '在线管理列表:经实例 adapter(probe 返回的图出现在画廊)');
-doc.querySelectorAll('.lry-dialog-x').forEach((x) => x.click());
+ok(calls.some((c) => c[0] === 'list') && !!doc.querySelector('.ry-gallery-item'), '在线管理列表:经实例 adapter(probe 返回的图出现在画廊)');
+doc.querySelectorAll('.ry-dialog-x').forEach((x) => x.click());
 await tick(200);
 /* AI 结果智能插入(面板请求经 adapter.ai,此处直接验插入逻辑) */
 w.eval(fs.readFileSync(new URL('../third-party/showdown.js', import.meta.url), 'utf8'));
@@ -288,34 +295,34 @@ const beforeDiv = (P.getContent().match(/<div/g) || []).length;
 await I.insertAiResult(P, 'const a = "<div>";');
 ok(/&lt;div&gt;/.test(P.getContent()) && (P.getContent().match(/<div/g) || []).length === beforeDiv, 'AI 纯文本结果按文本插入,不把 <div> 吞成真标签');
 await I.insertAiResult(P, '%%{init: {"theme":"base"}}%%\ngraph TD\n  A-->B');
-ok(/<pre class="lry-mermaid">%%\{init:/.test(P.getContent()) && /A--&gt;B/.test(P.getContent()), 'AI 结果:跳过 Mermaid 前置指令仍识别为画板');
+ok(/<pre class="ry-mermaid">%%\{init:/.test(P.getContent()) && /A--&gt;B/.test(P.getContent()), 'AI 结果:跳过 Mermaid 前置指令仍识别为画板');
 
 /* 公式解析/原位编辑/形态切换/文末落位与折叠块开合 */
-const M = w.LRYEditor.create({ mount: host, textarea: 'math', value: '<p>前 \\(x\\) 后</p><p class="lry-math lry-math-block">\\[y\\]</p><p></p>', wordCount: false });
+const M = w.RyEditor.create({ mount: host, textarea: 'math', value: '<p>前 \\(x\\) 后</p><p class="ry-math ry-math-block">\\[y\\]</p><p></p>', wordCount: false });
 let inlineMathPos = -1, blockMathPos = -1;
 M.editor.state.doc.descendants((n, p) => {
-  if (n.type.name === 'lryMathInline' && inlineMathPos < 0) inlineMathPos = p;
-  if (n.type.name === 'lryMathBlock' && blockMathPos < 0) blockMathPos = p;
+  if (n.type.name === 'ryMathInline' && inlineMathPos < 0) inlineMathPos = p;
+  if (n.type.name === 'ryMathBlock' && blockMathPos < 0) blockMathPos = p;
 });
-ok(inlineMathPos >= 0 && blockMathPos >= 0 && /<span class="lry-math">\\\(x\\\)<\/span>/.test(M.getContent()), '公式:裸定界符归一为可编辑节点');
+ok(inlineMathPos >= 0 && blockMathPos >= 0 && /<span class="ry-math">\\\(x\\\)<\/span>/.test(M.getContent()), '公式:裸定界符归一为可编辑节点');
 M.editor.chain().setNodeSelection(blockMathPos).run();
 ok(!!I.selectedMath(M.editor) && I.resolveContext(M.editor).type === 'math' && I.contextTools(M, I.resolveContext(M.editor)).length >= 5, '公式:节点选区命中公式上下文条');
-ok(I.setMathForm(M.editor, false) && !/<p class="lry-math lry-math-block"/.test(M.getContent()), '公式:块级切换为行内并保持节点选中');
+ok(I.setMathForm(M.editor, false) && !/<p class="ry-math ry-math-block"/.test(M.getContent()), '公式:块级切换为行内并保持节点选中');
 M.editor.commands.setContent('<p>正文</p>');
 M.editor.chain().focus('end').run();
 const insertedMathPos = I.applyMath(M.editor, 'E=mc^2', true, null, null);
-ok(insertedMathPos !== null && /<p class="lry-math lry-math-block">\\\[E=mc\^2\\\]<\/p><p><\/p>$/.test(M.getContent())
+ok(insertedMathPos !== null && /<p class="ry-math ry-math-block">\\\[E=mc\^2\\\]<\/p><p><\/p>$/.test(M.getContent())
   && M.editor.state.selection.$from.parent.type.name === 'paragraph', '公式:文末块级公式后自动补可写段落');
-const Fold = w.LRYEditor.create({ mount: host, textarea: 'fold', value: '<div class="lry-fold"><div class="lry-fold-head">标题</div><div class="lry-fold-body"><p>正文</p></div></div>', wordCount: false });
+const Fold = w.RyEditor.create({ mount: host, textarea: 'fold', value: '<div class="ry-fold"><div class="ry-fold-head">标题</div><div class="ry-fold-body"><p>正文</p></div></div>', wordCount: false });
 let foldTextPos = -1;
 Fold.editor.state.doc.descendants((n, p) => { if (n.isText && n.text === '正文') foldTextPos = p; });
 Fold.editor.chain().setTextSelection(foldTextPos).run();
 Fold.editor.commands.toggleFold();
-ok(/lry-fold-close/.test(Fold.getContent()), '折叠块:正文内可切换为收起');
+ok(/ry-fold-close/.test(Fold.getContent()), '折叠块:正文内可切换为收起');
 Fold.editor.commands.toggleFold();
-ok(!/lry-fold-close/.test(Fold.getContent()), '折叠块:标题内可再次展开');
-const Dg = w.LRYEditor.create({ mount: host, textarea: 'diagram', value: '<pre class="lry-mermaid">graph TD\n  A--&gt;B</pre>', wordCount: false });
-ok(!!Dg.wrapper.querySelector('.lry-diagram') && !!Dg.wrapper.querySelector('.lry-diagram-tabs') && Dg.getContent() === '<pre class="lry-mermaid">graph TD\n  A--&gt;B</pre>', '画板:可视化编辑 DOM 接入且存储契约不变');
+ok(!/ry-fold-close/.test(Fold.getContent()), '折叠块:标题内可再次展开');
+const Dg = w.RyEditor.create({ mount: host, textarea: 'diagram', value: '<pre class="ry-mermaid">graph TD\n  A--&gt;B</pre>', wordCount: false });
+ok(!!Dg.wrapper.querySelector('.ry-diagram') && !!Dg.wrapper.querySelector('.ry-diagram-tabs') && Dg.getContent() === '<pre class="ry-mermaid">graph TD\n  A--&gt;B</pre>', '画板:可视化编辑 DOM 接入且存储契约不变');
 /* Markdown 容器可嵌套,折叠/分栏/画板导出再导入不丢外壳 */
 const mdCore = await import('../src/md-core/index.js');
 const { normalizeYuqueHtml } = await import('../src/md/ensure.js');
@@ -325,7 +332,7 @@ try {
   const nestedMd = ':::fold 标题\n:::cols 2\n:::col\n```mermaid\ngraph TD\n  A-->B\n```\n:::\n:::col\n- 列表项\n:::\n:::\n:::';
   const nestedHtml = normalizeYuqueHtml(mdCore.markdownToHtml(nestedMd, {}));
   const nestedBack = mdCore.htmlToMarkdown(nestedHtml, { richFormat: true });
-  ok(/lry-fold/.test(nestedHtml) && /lry-cols/.test(nestedHtml) && /lry-mermaid/.test(nestedHtml), 'Markdown:嵌套折叠/分栏/画板导入');
+  ok(/ry-fold/.test(nestedHtml) && /ry-cols/.test(nestedHtml) && /ry-mermaid/.test(nestedHtml), 'Markdown:嵌套折叠/分栏/画板导入');
   ok(/:::fold 标题/.test(nestedBack) && /:::cols 2/.test(nestedBack) && /```mermaid/.test(nestedBack), 'Markdown:嵌套容器与画板类型导出保真');
 } finally {
   if (prevDocument === undefined) delete globalThis.document; else globalThis.document = prevDocument;
@@ -334,13 +341,13 @@ try {
 }
 
 /* Markdown 文件导入:工具栏入口、格式校验、直接转换与原有粘贴入口 */
-const MI = w.LRYEditor.create({ mount: host, textarea: 'md_import', value: '<p>导入前内容</p>', wordCount: false });
+const MI = w.RyEditor.create({ mount: host, textarea: 'md_import', value: '<p>导入前内容</p>', wordCount: false });
 const importButton = MI.wrapper.querySelector('[data-cmd="contentimport"]');
 ok(!!importButton, 'Markdown 导入:工具栏显示文件导入按钮');
 const openImport = async () => {
   importButton.click();
   await tick(40);
-  return [...doc.querySelectorAll('.lry-dialog')].pop();
+  return [...doc.querySelectorAll('.ry-dialog')].pop();
 };
 const chooseFile = async (input, name, content) => {
   Object.defineProperty(input, 'files', {
@@ -356,17 +363,17 @@ ok(!!importInput, 'Markdown 导入:对话框包含文件选择控件');
 ok(!!importInput && /\.md/.test(importInput.accept) && /\.markdown/.test(importInput.accept), 'Markdown 导入:接受 .md/.markdown');
 const beforeImport = MI.getContent();
 await chooseFile(importInput, 'notes.txt', '# 不应导入');
-ok(MI.getContent() === beforeImport && !!doc.querySelector('.lry-dialog'), 'Markdown 导入:拒绝非 Markdown 文件且保留对话框');
+ok(MI.getContent() === beforeImport && !!doc.querySelector('.ry-dialog'), 'Markdown 导入:拒绝非 Markdown 文件且保留对话框');
 ok(w.__toasts.some((message) => /仅支持/.test(message)), 'Markdown 导入:非 Markdown 文件有明确提示');
 await chooseFile(importInput, 'empty.md', '  \n');
-ok(MI.getContent() === beforeImport && !!doc.querySelector('.lry-dialog'), 'Markdown 导入:拒绝空文件且内容不变');
+ok(MI.getContent() === beforeImport && !!doc.querySelector('.ry-dialog'), 'Markdown 导入:拒绝空文件且内容不变');
 ok(w.__toasts.some((message) => /文件为空/.test(message)), 'Markdown 导入:空文件有明确提示');
 await chooseFile(importInput, 'guide.md', '# 文件标题\n\n**文件正文**\n\n- 项目甲\n- 项目乙');
 await tick(160);
 let importedHtml = MI.getContent();
 ok(/<h1[^>]*>文件标题/.test(importedHtml) && /<strong>文件正文<\/strong>/.test(importedHtml), 'Markdown 导入:.md 转换为标题和加粗');
 ok(/<li>项目甲<\/li>/.test(importedHtml) && /<li>项目乙<\/li>/.test(importedHtml), 'Markdown 导入:列表结构保留');
-ok(!doc.querySelector('.lry-dialog'), 'Markdown 导入:成功后关闭对话框');
+ok(!doc.querySelector('.ry-dialog'), 'Markdown 导入:成功后关闭对话框');
 importDialog = await openImport();
 importInput = importDialog.querySelector('input[type="file"]');
 await chooseFile(importInput, 'README.MARKDOWN', '## 扩展名导入\n\n第二份内容');
@@ -376,19 +383,19 @@ ok(/<h2[^>]*>扩展名导入/.test(importedHtml) && importedHtml.includes('第�
 importDialog = await openImport();
 const importText = importDialog.querySelector('textarea');
 importText.value = '### 粘贴导入\n\n**粘贴正文**\n\n```mermaid\ngraph TD\nA-->B\n```';
-importDialog.querySelector('.lry-dialog-foot .lry-btn-primary').click();
+importDialog.querySelector('.ry-dialog-foot .ry-btn-primary').click();
 await tick(160);
 importedHtml = MI.getContent();
 ok(/<h3[^>]*>粘贴导入/.test(importedHtml) && /<strong>粘贴正文<\/strong>/.test(importedHtml), 'Markdown 导入:原有粘贴入口仍可用');
-ok(/<pre class="lry-mermaid">graph TD\nA--&gt;B<\/pre>/.test(importedHtml), 'Markdown 导入:粘贴内容归一画板契约');
-ok(!doc.querySelector('.lry-dialog'), 'Markdown 导入:粘贴成功后关闭对话框');
+ok(/<pre class="ry-mermaid">graph TD\nA--&gt;B<\/pre>/.test(importedHtml), 'Markdown 导入:粘贴内容归一画板契约');
+ok(!doc.querySelector('.ry-dialog'), 'Markdown 导入:粘贴成功后关闭对话框');
 MI.destroy();
 
 /* Markdown 源码输入/删除后同步预览,焦点必须留在源码栏 */
-const MF = w.LRYEditor.create({ mount: host, textarea: 'md_focus', value: '<p>焦点验证</p>', wordCount: false });
+const MF = w.RyEditor.create({ mount: host, textarea: 'md_focus', value: '<p>焦点验证</p>', wordCount: false });
 await MF.mdApi.toggle();
 await tick(80);
-const mdSource = doc.querySelector('.lry-md-src');
+const mdSource = doc.querySelector('.ry-md-src');
 mdSource.focus();
 mdSource.setRangeText('新增', mdSource.value.length, mdSource.value.length, 'end');
 mdSource.dispatchEvent(new w.Event('input'));
@@ -406,61 +413,61 @@ MF.destroy();
  * v1.2 功能(同步自站内版)
  * ==================================================================== */
 /* 表格上下文条 + 单元格背景 + 列宽拖拽 */
-const T = w.LRYEditor.create({ mount: host, textarea: 't2', value: '<table><tbody><tr><td>甲</td><td>乙</td></tr><tr><td>丙</td><td>丁</td></tr></tbody></table>', wordCount: false });
+const T = w.RyEditor.create({ mount: host, textarea: 't2', value: '<table><tbody><tr><td>甲</td><td>乙</td></tr><tr><td>丙</td><td>丁</td></tr></tbody></table>', wordCount: false });
 T.editor.chain().setTextSelection(4).run(); /* 单元格内段落的首字符前(位置 3 是段落边界,非法) */
 const tc = I.resolveContext(T.editor);
 ok(tc && tc.type === 'table' && I.contextTools(T, tc).length >= 13, '表格上下文条判定与按钮');
 I.setCellBackground(T.editor, '#fff3cd');
 ok(/background-color:\s*(#fff3cd|rgb\(255, 243, 205\))/.test(T.getContent()) && !/bgcolor/.test(T.getContent()), '单元格背景走 style');
-T.editor.view.dom.querySelectorAll('.lry-col-resize')[0].dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, clientX: 100 }));
+T.editor.view.dom.querySelectorAll('.ry-col-resize')[0].dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, clientX: 100 }));
 doc.dispatchEvent(new w.MouseEvent('mousemove', { bubbles: true, clientX: 180 }));
 doc.dispatchEvent(new w.MouseEvent('mouseup', { bubbles: true }));
 ok(/<td width="\d+"/.test(T.getContent()), '列宽拖拽写入 width');
 
 /* 斜杠面板:行首 "/" 触发、文档驱动过滤、回车选中 */
-const S = w.LRYEditor.create({ mount: host, textarea: 't3', value: '<p>x</p>', wordCount: false });
+const S = w.RyEditor.create({ mount: host, textarea: 't3', value: '<p>x</p>', wordCount: false });
 S.editor.chain().setTextSelection(1).run();
 S.editor.commands.insertContent('/');
-ok(!!doc.querySelector('.lry-slash-pop'), '斜杠面板:行首 "/" 弹出');
+ok(!!doc.querySelector('.ry-slash-pop'), '斜杠面板:行首 "/" 弹出');
 S.editor.commands.insertContent('表格');
-const labels = [...doc.querySelectorAll('.lry-slash-item .lry-menu-text')].map((e) => e.textContent);
+const labels = [...doc.querySelectorAll('.ry-slash-item .ry-menu-text')].map((e) => e.textContent);
 ok(labels[0] === '表格', '斜杠面板:过滤"表格"最佳匹配居首(' + labels.join(',') + ')');
 S.editor.view.dom.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-ok(/<table/.test(S.getContent()) && !/\/表格/.test(S.editor.state.doc.textContent) && !doc.querySelector('.lry-slash-pop'), '斜杠面板:回车插入表格,残字不留');
+ok(/<table/.test(S.getContent()) && !/\/表格/.test(S.editor.state.doc.textContent) && !doc.querySelector('.ry-slash-pop'), '斜杠面板:回车插入表格,残字不留');
 ok(I.matchItems(I.buildGroups(), 'todo')[0].it.label === '任务列表' && I.isTrigger({ parentType: 'codeBlock', parentOffset: 1, oldPos: 1, newPos: 2, oldEmpty: true }) === null, '斜杠面板:别名过滤;代码块内不触发');
 
 /* 查找匹配(跨样式)+ 浮动条替换 */
-const F = w.LRYEditor.create({ mount: host, textarea: 't4', value: '<p>Hello <strong>hel</strong>lo world</p>', wordCount: false });
+const F = w.RyEditor.create({ mount: host, textarea: 't4', value: '<p>Hello <strong>hel</strong>lo world</p>', wordCount: false });
 ok(I.collectMatches(F.editor.state.doc, 'hello').matches.length === 2, '查找:跨 mark 边界匹配');
 ok(I.collectMatches(F.editor.state.doc, 'hel+o', { regex: true }).matches.length === 2 && !!I.collectMatches(F.editor.state.doc, '(', { regex: true }).error, '查找:正则与非法正则');
 F.findApi.open();
-const fb = F.wrapper.querySelector('.lry-findbar');
-fb.querySelector('.lry-find-q').value = 'hello';
-fb.querySelector('.lry-find-q').dispatchEvent(new w.Event('input'));
+const fb = F.wrapper.querySelector('.ry-findbar');
+fb.querySelector('.ry-find-q').value = 'hello';
+fb.querySelector('.ry-find-q').dispatchEvent(new w.Event('input'));
 fb.querySelector('[title^="展开"]').click();
-fb.querySelector('.lry-find-r').value = 'hi';
-fb.querySelectorAll('.lry-find-rep .lry-btn')[1].click();
+fb.querySelector('.ry-find-r').value = 'hi';
+fb.querySelectorAll('.ry-find-rep .ry-btn')[1].click();
 ok(F.editor.state.doc.textContent === 'hi hi world', '查找条:全部替换(' + F.editor.state.doc.textContent + ')');
 F.findApi.close(false);
 
 /* 自动排版 / 统计 / 导出 / 网址校验 */
-const AT = w.LRYEditor.create({ mount: host, textarea: 't5', value: '<p>\u3000甲\u3000</p><p></p><p></p><pre class="brush:js;toolbar:false;">  x</pre>', wordCount: false });
+const AT = w.RyEditor.create({ mount: host, textarea: 't5', value: '<p>\u3000甲\u3000</p><p></p><p></p><pre class="brush:js;toolbar:false;">  x</pre>', wordCount: false });
 const atTr = AT.editor.state.tr;
 const atStat = I.typesetDoc(atTr, { emptyParas: true, trimSpaces: true, mergeBlank: true });
 AT.editor.view.dispatch(atTr);
 ok(atStat && atStat.trimmed >= 1 && AT.getContent() === '<p>甲</p><pre class="brush:js;toolbar:false;">  x</pre>', '自动排版:清空格、删空段,代码块缩进不动(' + AT.getContent() + ')');
-const st = I.computeStats(w.LRYEditor.create({ mount: host, textarea: 't6', value: '<h1>标题</h1><p>Hello world 你好,世界!</p>', wordCount: false }).editor.state.doc);
+const st = I.computeStats(w.RyEditor.create({ mount: host, textarea: 't6', value: '<h1>标题</h1><p>Hello world 你好,世界!</p>', wordCount: false }).editor.state.doc);
 ok(st.cjk === 6 && st.latin === 2 && st.headings === 1 && st.paragraphs === 1 && st.minutes === 1, '字数统计(' + JSON.stringify(st) + ')');
 ok(I.buildDocument('t', '<p>x</p>', true).indexOf('schemas-microsoft-com:office:word') > 0 && I.buildDocument('t', '<p>x</p>', false).indexOf('<!DOCTYPE html>') === 0, '导出:Word 带 Office 命名空间头;网页为完整文档');
 ok(I.normalizeHref('javascript:alert(1)').error && I.normalizeHref('www.a.com/x').href === 'https://www.a.com/x', '网址校验');
 
 /* 代码块:Tab 缩进、空行回车跳出、粘贴识别 */
-const C = w.LRYEditor.create({ mount: host, textarea: 't7', value: '<pre class="brush:js;toolbar:false;">a\n  b</pre>', wordCount: false });
+const C = w.RyEditor.create({ mount: host, textarea: 't7', value: '<pre class="brush:js;toolbar:false;">a\n  b</pre>', wordCount: false });
 C.editor.view.focus();
 C.editor.chain().setTextSelection({ from: 1, to: 6 }).run();
 const cTr = C.editor.state.tr;
 ok(I.indentCode(cTr, 1) && cTr.doc.firstChild.textContent === '\ta\n\t  b', '代码块多行选区 Tab 缩进');
-const E = w.LRYEditor.create({ mount: host, textarea: 't8', value: '<pre class="brush:js;toolbar:false;">a</pre>', wordCount: false });
+const E = w.RyEditor.create({ mount: host, textarea: 't8', value: '<pre class="brush:js;toolbar:false;">a</pre>', wordCount: false });
 E.editor.chain().setTextSelection(2).run();
 const press = () => E.editor.view.dom.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
 press(); press();
@@ -469,13 +476,13 @@ ok(I.detectLanguage('<?php\nfunction f($a) {\n  echo $a;\n}\n') === 'php' && I.d
 ok(I.tokenize('const a = 1;', 'js').length === 0, '高亮组件未加载时不高亮(不报错)');
 
 /* 预告下一行 + 文末空白点击 */
-const N = w.LRYEditor.create({ mount: host, textarea: 't9', value: '<p>段落</p><pre class="brush:js;toolbar:false;">a</pre>', wordCount: false });
-ok(!!N.wrapper.querySelector('.lry-next-line') && I.blankClickAction(N.editor.state.doc) === 'insert', '预告下一行:末块为代码块时出现');
-N.wrapper.querySelector('.lry-next-add').dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+const N = w.RyEditor.create({ mount: host, textarea: 't9', value: '<p>段落</p><pre class="brush:js;toolbar:false;">a</pre>', wordCount: false });
+ok(!!N.wrapper.querySelector('.ry-next-line') && I.blankClickAction(N.editor.state.doc) === 'insert', '预告下一行:末块为代码块时出现');
+N.wrapper.querySelector('.ry-next-add').dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
 await tick(20);
-ok(N.getContent() === '<p>段落</p><pre class="brush:js;toolbar:false;">a</pre><p></p>' && !!doc.querySelector('.lry-row-menu'), '预告行「+」:新起段落并弹出行菜单');
+ok(N.getContent() === '<p>段落</p><pre class="brush:js;toolbar:false;">a</pre><p></p>' && !!doc.querySelector('.ry-row-menu'), '预告行「+」:新起段落并弹出行菜单');
 doc.dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-ok(!N.wrapper.querySelector('.lry-next-line') && [...N.wrapper.querySelectorAll('.lry-row-handle:not(.lry-next-add)')].pop().classList.contains('lry-row-handle-next'), '新段落成为待写行,其行柄常显');
+ok(!N.wrapper.querySelector('.ry-next-line') && [...N.wrapper.querySelectorAll('.ry-row-handle:not(.ry-next-add)')].pop().classList.contains('ry-row-handle-next'), '新段落成为待写行,其行柄常显');
 N.editor.chain().setContent('<p>段落</p><pre class="brush:js;toolbar:false;">a</pre>').run();
 N.editor.view.dom.dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
 ok(/<\/pre><p><\/p>$/.test(N.getContent()), '点代码块下方空白:其后新起段落');
@@ -483,21 +490,21 @@ ok(/<\/pre><p><\/p>$/.test(N.getContent()), '点代码块下方空白:其后新�
 /* =====================================================================
  * 编辑态高亮:载入随包的 highlight.js 与调色板后着色;语言下拉;粘贴结构
  * ==================================================================== */
-w.eval(fs.readFileSync(new URL('../third-party/highlight/lry-code-themes.js', import.meta.url), 'utf8'));
+w.eval(fs.readFileSync(new URL('../third-party/highlight/ry-code-themes.js', import.meta.url), 'utf8'));
 w.eval(fs.readFileSync(new URL('../third-party/highlight/highlight.min.js', import.meta.url), 'utf8'));
-const H = w.LRYEditor.create({ mount: host, textarea: 't10', value: '<pre class="brush:js;toolbar:false;theme:monokai;">const a = "x"; // c</pre>', wordCount: false });
+const H = w.RyEditor.create({ mount: host, textarea: 't10', value: '<pre class="brush:js;toolbar:false;theme:monokai;">const a = "x"; // c</pre>', wordCount: false });
 await tick(20);
-const box = H.wrapper.querySelector('.lry-codebox');
-ok(!!w.hljs && !!w.LryCodeThemes && box.classList.contains('theme-monokai'), '随包 highlight.js / 调色板可用,主题类挂到代码块');
+const box = H.wrapper.querySelector('.ry-codebox');
+ok(!!w.hljs && !!w.RyCodeThemes && box.classList.contains('theme-monokai'), '随包 highlight.js / 调色板可用,主题类挂到代码块');
 const kw = box.querySelector('pre .hljs-keyword');
 ok(kw && kw.textContent === 'const' && !!box.querySelector('pre .hljs-string'), '编辑区出现令牌装饰');
 ok(H.getContent() === '<pre class="brush:js;toolbar:false;theme:monokai;">const a = "x"; // c</pre>', '着色不进序列化');
-box.querySelector('.lry-codebar-lang').click();
-const pop = doc.querySelector('.lry-codelang-pop');
-ok(!!pop && pop.querySelectorAll('.lry-menu-item').length >= 50, '顶栏语言下拉(' + (pop && pop.querySelectorAll('.lry-menu-item').length) + ' 项)');
-const search = pop.querySelector('.lry-codelang-search');
+box.querySelector('.ry-codebar-lang').click();
+const pop = doc.querySelector('.ry-codelang-pop');
+ok(!!pop && pop.querySelectorAll('.ry-menu-item').length >= 50, '顶栏语言下拉(' + (pop && pop.querySelectorAll('.ry-menu-item').length) + ' 项)');
+const search = pop.querySelector('.ry-codelang-search');
 search.value = 'py'; search.dispatchEvent(new w.Event('input'));
-pop.querySelector('.lry-menu-item').click();
+pop.querySelector('.ry-menu-item').click();
 ok(/brush:python;toolbar:false;theme:monokai;/.test(H.getContent()), '语言下拉:切换语言并保留主题');
 /* 粘贴 <pre><code class="language-x">:按块结构插入,语言归一为编辑器标识 */
 H.editor.chain().setContent('<p>锚点</p>').run();
@@ -510,39 +517,39 @@ ok(H.getContent() === '<p>锚点</p><pre class="brush:ts;toolbar:false;">interfa
 const pre = doc.createElement('div');
 pre.id = 'pre_host';
 doc.body.appendChild(pre);
-const mini = w.LRYEditor.create({ mount: '#pre_host', textarea: 'pre_content', preset: 'mini', wordCount: false, elementPath: false });
+const mini = w.RyEditor.create({ mount: '#pre_host', textarea: 'pre_content', preset: 'mini', wordCount: false, elementPath: false });
 await tick();
 const wantMini = mini.toolbarConfig.flat().filter((x) => x !== '|');
-const gotMini = new Set([...doc.querySelectorAll('#pre_host .lry-tool-btn')].map((b) => b.getAttribute('data-cmd')));
+const gotMini = new Set([...doc.querySelectorAll('#pre_host .ry-tool-btn')].map((b) => b.getAttribute('data-cmd')));
 ok(wantMini.length === 24 && wantMini.every((c) => gotMini.has(c)), 'preset mini: 配置的 24 个命令全部渲染(缺:' + wantMini.filter((c) => !gotMini.has(c)).join(',') + ')');
-ok(!doc.querySelector('#pre_host .lry-wordcount') && !doc.querySelector('#pre_host .lry-elementpath'), 'preset mini: 关闭字数/元素路径时状态栏不出现');
+ok(!doc.querySelector('#pre_host .ry-wordcount') && !doc.querySelector('#pre_host .ry-elementpath'), 'preset mini: 关闭字数/元素路径时状态栏不出现');
 mini.setContent('<p>段落文字</p><pre class="brush:js;toolbar:false;">const a = 1;</pre>');
 await tick(20);
-ok(!!doc.querySelector('#pre_host .lry-next-line') && typeof mini.findApi === 'object', 'preset mini: 预告下一行 / 查找条同样挂载');
+ok(!!doc.querySelector('#pre_host .ry-next-line') && typeof mini.findApi === 'object', 'preset mini: 预告下一行 / 查找条同样挂载');
 mini.destroy();
-const fullp = w.LRYEditor.create({ mount: '#pre_host', textarea: 'pre_content2', preset: 'full' });
+const fullp = w.RyEditor.create({ mount: '#pre_host', textarea: 'pre_content2', preset: 'full' });
 await tick();
 const fullCommands = fullp.toolbarConfig.flat().filter((x) => x !== '|');
 /* 91 = 原 90 按钮 + v1.5.0 的「专注 / 打字机模式」。列表按钮旁的「样式」小箭头(v1.6.1)data-cmd 带 :style 后缀,单独断言 */
-const renderedFull = new Set([...doc.querySelectorAll('#pre_host .lry-tool-btn')].map((b) => b.getAttribute('data-cmd')).filter((c) => c && !/:style$/.test(c)));
-const splitBtns = [...doc.querySelectorAll('#pre_host .lry-tool-btn[data-cmd$=":style"]')].map((b) => b.getAttribute('data-cmd')).sort();
+const renderedFull = new Set([...doc.querySelectorAll('#pre_host .ry-tool-btn')].map((b) => b.getAttribute('data-cmd')).filter((c) => c && !/:style$/.test(c)));
+const splitBtns = [...doc.querySelectorAll('#pre_host .ry-tool-btn[data-cmd$=":style"]')].map((b) => b.getAttribute('data-cmd')).sort();
 ok(fullCommands.length === 91 && fullCommands.every((command) => renderedFull.has(command)) && renderedFull.size === 91,
   'preset full: 配置的 91 个命令全部渲染(缺:' + fullCommands.filter((command) => !renderedFull.has(command)).join(',') + ')');
 ok(splitBtns.join() === 'insertorderedlist:style,insertunorderedlist:style', 'preset full: 有序 / 无序列表各带一个「列表样式」小箭头(' + splitBtns.join() + ')');
 fullp.destroy();
 /* CMS 集成形态(以 YzmCMS 升级包的 form::editor() 为准):挂在既有隐藏 textarea 上、不带 textarea 选项;
-   资源平铺在 plugin/lry-editor/(无 dist/),包根由 window.LRY_EDITOR_BASE 指定。
+   资源平铺在 plugin/ry-editor/(无 dist/),包根由 window.RY_EDITOR_BASE 指定。
    jsdom 不加载外部脚本,这里只看它去取什么地址 */
-w.LRY_EDITOR_BASE = '/common/static/plugin/lry-editor';
+w.RY_EDITOR_BASE = '/common/static/plugin/ry-editor';
 const ta = doc.createElement('textarea');
 ta.id = 'cms_content';
 ta.name = 'content';
 ta.setAttribute('style', 'display:none');
 ta.value = '<p>旧文</p><pre class="brush:js;toolbar:false;">var a = 1;</pre>';
 doc.body.appendChild(ta);
-const cms = w.LRYEditor.create({ mount: '#cms_content', height: 400, preset: 'full' });
+const cms = w.RyEditor.create({ mount: '#cms_content', height: 400, preset: 'full' });
 await tick(80);
-ok(w.LRYEditor.get('content') === cms && cms.getContent().includes('<pre class="brush:js;toolbar:false;">var a = 1;</pre>'), 'CMS 形态: 挂在既有 textarea 上,按 name 取回实例并载入其内容');
+ok(w.RyEditor.get('content') === cms && cms.getContent().includes('<pre class="brush:js;toolbar:false;">var a = 1;</pre>'), 'CMS 形态: 挂在既有 textarea 上,按 name 取回实例并载入其内容');
 const taAfter = doc.querySelector('textarea[name=content]');
 ok(taAfter && taAfter.id === 'cms_content' && taAfter !== cms.editor.view.dom, 'CMS 形态: 隐藏域保留 name/id(页面既有校验与提交不感知)');
 cms.setContent('<p>改</p>');
@@ -555,38 +562,41 @@ const noV = (u) => String(u).replace(/\?v=[^&]*$/, '');
 const verOf = (u) => (/\?v=([^&]*)$/.exec(String(u)) || [])[1] || '';
 
 /* 包根只在页面首次需要高亮时求值一次并缓存——主窗口里前面的用例已经触发过,
-   LRY_EDITOR_BASE 的取值必须在干净窗口里测 */
+   RY_EDITOR_BASE 的取值必须在干净窗口里测 */
 const dom2 = new JSDOM('<body></body>', { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/' });
 const w2 = dom2.window;
 w2.Range.prototype.getClientRects = () => [];
 w2.Range.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 });
 w2.Text.prototype.getBoundingClientRect = function () { return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }; };
 w2.document.elementFromPoint = () => null;
-w2.LRY_EDITOR_BASE = '/common/static/plugin/lry-editor';
-w2.eval(fs.readFileSync(new URL('../dist/lry-editor.js', import.meta.url), 'utf8'));
+w2.RY_EDITOR_BASE = '/common/static/plugin/ry-editor';
+w2.eval(fs.readFileSync(new URL('../dist/ry-editor.js', import.meta.url), 'utf8'));
+for (const chunk of fs.readdirSync(new URL('../dist/chunks/', import.meta.url)).filter((f) => f.endsWith('.js')).sort()) {
+  w2.eval(fs.readFileSync(new URL('../dist/chunks/' + chunk, import.meta.url), 'utf8'));
+}
 const ta2 = w2.document.createElement('textarea');
 ta2.id = 'content';
 ta2.name = 'content';
 ta2.value = '<p>旧文</p><pre class="brush:js;toolbar:false;">var a = 1;</pre>';
 w2.document.body.appendChild(ta2);
-const cms2 = w2.LRYEditor.create({ mount: '#content', height: 400, preset: 'full' });
+const cms2 = w2.RyEditor.create({ mount: '#content', height: 400, preset: 'full' });
 await tick(80);
 const hlReq = [...w2.document.querySelectorAll('script[src*="highlight/"]')].map((s) => s.getAttribute('src'));
-ok(hlReq.length === 1 && noV(hlReq[0]) === '/common/static/plugin/lry-editor/third-party/highlight/lry-code-themes.js' && verOf(hlReq[0]) === V,
-  'CMS 形态: 高亮资源取自 LRY_EDITOR_BASE 指定的包根(平铺布局,无 dist/),地址带缓存串 → ' + hlReq.join(','));
-cms2.setContent('<p>公式 <span class="lry-math">\\(x^2\\)</span></p><pre class="lry-mermaid">graph TD\n  A--&gt;B</pre>');
+ok(hlReq.length === 1 && noV(hlReq[0]) === '/common/static/plugin/ry-editor/third-party/highlight/ry-code-themes.js' && verOf(hlReq[0]) === V,
+  'CMS 形态: 高亮资源取自 RY_EDITOR_BASE 指定的包根(平铺布局,无 dist/),地址带缓存串 → ' + hlReq.join(','));
+cms2.setContent('<p>公式 <span class="ry-math">\\(x^2\\)</span></p><pre class="ry-mermaid">graph TD\n  A--&gt;B</pre>');
 await tick(30);
 const engineReq = [...w2.document.querySelectorAll('script[src]')].map((s) => s.getAttribute('src'));
-const katexCss = [...w2.document.querySelectorAll('link[data-lry-katex]')].map((s) => s.getAttribute('href'));
-ok(engineReq.some((u) => noV(u) === '/common/static/plugin/lry-editor/third-party/katex/katex.min.js' && verOf(u) === V)
-  && engineReq.some((u) => noV(u) === '/common/static/plugin/lry-editor/third-party/mermaid.min.js' && verOf(u) === V)
-  && katexCss.length === 1 && noV(katexCss[0]) === '/common/static/plugin/lry-editor/third-party/katex/katex.min.css' && verOf(katexCss[0]) === V,
-  'CMS 形态:KaTeX / Mermaid 同样从 LRY_EDITOR_BASE 包根加载,地址带缓存串 → ' + engineReq.join(',') + ' | ' + katexCss.join(','));
+const katexCss = [...w2.document.querySelectorAll('link[data-ry-katex]')].map((s) => s.getAttribute('href'));
+ok(engineReq.some((u) => noV(u) === '/common/static/plugin/ry-editor/third-party/katex/katex.min.js' && verOf(u) === V)
+  && engineReq.some((u) => noV(u) === '/common/static/plugin/ry-editor/third-party/mermaid/mermaid.min.js' && verOf(u) === V)
+  && katexCss.length === 1 && noV(katexCss[0]) === '/common/static/plugin/ry-editor/third-party/katex/katex.min.css' && verOf(katexCss[0]) === V,
+  'CMS 形态:KaTeX / Mermaid 同样从 RY_EDITOR_BASE 包根加载(Mermaid 2.0 起在 third-party/mermaid/ 子目录),地址带缓存串 → ' + engineReq.join(',') + ' | ' + katexCss.join(','));
 cms2.destroy();
 dom2.window.close();
 ok(!doc.querySelector('textarea[name=content]') || doc.querySelector('textarea[name=content]') === taAfter, 'CMS 形态: destroy 后不残留');
 
-/* 包根按自身 <script src="…/dist/lry-editor.js"> 推断——随包 third-party/ 的默认位置;
+/* 包根按自身 <script src="…/dist/ry-editor.js"> 推断——随包 third-party/ 的默认位置;
    没有脚本标签(npm 引入)时退回 ./。jsdom 的 eval 没有 document.currentScript,这里走的是查询脚本标签的回退路径 */
 const bootAt = async (html) => {
   const d = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/' });
@@ -595,23 +605,23 @@ const bootAt = async (html) => {
   x.Range.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 });
   x.Text.prototype.getBoundingClientRect = function () { return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }; };
   x.document.elementFromPoint = () => null;
-  x.eval(fs.readFileSync(new URL('../dist/lry-editor.js', import.meta.url), 'utf8'));
+  x.eval(fs.readFileSync(new URL('../dist/ry-editor.js', import.meta.url), 'utf8'));
   const t = x.document.createElement('textarea');
   t.id = 'content'; t.name = 'content';
   t.value = '<p>旧文</p><pre class="brush:js;toolbar:false;">var a = 1;</pre>';
   x.document.body.appendChild(t);
-  const inst = x.LRYEditor.create({ mount: '#content', height: 400, preset: 'full' });
+  const inst = x.RyEditor.create({ mount: '#content', height: 400, preset: 'full' });
   await tick(80);
   const req = [...x.document.querySelectorAll('script[src*="highlight/"]')].map((s) => s.getAttribute('src'));
   inst.destroy();
   d.window.close();
   return req;
 };
-ok((await bootAt('<body><script src="/assets/pkg/dist/lry-editor.js"></script></body>')).join() === '/assets/pkg/third-party/highlight/lry-code-themes.js?v=' + V,
+ok((await bootAt('<body><script src="/assets/pkg/dist/ry-editor.js"></script></body>')).join() === '/assets/pkg/third-party/highlight/ry-code-themes.js?v=' + V,
   '包根:按 <script src> 推断 dist/ 的上一级');
-ok((await bootAt('<body></body>')).join() === './third-party/highlight/lry-code-themes.js?v=' + V, '包根:无脚本标签时退回 ./');
+ok((await bootAt('<body></body>')).join() === './third-party/highlight/ry-code-themes.js?v=' + V, '包根:无脚本标签时退回 ./');
 /* 三方库地址的缓存串(v1.10.0):跟随页面引入编辑器脚本时的 ?v=,没有就用包版本——升级后地址一变,浏览器不会再拿旧文件 */
-ok((await bootAt('<body><script src="/assets/pkg/dist/lry-editor.js?v=20260101a"></script></body>')).join() === '/assets/pkg/third-party/highlight/lry-code-themes.js?v=20260101a',
+ok((await bootAt('<body><script src="/assets/pkg/dist/ry-editor.js?v=20260101a"></script></body>')).join() === '/assets/pkg/third-party/highlight/ry-code-themes.js?v=20260101a',
   '包根:三方库地址的缓存串跟随编辑器脚本自己的 ?v=');
 
 /* =====================================================================
@@ -622,25 +632,25 @@ ok((await bootAt('<body><script src="/assets/pkg/dist/lry-editor.js?v=20260101a"
  * (母体文档同样记录了这一点)——依赖范围选区的功能(格式刷等)在 test:browser 里验。
  * ==================================================================== */
 const esc = (el) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-const lastDialog = () => [...doc.querySelectorAll('.lry-dialog')].pop();
-const mk = (name, value, opts) => w.LRYEditor.create(Object.assign({ mount: host, textarea: name, value, wordCount: false }, opts || {}));
+const lastDialog = () => [...doc.querySelectorAll('.ry-dialog')].pop();
+const mk = (name, value, opts) => w.RyEditor.create(Object.assign({ mount: host, textarea: name, value, wordCount: false }, opts || {}));
 const dialogButton = (dlg, text) => [...dlg.querySelectorAll('button')].find((b) => b.textContent.trim() === text);
 const toasts = () => w.__toasts.splice(0);
 
 /* 新契约:存量 HTML → 编辑器 → 再序列化,逐字节不变 */
-const TABS_HTML = '<div class="lry-tabs"><div class="lry-tabs-nav"><span class="lry-tab lry-tab-on">标签一</span><span class="lry-tab">标签二</span></div><div class="lry-tabpane"><p>面板甲</p></div><div class="lry-tabpane"><p>面板乙</p></div></div>';
-const BM_HTML = '<div class="lry-bookmark"><a class="lry-bookmark-link" href="https://example.com/a" target="_blank" rel="noopener"><span class="lry-bookmark-text"><span class="lry-bookmark-title">标题</span><span class="lry-bookmark-desc">简介</span><span class="lry-bookmark-url">example.com</span></span><img class="lry-bookmark-icon" src="https://example.com/i.png" alt=""></a></div>';
-const CODE_HTML = '<pre class="brush:js;toolbar:false;lry-code-wrap" title="a.js">const a = 1;</pre>';
+const TABS_HTML = '<div class="ry-tabs"><div class="ry-tabs-nav"><span class="ry-tab ry-tab-on">标签一</span><span class="ry-tab">标签二</span></div><div class="ry-tabpane"><p>面板甲</p></div><div class="ry-tabpane"><p>面板乙</p></div></div>';
+const BM_HTML = '<div class="ry-bookmark"><a class="ry-bookmark-link" href="https://example.com/a" target="_blank" rel="noopener"><span class="ry-bookmark-text"><span class="ry-bookmark-title">标题</span><span class="ry-bookmark-desc">简介</span><span class="ry-bookmark-url">example.com</span></span><img class="ry-bookmark-icon" src="https://example.com/i.png" alt=""></a></div>';
+const CODE_HTML = '<pre class="brush:js;toolbar:false;ry-code-wrap" title="a.js">const a = 1;</pre>';
 const NB = mk('nb', TABS_HTML + BM_HTML + CODE_HTML);
 ok(NB.getContent() === TABS_HTML + BM_HTML + CODE_HTML, '新契约:选项卡 / 书签卡 / 代码块文件名与换行,存量内容往返逐字节不变');
 
 /* 选项卡:增删移改名切换之后,"有且仅有一个激活页签、页签数 = 面板数"始终成立 */
 let tabsPos = -1;
-NB.editor.state.doc.descendants((n, p) => { if (tabsPos < 0 && n.type.name === 'lryTabs') tabsPos = p; });
+NB.editor.state.doc.descendants((n, p) => { if (tabsPos < 0 && n.type.name === 'ryTabs') tabsPos = p; });
 const tabsShape = () => {
   const s = { active: -1, on: 0, count: 0, panes: 0, titles: [] };
   NB.editor.state.doc.descendants((n) => {
-    if (n.type.name !== 'lryTabs') return true;
+    if (n.type.name !== 'ryTabs') return true;
     n.firstChild.forEach((c, _o, i) => { s.count++; if (c.attrs.active) { s.on++; s.active = i; } s.titles.push(c.textContent); });
     s.panes = n.childCount - 1;
     return true;
@@ -652,14 +662,14 @@ let ts = tabsShape();
 ok(ts.count === 2 && ts.on === 1 && ts.active === 0, '选项卡:存量结构解析(有且仅有一个激活页签)');
 NB.editor.commands.addTab(tabsPos, '第三页');
 ts = tabsShape();
-ok(ts.count === 3 && sound(ts) && ts.active === 2 && NB.getContent().includes('<div class="lry-tabpane"><p></p></div>'), '选项卡:新增页签补空面板并切换过去');
+ok(ts.count === 3 && sound(ts) && ts.active === 2 && NB.getContent().includes('<div class="ry-tabpane"><p></p></div>'), '选项卡:新增页签补空面板并切换过去');
 NB.editor.commands.moveTab(tabsPos, 2, -1);
 NB.editor.commands.renameTab(tabsPos, 1, '改名');
 NB.editor.commands.switchTab(tabsPos, 2);
 ts = tabsShape();
 ok(ts.titles.join() === '标签一,改名,标签二' && sound(ts) && ts.active === 2, '选项卡:左移 / 改名 / 切换(' + ts.titles.join() + ',激活 ' + ts.active + ')');
-ok([...NB.wrapper.querySelectorAll('.lry-tabpane')].map((e) => (e.classList.contains('lry-tabpane-on') ? 'on' : 'off')).join() === 'off,off,on'
-  && NB.wrapper.querySelectorAll('.lry-tab.lry-tab-on').length === 1 && !/lry-tabpane-(on|off)/.test(NB.getContent()), '选项卡:编辑态只展开激活面板,装饰类不进序列化');
+ok([...NB.wrapper.querySelectorAll('.ry-tabpane')].map((e) => (e.classList.contains('ry-tabpane-on') ? 'on' : 'off')).join() === 'off,off,on'
+  && NB.wrapper.querySelectorAll('.ry-tab.ry-tab-on').length === 1 && !/ry-tabpane-(on|off)/.test(NB.getContent()), '选项卡:编辑态只展开激活面板,装饰类不进序列化');
 NB.editor.commands.removeTab(tabsPos, 2);
 NB.editor.commands.removeTab(tabsPos, 0);
 ok(tabsShape().titles.join() === '改名' && sound(tabsShape()), '选项卡:删除页签连同面板');
@@ -667,17 +677,17 @@ ok(NB.editor.commands.removeTab(tabsPos, 0) === false && tabsShape().count === 1
 I.openRenameTabDialog(NB.editor, tabsPos, 0, '改名');
 await tick(120);
 const renameDlg = lastDialog();
-ok(renameDlg.querySelector('.lry-input').value === '改名', '选项卡:改名对话框带入当前标题');
-renameDlg.querySelector('.lry-input').value = '新标题';
-renameDlg.querySelector('.lry-input').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+ok(renameDlg.querySelector('.ry-input').value === '改名', '选项卡:改名对话框带入当前标题');
+renameDlg.querySelector('.ry-input').value = '新标题';
+renameDlg.querySelector('.ry-input').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
 await tick(200);
-ok(tabsShape().titles.join() === '新标题' && !doc.querySelector('.lry-dialog'), '选项卡:改名对话框单输入框回车提交并关闭');
+ok(tabsShape().titles.join() === '新标题' && !doc.querySelector('.ry-dialog'), '选项卡:改名对话框单输入框回车提交并关闭');
 
 /* 书签卡 */
 NB.editor.chain().focus('end').insertBookmark({ href: 'https://example.org/x', title: 'T', desc: 'D' }).run();
-ok(/<div class="lry-bookmark"><a class="lry-bookmark-link" href="https:\/\/example\.org\/x" target="_blank" rel="noopener"><span class="lry-bookmark-text"><span class="lry-bookmark-title">T<\/span><span class="lry-bookmark-desc">D<\/span><span class="lry-bookmark-url">example\.org<\/span><\/span><\/a><\/div>$/.test(NB.getContent()), '书签卡:命令插入符合契约(无图标时不输出 img)');
+ok(/<div class="ry-bookmark"><a class="ry-bookmark-link" href="https:\/\/example\.org\/x" target="_blank" rel="noopener"><span class="ry-bookmark-text"><span class="ry-bookmark-title">T<\/span><span class="ry-bookmark-desc">D<\/span><span class="ry-bookmark-url">example\.org<\/span><\/span><\/a><\/div>$/.test(NB.getContent()), '书签卡:命令插入符合契约(无图标时不输出 img)');
 let bmPos = -1;
-NB.editor.state.doc.descendants((n, p) => { if (bmPos < 0 && n.type.name === 'lryBookmark') bmPos = p; });
+NB.editor.state.doc.descendants((n, p) => { if (bmPos < 0 && n.type.name === 'ryBookmark') bmPos = p; });
 NB.editor.chain().setNodeSelection(bmPos).run();
 const bmCtx = I.resolveContext(NB.editor);
 ok(bmCtx.type === 'bookmark' && ['编辑书签', '复制链接', '删除书签'].every((t) => I.contextTools(NB, bmCtx).some((x) => x.title === t)), '书签卡:选中命中书签上下文条');
@@ -699,9 +709,9 @@ dialogButton(dlg, '获取信息').click();
 await tick(60);
 ok(metaCalls.join() === 'https://example.com/a', '书签卡:获取信息经实例 adapter,裸域名补 https://(' + metaCalls.join() + ')');
 ok(bmInputs().map((x) => x.value).join('|') === 'https://example.com/final|抓到的标题|抓到的简介|https://example.com/i.png', '书签卡:抓取结果回填地址 / 标题 / 简介 / 图标');
-dlg.querySelector('.lry-dialog-foot .lry-btn-primary').click();
+dlg.querySelector('.ry-dialog-foot .ry-btn-primary').click();
 await tick(200);
-ok(!doc.querySelector('.lry-dialog') && /href="https:\/\/example\.com\/final"/.test(BKM.getContent()) && /<span class="lry-bookmark-title">抓到的标题<\/span>/.test(BKM.getContent()), '书签卡:确定后插入并关闭对话框');
+ok(!doc.querySelector('.ry-dialog') && /href="https:\/\/example\.com\/final"/.test(BKM.getContent()) && /<span class="ry-bookmark-title">抓到的标题<\/span>/.test(BKM.getContent()), '书签卡:确定后插入并关闭对话框');
 BKM.destroy();
 const BKM2 = mk('bkm2', '<p>y</p>');
 let noMeta = '';
@@ -711,33 +721,33 @@ I.openBookmarkDialog(BKM2, {});
 await tick(120);
 dlg = lastDialog();
 bmInputs()[0].value = '/relative/path';
-dlg.querySelector('.lry-dialog-foot .lry-btn-primary').click();
+dlg.querySelector('.ry-dialog-foot .ry-btn-primary').click();
 await tick(60);
-ok(!!doc.querySelector('.lry-dialog') && toasts().includes('请填写 http(s) 网页地址'), '书签卡:非 http(s) 地址在「确定」处同样被拦(与「获取信息」同一套校验)');
+ok(!!doc.querySelector('.ry-dialog') && toasts().includes('请填写 http(s) 网页地址'), '书签卡:非 http(s) 地址在「确定」处同样被拦(与「获取信息」同一套校验)');
 bmInputs()[0].value = 'example.com/b';
 bmInputs()[1].value = '手填标题';
-dlg.querySelector('.lry-dialog-foot .lry-btn-primary').click();
+dlg.querySelector('.ry-dialog-foot .ry-btn-primary').click();
 await tick(200);
-ok(!doc.querySelector('.lry-dialog') && /^<div class="lry-bookmark"><a class="lry-bookmark-link" href="https:\/\/example\.com\/b" target="_blank" rel="noopener"><span class="lry-bookmark-text"><span class="lry-bookmark-title">手填标题<\/span><span class="lry-bookmark-url">example\.com<\/span><\/span><\/a><\/div>/.test(BKM2.getContent()),
+ok(!doc.querySelector('.ry-dialog') && /^<div class="ry-bookmark"><a class="ry-bookmark-link" href="https:\/\/example\.com\/b" target="_blank" rel="noopener"><span class="ry-bookmark-text"><span class="ry-bookmark-title">手填标题<\/span><span class="ry-bookmark-url">example\.com<\/span><\/span><\/a><\/div>/.test(BKM2.getContent()),
   '书签卡:手填回退,地址补全协议(' + BKM2.getContent().slice(0, 60) + '…)');
 BKM2.destroy();
 
 /* 脚注 */
 const FN = mk('fn', '<p>句一</p><p>句二</p>');
 FN.editor.chain().setTextSelection(2).run();
-ok(I.insertFootnote(FN.editor, '') === 1 && FN.getContent() === '<p>句<sup class="lry-fn">1</sup>一</p><p>句二</p><div class="lry-footnotes"><p class="lry-fn-def"><sup class="lry-fn-label">1</sup> </p></div>', '脚注:插入引用并在文末建定义区');
+ok(I.insertFootnote(FN.editor, '') === 1 && FN.getContent() === '<p>句<sup class="ry-fn">1</sup>一</p><p>句二</p><div class="ry-footnotes"><p class="ry-fn-def"><sup class="ry-fn-label">1</sup> </p></div>', '脚注:插入引用并在文末建定义区');
 FN.editor.chain().setTextSelection(3).run();
 I.insertFootnote(FN.editor, '说明乙');
-ok(I.nextFootnoteNumber(FN.editor.state.doc) === 3 && /<sup class="lry-fn">2<\/sup>/.test(FN.getContent()) && /<sup class="lry-fn-label">2<\/sup> 说明乙/.test(FN.getContent()), '脚注:编号取全文最大值 + 1,可带初始文字');
+ok(I.nextFootnoteNumber(FN.editor.state.doc) === 3 && /<sup class="ry-fn">2<\/sup>/.test(FN.getContent()) && /<sup class="ry-fn-label">2<\/sup> 说明乙/.test(FN.getContent()), '脚注:编号取全文最大值 + 1,可带初始文字');
 let fnPos = -1;
-FN.editor.state.doc.descendants((n, p) => { if (fnPos < 0 && n.type.name === 'lryFnSup') fnPos = p; });
+FN.editor.state.doc.descendants((n, p) => { if (fnPos < 0 && n.type.name === 'ryFnSup') fnPos = p; });
 FN.editor.chain().setNodeSelection(fnPos).run();
 ok(I.footnoteContextAt(FN.editor.state).kind === 'ref'
   && ['跳到文末脚注定义', '删除此脚注并重排编号'].every((t) => I.contextTools(FN, I.resolveContext(FN.editor)).some((x) => x.title === t)), '脚注:引用处上下文条');
-ok(I.removeFootnoteAndRenumber(FN.editor, 1) && FN.getContent() === '<p>句<sup class="lry-fn">1</sup>一</p><p>句二</p><div class="lry-footnotes"><p class="lry-fn-def"><sup class="lry-fn-label">1</sup> 说明乙</p></div>', '脚注:删除 1 号后其余脚注按出现顺序重排为 1..K');
+ok(I.removeFootnoteAndRenumber(FN.editor, 1) && FN.getContent() === '<p>句<sup class="ry-fn">1</sup>一</p><p>句二</p><div class="ry-footnotes"><p class="ry-fn-def"><sup class="ry-fn-label">1</sup> 说明乙</p></div>', '脚注:删除 1 号后其余脚注按出现顺序重排为 1..K');
 ok(I.jumpToFootnoteDef(FN.editor, 1) && I.footnoteContextAt(FN.editor.state).kind === 'def', '脚注:引用 → 定义,光标落在定义行');
 ok(I.jumpToFootnoteRef(FN.editor, 1) && FN.editor.state.selection.empty && FN.editor.state.selection.$from.nodeBefore
-  && FN.editor.state.selection.$from.nodeBefore.type.name === 'lryFnSup', '脚注:定义 → 引用,光标落在引用节点旁');
+  && FN.editor.state.selection.$from.nodeBefore.type.name === 'ryFnSup', '脚注:定义 → 引用,光标落在引用节点旁');
 FN.destroy();
 
 /* Markdown 双向:::tabs / :::tab 与脚注 */
@@ -748,8 +758,8 @@ FN.destroy();
     const src = ':::tabs\n:::tab 页签甲\n**面板一**\n:::\n:::tab 页签乙\n- 项一\n:::\n:::\n\n正文带脚注[^1]。\n\n[^1]: 脚注定义一。\n';
     const html = mdCore.markdownToHtml(src, {});
     const back = mdCore.htmlToMarkdown(html, { richFormat: true });
-    ok(/<div class="lry-tabs"><div class="lry-tabs-nav"><span class="lry-tab lry-tab-on">页签甲<\/span><span class="lry-tab">页签乙<\/span><\/div><div class="lry-tabpane"><p><strong>面板一<\/strong><\/p><\/div>/.test(html)
-      && /<sup class="lry-fn">1<\/sup>/.test(html) && /<p class="lry-fn-def"><sup class="lry-fn-label">1<\/sup> 脚注定义一。<\/p>/.test(html), 'Markdown 导入:::tabs / :::tab 与脚注');
+    ok(/<div class="ry-tabs"><div class="ry-tabs-nav"><span class="ry-tab ry-tab-on">页签甲<\/span><span class="ry-tab">页签乙<\/span><\/div><div class="ry-tabpane"><p><strong>面板一<\/strong><\/p><\/div>/.test(html)
+      && /<sup class="ry-fn">1<\/sup>/.test(html) && /<p class="ry-fn-def"><sup class="ry-fn-label">1<\/sup> 脚注定义一。<\/p>/.test(html), 'Markdown 导入:::tabs / :::tab 与脚注');
     ok(back === src, 'Markdown 导出:选项卡与脚注逐字还原(' + JSON.stringify(back) + ')');
     ok(mdCore.markdownToHtml(back, {}) === html, 'Markdown:选项卡 / 脚注 HTML → MD → HTML 一致');
     ok(mdCore.htmlToMarkdown(BM_HTML, { richFormat: true }) === BM_HTML + '\n', 'Markdown 导出:书签卡按原始 HTML 块透传(不丢描述与图标)');
@@ -771,7 +781,7 @@ MV.editor.commands.undo();
 ok(order() === '甲乙丙丁' && I.moveTopBlock(MV.editor, 1, 1) === false && I.moveTopBlock(MV.editor, 1, 2) === false && I.moveTopBlock(MV.editor, 9, 0) === false, '块重排:原地不动与越界返回 false');
 ok(I.duplicateTopBlock(MV.editor, 0, MV.editor.state.doc.firstChild) && order() === '甲甲乙丙丁', '创建副本');
 MV.editor.commands.undo();
-ok(order() === '甲乙丙丁' && MV.wrapper.querySelectorAll('.lry-row-drag').length === 4 && MV.wrapper.querySelector('.lry-row-drag').textContent === '⋮⋮', '块拖拽:每个顶层块一个 ⋮⋮ 手柄');
+ok(order() === '甲乙丙丁' && MV.wrapper.querySelectorAll('.ry-row-drag').length === 4 && MV.wrapper.querySelector('.ry-row-drag').textContent === '⋮⋮', '块拖拽:每个顶层块一个 ⋮⋮ 手柄');
 const altKey = (key) => MV.editor.view.dom.dispatchEvent(new w.KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true }));
 MV.editor.chain().setTextSelection(4).run(); /* "乙" 内 */
 altKey('ArrowUp');
@@ -780,25 +790,25 @@ altKey('ArrowDown'); altKey('ArrowDown');
 ok(order() === '甲丙乙丁', 'Alt+↓ 下移块');
 altKey('ArrowUp'); altKey('ArrowUp'); altKey('ArrowUp');
 ok(order() === '乙甲丙丁', 'Alt+↑ 到顶后不再移动');
-MV.wrapper.querySelectorAll('.lry-row-handle')[1].dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+MV.wrapper.querySelectorAll('.ry-row-handle')[1].dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
 await tick(40);
-const rowMoves = [...doc.querySelectorAll('.lry-row-menu .lry-menu-item')].map((x) => (x.querySelector('.lry-menu-text') || x).textContent.trim()).filter((t) => /^(上移块|下移块|创建副本)$/.test(t));
+const rowMoves = [...doc.querySelectorAll('.ry-row-menu .ry-menu-item')].map((x) => (x.querySelector('.ry-menu-text') || x).textContent.trim()).filter((t) => /^(上移块|下移块|创建副本)$/.test(t));
 ok(rowMoves.join() === '上移块,下移块,创建副本', '行柄菜单:上移块 / 下移块 / 创建副本(' + rowMoves.join() + ')');
 MV.destroy();
 
 /* 表格网格选择器 + 向下合并 / 拆分 */
 const TG = mk('tg', '<p>x</p>');
 await tick();
-const openGrid = async () => { TG.wrapper.querySelector('[data-cmd=inserttable]').click(); await tick(40); return doc.querySelector('.lry-tgrid-pop'); };
+const openGrid = async () => { TG.wrapper.querySelector('[data-cmd=inserttable]').click(); await tick(40); return doc.querySelector('.ry-tgrid-pop'); };
 let gridPop = await openGrid();
-const gCells = gridPop ? [...gridPop.querySelectorAll('.lry-tgrid-cell')] : [];
+const gCells = gridPop ? [...gridPop.querySelectorAll('.ry-tgrid-cell')] : [];
 ok(gCells.length === 100 && !!gridPop.querySelector('[role=grid][aria-label]'), '表格网格:10 × 10 选择器(键盘可达)');
 gCells[19].dispatchEvent(new w.Event('mouseenter'));
-ok(gridPop.querySelector('.lry-tgrid-label').textContent === '2 × 10 表格' && gridPop.querySelectorAll('.lry-tgrid-cell.on').length === 20, '表格网格:悬停高亮 2 × 10');
-gridPop.querySelector('.lry-tgrid-cells').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+ok(gridPop.querySelector('.ry-tgrid-label').textContent === '2 × 10 表格' && gridPop.querySelectorAll('.ry-tgrid-cell.on').length === 20, '表格网格:悬停高亮 2 × 10');
+gridPop.querySelector('.ry-tgrid-cells').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
 gCells[29].click();
 await tick(40);
-ok(!doc.querySelector('.lry-tgrid-pop') && /<thead><tr>(<th><\/th>){10}<\/tr><\/thead><tbody>(<tr>(<td><\/td>){10}<\/tr>){2}<\/tbody>/.test(TG.getContent()), '表格网格:方向键调到 3 行后点选,插入 3 行 × 10 列(首行为表头)');
+ok(!doc.querySelector('.ry-tgrid-pop') && /<thead><tr>(<th><\/th>){10}<\/tr><\/thead><tbody>(<tr>(<td><\/td>){10}<\/tr>){2}<\/tbody>/.test(TG.getContent()), '表格网格:方向键调到 3 行后点选,插入 3 行 × 10 列(首行为表头)');
 /* 光标留在表格里时再插表会嵌进单元格(母体文档记过这个坑):每次先回到表外 */
 TG.editor.commands.setContent('<p>x</p>');
 await tick(20);
@@ -807,7 +817,7 @@ const headChk = gridPop.querySelector('input[type=checkbox]');
 ok(headChk.checked === true, '表格网格:「首行为表头」默认勾选');
 headChk.checked = false;
 headChk.dispatchEvent(new w.Event('change'));
-[...gridPop.querySelectorAll('.lry-tgrid-cell')][4].click();
+[...gridPop.querySelectorAll('.ry-tgrid-cell')][4].click();
 await tick(40);
 const noHead = (TG.getContent().match(/<table.*<\/table>/) || [''])[0].replace(/<col [^>]*>/g, '');
 /* v1.10.2(2026-12-12 第 6 轮审计)起表格序列化不再带 <colgroup> 与 style="min-width:…",期望值随之改写 */
@@ -820,7 +830,7 @@ gridPop.querySelectorAll('input[type=number]')[1].value = '20';
 gridPop.querySelectorAll('input[type=number]')[1].dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
 await tick(60);
 const bigHtml = TG.getContent();
-ok((bigHtml.match(/<tr>/g) || []).length === 30 && (bigHtml.match(/<th>/g) || []).length === 15 && (bigHtml.match(/<td>/g) || []).length === 15 * 29 && !doc.querySelector('.lry-tgrid-pop'), '表格网格:自定义行列上限 30 × 15(' + (bigHtml.match(/<tr>/g) || []).length + ' 行 × ' + (bigHtml.match(/<th>/g) || []).length + ' 列)');
+ok((bigHtml.match(/<tr>/g) || []).length === 30 && (bigHtml.match(/<th>/g) || []).length === 15 && (bigHtml.match(/<td>/g) || []).length === 15 * 29 && !doc.querySelector('.ry-tgrid-pop'), '表格网格:自定义行列上限 30 × 15(' + (bigHtml.match(/<tr>/g) || []).length + ' 行 × ' + (bigHtml.match(/<th>/g) || []).length + ' 列)');
 const TB = mk('tb', '<table><tbody><tr><td>甲</td><td>乙</td></tr><tr><td>丙</td><td>丁</td></tr></tbody></table>');
 let cellPos = -1;
 TB.editor.state.doc.descendants((n, p) => { if (cellPos < 0 && n.type.name === 'paragraph' && n.textContent === '甲') cellPos = p + 1; });
@@ -837,25 +847,25 @@ const WR = mk('wr', '<p>一</p><p>二</p>');
 ok(!!WR.writingApi && ['isFocus', 'isTypewriter', 'setFocus', 'setTypewriter', 'toggleFocus', 'toggleTypewriter'].every((k) => typeof WR.writingApi[k] === 'function'), '专注 / 打字机:实例 API');
 WR.editor.chain().setTextSelection(2).run();
 WR.writingApi.setFocus(true);
-ok(WR.wrapper.classList.contains('lry-focus-mode') && WR.wrapper.querySelectorAll('.lry-block-focused').length === 1 && WR.wrapper.querySelector('.lry-block-focused').textContent === '一', '专注模式:当前块保持清晰,其余淡化');
+ok(WR.wrapper.classList.contains('ry-focus-mode') && WR.wrapper.querySelectorAll('.ry-block-focused').length === 1 && WR.wrapper.querySelector('.ry-block-focused').textContent === '一', '专注模式:当前块保持清晰,其余淡化');
 WR.writingApi.setFocus(false);
-ok(!WR.wrapper.classList.contains('lry-focus-mode') && WR.wrapper.querySelectorAll('.lry-block-focused').length === 0, '专注模式:关闭后清除');
+ok(!WR.wrapper.classList.contains('ry-focus-mode') && WR.wrapper.querySelectorAll('.ry-block-focused').length === 0, '专注模式:关闭后清除');
 WR.wrapper.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'F8', bubbles: true, cancelable: true }));
 ok(WR.writingApi.isFocus() && toasts().some((m) => /已开启专注模式/.test(m)), 'F8 开启专注模式');
 WR.wrapper.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'F9', bubbles: true, cancelable: true }));
-ok(WR.writingApi.isTypewriter() && WR.wrapper.classList.contains('lry-typewriter-mode'), 'F9 开启打字机模式');
+ok(WR.writingApi.isTypewriter() && WR.wrapper.classList.contains('ry-typewriter-mode'), 'F9 开启打字机模式');
 WR.wrapper.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'F8', bubbles: true, cancelable: true }));
 WR.wrapper.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'F9', bubbles: true, cancelable: true }));
 ok(!WR.writingApi.isFocus() && !WR.writingApi.isTypewriter(), 'F8 / F9 再按一次关闭');
 WR.wrapper.querySelector('[data-cmd=focusmode]').click();
 await tick(30);
-ok([...doc.querySelectorAll('.lry-writing-pop .lry-menu-item')].map((x) => x.textContent).join() === '专注模式F8,打字机模式F9', '工具栏「专注」菜单列出两种模式');
+ok([...doc.querySelectorAll('.ry-writing-pop .ry-menu-item')].map((x) => x.textContent).join() === '专注模式F8,打字机模式F9', '工具栏「专注」菜单列出两种模式');
 WR.destroy();
 
 /* 历史版本:最近 5 份本地快照 */
 ok(!!TG.historyApi && ['open', 'list', 'saveNow'].every((k) => typeof TG.historyApi[k] === 'function'), '历史版本:实例 API');
 await tick(2200); /* 等自动保存的 2s 防抖落定,下面的份数才可预期 */
-const histBtn = () => [...TG.wrapper.querySelectorAll('.lry-status-btn')].map((b) => b.textContent.trim()).find((t) => /^历史版本/.test(t));
+const histBtn = () => [...TG.wrapper.querySelectorAll('.ry-status-btn')].map((b) => b.textContent.trim()).find((t) => /^历史版本/.test(t));
 const n0 = TG.historyApi.list().length;
 TG.historyApi.saveNow('测试一');
 TG.setContent('<p>改了一版</p>');
@@ -866,26 +876,26 @@ ok(histBtn() === '历史版本(' + snaps.length + ')', '历史版本:状态栏�
 TG.historyApi.open();
 await tick(120);
 let hd = lastDialog();
-ok(!!hd && hd.getAttribute('role') === 'dialog' && hd.getAttribute('aria-modal') === 'true' && hd.contains(doc.activeElement) && hd.querySelectorAll('.lry-snap-item').length === snaps.length, '历史版本:对话框列出各版本,焦点入框');
+ok(!!hd && hd.getAttribute('role') === 'dialog' && hd.getAttribute('aria-modal') === 'true' && hd.contains(doc.activeElement) && hd.querySelectorAll('.ry-snap-item').length === snaps.length, '历史版本:对话框列出各版本,焦点入框');
 esc(doc.activeElement);
 await tick(200);
-ok(!doc.querySelector('.lry-dialog'), '对话框:Esc 关闭');
+ok(!doc.querySelector('.ry-dialog'), '对话框:Esc 关闭');
 TG.historyApi.open();
 await tick(120);
-dialogButton(lastDialog().querySelector('.lry-snap-item'), '删除').click();
+dialogButton(lastDialog().querySelector('.ry-snap-item'), '删除').click();
 await tick(80);
-ok(!!doc.querySelector('.lry-dialog') && doc.querySelector('.lry-dialog').contains(doc.activeElement) && TG.historyApi.list().length === snaps.length - 1, '历史版本:删除后列表重绘,焦点接回对话框内');
+ok(!!doc.querySelector('.ry-dialog') && doc.querySelector('.ry-dialog').contains(doc.activeElement) && TG.historyApi.list().length === snaps.length - 1, '历史版本:删除后列表重绘,焦点接回对话框内');
 esc(doc.activeElement);
 await tick(200);
-ok(!doc.querySelector('.lry-dialog'), '历史版本:重绘后 Esc 仍可关闭');
+ok(!doc.querySelector('.ry-dialog'), '历史版本:重绘后 Esc 仍可关闭');
 TG.setContent('<p>当前内容</p>');
 TG.historyApi.open();
 await tick(120);
 const beforeRestore = TG.historyApi.list().length;
-dialogButton([...lastDialog().querySelectorAll('.lry-snap-item')][1], '恢复').click();
+dialogButton([...lastDialog().querySelectorAll('.ry-snap-item')][1], '恢复').click();
 await tick(200);
 const restored = TG.historyApi.list();
-ok(!doc.querySelector('.lry-dialog') && restored.length === Math.min(5, beforeRestore + 1) && restored.some((s) => s.note === '恢复前自动备份' && s.html === '<p>当前内容</p>'), '历史版本:恢复前自动备份当前内容(可回退)');
+ok(!doc.querySelector('.ry-dialog') && restored.length === Math.min(5, beforeRestore + 1) && restored.some((s) => s.note === '恢复前自动备份' && s.html === '<p>当前内容</p>'), '历史版本:恢复前自动备份当前内容(可回退)');
 for (let i = 0; i < 7; i++) TG.historyApi.saveNow('第' + i + '版');
 ok(TG.historyApi.list().length === 5, '历史版本:最多保留 5 份');
 const T0 = 1700000000000, last = { html: '<p>a</p>', len: 1, time: T0 };
@@ -896,41 +906,41 @@ ok(I.shouldTakeSnapshot(null, '<p>a</p>', 1, T0) === true
   && I.shouldTakeSnapshot(last, '<p>ab</p>', 2, T0 + 10 * 60 * 1000) === true
   && I.shouldTakeSnapshot(null, '<p></p>', 0, T0) === false, '历史版本:快照策略(空内容不记 / 同内容不记 / 变化 ≥ 200 字 / 满 10 分钟)');
 ok(I.pruneSnapshots(new Array(7).fill({ html: 'x' })).length === 5 && I.pruneSnapshots([{ html: 'x'.repeat(700000) }, { html: 'y'.repeat(700000) }, { html: 'z' }]).length === 1, '历史版本:按条数与约 2MB 字节预算裁剪');
-for (let i = w.localStorage.length - 1; i >= 0; i--) { const k = w.localStorage.key(i); if (/^lry-autosave-/.test(k)) w.localStorage.removeItem(k); }
+for (let i = w.localStorage.length - 1; i >= 0; i--) { const k = w.localStorage.key(i); if (/^ry-autosave-/.test(k)) w.localStorage.removeItem(k); }
 TG.destroy();
 
-/* 代码块:文件名存 pre[title],换行存 class lry-code-wrap(契约形态 "brush:js;toolbar:false;lry-code-wrap") */
+/* 代码块:文件名存 pre[title],换行存 class ry-code-wrap(契约形态 "brush:js;toolbar:false;ry-code-wrap") */
 const CB = mk('cb', '<pre class="brush:js;toolbar:false;">const a = 1;</pre>');
 await tick();
-const titleInput = () => CB.wrapper.querySelector('.lry-codebar-title');
-const wrapButton = () => CB.wrapper.querySelector('.lry-codebar-btn[title="自动换行开关"]');
+const titleInput = () => CB.wrapper.querySelector('.ry-codebar-title');
+const wrapButton = () => CB.wrapper.querySelector('.ry-codebar-btn[title="自动换行开关"]');
 const codeAttrs = () => { let n = null; CB.editor.state.doc.descendants((x) => { if (n === null && x.type.name === 'codeBlock') n = x; }); return n.attrs; };
-ok(!!titleInput() && !!wrapButton() && titleInput().value === '' && !wrapButton().classList.contains('lry-codebar-btn-on'), '代码块:标题栏提供文件名输入与「换行」开关');
+ok(!!titleInput() && !!wrapButton() && titleInput().value === '' && !wrapButton().classList.contains('ry-codebar-btn-on'), '代码块:标题栏提供文件名输入与「换行」开关');
 titleInput().value = 'app.js';
 titleInput().dispatchEvent(new w.Event('blur'));
 wrapButton().click();
 await tick(20);
-ok(CB.getContent() === '<pre class="brush:js;toolbar:false;lry-code-wrap" title="app.js">const a = 1;</pre>' && wrapButton().classList.contains('lry-codebar-btn-on') && wrapButton().getAttribute('aria-pressed') === 'true', '代码块:文件名与换行写入存储契约(紧跟分号,不多出空格)');
+ok(CB.getContent() === '<pre class="brush:js;toolbar:false;ry-code-wrap" title="app.js">const a = 1;</pre>' && wrapButton().classList.contains('ry-codebar-btn-on') && wrapButton().getAttribute('aria-pressed') === 'true', '代码块:文件名与换行写入存储契约(紧跟分号,不多出空格)');
 CB.setContent(CODE_HTML);
 await tick(20);
-/* 存量缺陷(站内版):契约形态里的 lry-code-wrap 紧跟分号,只按空白分隔去认 → cls 带着它、wrap 解析成 false,
+/* 存量缺陷(站内版):契约形态里的 ry-code-wrap 紧跟分号,只按空白分隔去认 → cls 带着它、wrap 解析成 false,
    换行开关显示为关,点一下输出两遍同名类,再点也关不掉 */
 ok(CB.getContent() === CODE_HTML && codeAttrs().cls === 'brush:js;toolbar:false;' && codeAttrs().wrap === true
-  && titleInput().value === 'a.js' && wrapButton().classList.contains('lry-codebar-btn-on'), '代码块:契约形态载入后 wrap=true、cls 干净,标题栏回填且开关为开');
+  && titleInput().value === 'a.js' && wrapButton().classList.contains('ry-codebar-btn-on'), '代码块:契约形态载入后 wrap=true、cls 干净,标题栏回填且开关为开');
 titleInput().value = '';
 titleInput().dispatchEvent(new w.Event('blur'));
 wrapButton().click();
 await tick(20);
-ok(CB.getContent() === '<pre class="brush:js;toolbar:false;">const a = 1;</pre>' && !wrapButton().classList.contains('lry-codebar-btn-on'), '代码块:清空文件名 / 关闭换行后属性不残留(可真正关掉)');
+ok(CB.getContent() === '<pre class="brush:js;toolbar:false;">const a = 1;</pre>' && !wrapButton().classList.contains('ry-codebar-btn-on'), '代码块:清空文件名 / 关闭换行后属性不残留(可真正关掉)');
 wrapButton().click();
 await tick(20);
 wrapButton().click();
 await tick(20);
 ok(CB.getContent() === '<pre class="brush:js;toolbar:false;">const a = 1;</pre>', '代码块:换行开 → 关往返后不残留同名类');
 /* 站内版此前输出的带空格写法同样要认(存量内容兼容) */
-CB.setContent('<pre class="brush:js;toolbar:false; lry-code-wrap" title="b.js">const a = 1;</pre>');
+CB.setContent('<pre class="brush:js;toolbar:false; ry-code-wrap" title="b.js">const a = 1;</pre>');
 await tick(20);
-ok(codeAttrs().cls === 'brush:js;toolbar:false;' && codeAttrs().wrap === true && CB.getContent() === '<pre class="brush:js;toolbar:false;lry-code-wrap" title="b.js">const a = 1;</pre>', '代码块:带空格的旧写法同样解析为 wrap=true,再保存归一为契约形态');
+ok(codeAttrs().cls === 'brush:js;toolbar:false;' && codeAttrs().wrap === true && CB.getContent() === '<pre class="brush:js;toolbar:false;ry-code-wrap" title="b.js">const a = 1;</pre>', '代码块:带空格的旧写法同样解析为 wrap=true,再保存归一为契约形态');
 CB.editor.commands.setContent('<p></p>');
 CB.editor.chain().focus().setCodeBlockLang('plain').run();
 ok(CB.editor.state.doc.firstChild.textContent === '' && CB.getContent() === '<pre class="brush:plain;toolbar:false;"></pre>', '代码块:新建的块没有多余空格(存量缺陷)');
@@ -945,11 +955,11 @@ for (const cmd of ['insertvideo', 'insertaudio', 'attachment']) {
   VA.wrapper.querySelector('[data-cmd=' + cmd + ']').click();
   await tick(120);
   const vd = lastDialog();
-  vd.querySelector('.lry-input').value = 'javascript:alert(1)';
-  vd.querySelector('.lry-dialog-foot .lry-btn-primary').click();
+  vd.querySelector('.ry-input').value = 'javascript:alert(1)';
+  vd.querySelector('.ry-dialog-foot .ry-btn-primary').click();
   await tick(80);
-  ok(!!doc.querySelector('.lry-dialog') && VA.getContent() === '<p>v</p>', cmd + ':javascript: 地址被拒且保持对话框(存量缺陷:此前不过白名单)');
-  vd.querySelector('.lry-dialog-x').click();
+  ok(!!doc.querySelector('.ry-dialog') && VA.getContent() === '<p>v</p>', cmd + ':javascript: 地址被拒且保持对话框(存量缺陷:此前不过白名单)');
+  vd.querySelector('.ry-dialog-x').click();
   await tick(200);
   VA.destroy();
 }
@@ -960,22 +970,22 @@ const openLink = async () => { DLG.wrapper.querySelector('[data-cmd=link]').clic
 DLG.editor.chain().setTextSelection(3).run();
 dlg = await openLink();
 ok(dlg.getAttribute('role') === 'dialog' && dlg.getAttribute('aria-modal') === 'true' && dlg.contains(doc.activeElement), '对话框:role=dialog / aria-modal,焦点入框');
-dlg.querySelector('.lry-input').value = 'https://example.com';
-dlg.querySelector('.lry-dialog-foot .lry-btn-primary').click();
+dlg.querySelector('.ry-input').value = 'https://example.com';
+dlg.querySelector('.ry-dialog-foot .ry-btn-primary').click();
 await tick(200);
-ok(!doc.querySelector('.lry-dialog') && (DLG.getContent().match(/<a /g) || []).length === 1, '对话框:点「确定」自动关闭,只插入一次');
+ok(!doc.querySelector('.ry-dialog') && (DLG.getContent().match(/<a /g) || []).length === 1, '对话框:点「确定」自动关闭,只插入一次');
 dlg = await openLink();
 esc(doc.activeElement);
 await tick(200);
-ok(!doc.querySelector('.lry-dialog'), '对话框:Esc 关闭');
+ok(!doc.querySelector('.ry-dialog'), '对话框:Esc 关闭');
 dlg = await openLink();
-dlg.querySelector('.lry-input').value = 'javascript:alert(1)';
-dlg.querySelector('.lry-dialog-foot .lry-btn-primary').click();
+dlg.querySelector('.ry-input').value = 'javascript:alert(1)';
+dlg.querySelector('.ry-dialog-foot .ry-btn-primary').click();
 await tick(80);
-ok(!!doc.querySelector('.lry-dialog'), '对话框:校验不过保持打开');
+ok(!!doc.querySelector('.ry-dialog'), '对话框:校验不过保持打开');
 esc(dlg);
 await tick(200);
-const toolBtns = [...DLG.wrapper.querySelectorAll('.lry-tool-btn[data-cmd]')];
+const toolBtns = [...DLG.wrapper.querySelectorAll('.ry-tool-btn[data-cmd]')];
 ok(toolBtns.length > 0 && toolBtns.every((b) => b.getAttribute('aria-label')), '工具栏:每个命令按钮都有 aria-label(' + toolBtns.length + ' 个)');
 ok(DLG.wrapper.querySelector('[data-cmd=pasteplain]').getAttribute('aria-pressed') === 'false', '工具栏:切换类按钮带 aria-pressed');
 DLG.destroy();
@@ -984,7 +994,7 @@ DLG.destroy();
 const FR = mk('fr', '<p>aa</p><p>aa</p>');
 FR.findApi.open({ replace: true });
 await tick(30);
-const fbar = FR.wrapper.querySelector('.lry-findbar');
+const fbar = FR.wrapper.querySelector('.ry-findbar');
 const fin = fbar.querySelectorAll('input');
 const replaceAll = async (q, r) => {
   fin[0].value = q; fin[0].dispatchEvent(new w.Event('input', { bubbles: true }));
@@ -1006,26 +1016,27 @@ LB.editor.chain().setNodeSelection(imgPos2).run();
 ok(I.contextTools(LB, I.resolveContext(LB.editor)).some((t) => t.title === '大图预览'), '图片条:「大图预览」入口');
 I.openImagePreview('/x/a.png', '');
 await tick(20);
-ok(!!doc.querySelector('.lry-lightbox[role=dialog]') && doc.querySelector('.lry-lightbox-img').getAttribute('src') === '/x/a.png', '图片灯箱');
-esc(doc.querySelector('.lry-lightbox'));
+ok(!!doc.querySelector('.ry-lightbox[role=dialog]') && doc.querySelector('.ry-lightbox-img').getAttribute('src') === '/x/a.png', '图片灯箱');
+esc(doc.querySelector('.ry-lightbox'));
 await tick(200);
-ok(!doc.querySelector('.lry-lightbox'), '灯箱:Esc 关闭');
+ok(!doc.querySelector('.ry-lightbox'), '灯箱:Esc 关闭');
 LB.destroy();
 const groups = I.buildGroups();
-ok(groups.length === 6 && groups.reduce((a, g) => a + g[1].length, 0) === 56, '斜杠面板:6 组 56 张卡片(v1.9.0 新增「日期时间」「ISO 日期」;v1.4.x 为 51)');
+ok(groups.length === 6 && groups.reduce((a, g) => a + g[1].length, 0) === 57, '斜杠面板:6 组 57 张卡片(2.0 新增「AI 改写」/ai;v1.9.0 新增「日期时间」「ISO 日期」时为 56;v1.4.x 为 51)');
+ok(groups.some((g) => g[1].some((it) => it.label === 'AI 改写' && it.hint === 'ai')), '斜杠面板:「AI 改写」入口在 2.0 起随面板下发(面板本身在按需分块 ai-studio 里)');
 ok(['选项卡', '书签卡片', '脚注'].every((label) => groups.some((g) => g[1].some((it) => it.label === label)))
   && I.matchItems(groups, 'bookmark')[0].it.label === '书签卡片' && I.matchItems(groups, 'footnote')[0].it.label === '脚注', '斜杠面板:三个新块入口(含英文别名)');
 const OL = mk('ol', '<h1>一</h1><p>甲</p><h1>二</h1><p>乙</p><h1>三</h1><p>丙</p>', { outline: true });
 await tick(40);
-[...OL.wrapper.querySelectorAll('.lry-status-btn')].find((b) => b.textContent.trim() === '大纲').click();
+[...OL.wrapper.querySelectorAll('.ry-status-btn')].find((b) => b.textContent.trim() === '大纲').click();
 await tick(40);
-const foldedState = () => [...OL.wrapper.querySelectorAll('.lry-outline-arrow')].map((a) => (a.classList.contains('lry-outline-arrow-folded') ? '1' : '0')).join('');
-const hiddenCount = () => OL.wrapper.querySelectorAll('.lry-node-hidden').length;
-OL.wrapper.querySelectorAll('.lry-outline-arrow')[0].click();
-OL.wrapper.querySelectorAll('.lry-outline-arrow')[2].click();
+const foldedState = () => [...OL.wrapper.querySelectorAll('.ry-outline-arrow')].map((a) => (a.classList.contains('ry-outline-arrow-folded') ? '1' : '0')).join('');
+const hiddenCount = () => OL.wrapper.querySelectorAll('.ry-node-hidden').length;
+OL.wrapper.querySelectorAll('.ry-outline-arrow')[0].click();
+OL.wrapper.querySelectorAll('.ry-outline-arrow')[2].click();
 await tick(40);
 /* 面板随每次切换整体重绘:属性要查重绘后的箭头 */
-ok(foldedState() === '101' && hiddenCount() === 2 && OL.wrapper.querySelector('.lry-outline-arrow').getAttribute('aria-expanded') === 'false', '大纲:折叠节,正文块隐藏');
+ok(foldedState() === '101' && hiddenCount() === 2 && OL.wrapper.querySelector('.ry-outline-arrow').getAttribute('aria-expanded') === 'false', '大纲:折叠节,正文块隐藏');
 let hPos = -1;
 OL.editor.state.doc.descendants((n, p) => { if (hPos < 0 && n.type.name === 'heading' && n.textContent === '三') hPos = p; });
 OL.editor.chain().focus().setTextSelection(hPos + 1).insertContent('改').run();
@@ -1042,38 +1053,38 @@ CT.destroy();
  * 智能中文标点、图片居中、大纲当前章节高亮、划词块类型标签、Placeholder
  * ==================================================================== */
 
-/* 1. 高亮块上下文条(lry-card & lry-alert 识别、切换、优先级低于链接/表格) */
-const CO = mk('co', '<blockquote class="lry-card lry-card-info"><p>提示正文与<a href="https://example.com">链接</a></p></blockquote><blockquote class="lry-alert lry-alert-warning"><p>旧提示</p></blockquote>');
+/* 1. 高亮块上下文条(ry-card & ry-alert 识别、切换、优先级低于链接/表格) */
+const CO = mk('co', '<blockquote class="ry-card ry-card-info"><p>提示正文与<a href="https://example.com">链接</a></p></blockquote><blockquote class="ry-alert ry-alert-warning"><p>旧提示</p></blockquote>');
 CO.editor.chain().setTextSelection(3).run();
 let ctxCo = I.resolveContext(CO.editor);
-ok(ctxCo && ctxCo.type === 'callout' && ctxCo.kind === 'info' && !ctxCo.isAlert, '高亮块:光标在 lry-card-info 内命中 callout 上下文条');
+ok(ctxCo && ctxCo.type === 'callout' && ctxCo.kind === 'info' && !ctxCo.isAlert, '高亮块:光标在 ry-card-info 内命中 callout 上下文条');
 const coTools = I.contextTools(CO, ctxCo);
 ok(['信息', '成功', '警示', '危险', '还原正文'].every((lb) => coTools.some((t) => t && t.label === lb)), '高亮块:上下文条包含四色切换与还原正文');
 I.setCalloutType(CO.editor, ctxCo.pos, 'danger');
-ok(CO.getContent().includes('class="lry-card lry-card-danger"'), '高亮块:切换为 danger 符合契约');
+ok(CO.getContent().includes('class="ry-card ry-card-danger"'), '高亮块:切换为 danger 符合契约');
 I.setCalloutType(CO.editor, ctxCo.pos, null);
-ok(CO.getContent().startsWith('<blockquote><p>提示正文'), '高亮块:转为普通引用清除 lry-card 类');
+ok(CO.getContent().startsWith('<blockquote><p>提示正文'), '高亮块:转为普通引用清除 ry-card 类');
 CO.editor.commands.undo();
 CO.editor.commands.undo();
-ok(CO.getContent().includes('class="lry-card lry-card-info"'), '高亮块:撤销回到 info');
+ok(CO.getContent().includes('class="ry-card ry-card-info"'), '高亮块:撤销回到 info');
 /* 链接在高亮块内优先命中 link 上下文条 */
 let linkInsidePos = -1;
 CO.editor.state.doc.descendants((n, p) => { if (linkInsidePos < 0 && n.isText && n.text === '链接') linkInsidePos = p + 1; });
 CO.editor.chain().setTextSelection(linkInsidePos).run();
 ok(I.resolveContext(CO.editor)?.type === 'link', '高亮块:内部链接优先命中 link 上下文条');
-/* 旧 lry-alert-warning 也能识别 */
+/* 旧 ry-alert-warning 也能识别 */
 let alertPos = -1;
-CO.editor.state.doc.descendants((n, p) => { if (n.type.name === 'blockquote' && /lry-alert-warning/.test(n.attrs.cls || '')) alertPos = p + 2; });
+CO.editor.state.doc.descendants((n, p) => { if (n.type.name === 'blockquote' && /ry-alert-warning/.test(n.attrs.cls || '')) alertPos = p + 2; });
 CO.editor.chain().setTextSelection(alertPos).run();
 const ctxAl = I.resolveContext(CO.editor);
-ok(ctxAl && ctxAl.type === 'callout' && ctxAl.kind === 'warning' && ctxAl.isAlert, '提示块:lry-alert-warning 同样命中 callout 上下文条');
+ok(ctxAl && ctxAl.type === 'callout' && ctxAl.kind === 'warning' && ctxAl.isAlert, '提示块:ry-alert-warning 同样命中 callout 上下文条');
 CO.destroy();
 
 /* 2. 行内状态胶囊上下文条(五态切换:默认词自动更新、自定义文案保留) */
-const ST = mk('st', '<p>状态:<span class="lry-status lry-status-info">进行中</span> 和 <span class="lry-status lry-status-warn">灰度验证</span></p>');
+const ST = mk('st', '<p>状态:<span class="ry-status ry-status-info">进行中</span> 和 <span class="ry-status ry-status-warn">灰度验证</span></p>');
 let stPos1 = -1, stPos2 = -1;
 ST.editor.state.doc.descendants((n, p) => {
-  if (n.type.name === 'lryStatus') {
+  if (n.type.name === 'ryStatus') {
     if (stPos1 < 0) stPos1 = p;
     else stPos2 = p;
   }
@@ -1082,11 +1093,11 @@ ST.editor.chain().setTextSelection(stPos1 + 2).run();
 const ctxSt1 = I.resolveContext(ST.editor);
 ok(ctxSt1 && ctxSt1.type === 'status' && ctxSt1.statusType === 'info', '状态卡:光标在内命中 status 上下文条');
 I.setStatusType(ST.editor, stPos1, 'ok');
-ok(ST.getContent().includes('<span class="lry-status lry-status-ok">已完成</span>'), '状态卡:默认文案切色时同步更新为对应状态词');
+ok(ST.getContent().includes('<span class="ry-status ry-status-ok">已完成</span>'), '状态卡:默认文案切色时同步更新为对应状态词');
 /* 自定义文案切色保留原词 */
-ST.editor.state.doc.descendants((n, p) => { if (n.type.name === 'lryStatus' && n.textContent === '灰度验证') stPos2 = p; });
+ST.editor.state.doc.descendants((n, p) => { if (n.type.name === 'ryStatus' && n.textContent === '灰度验证') stPos2 = p; });
 I.setStatusType(ST.editor, stPos2, 'err');
-ok(ST.getContent().includes('<span class="lry-status lry-status-err">灰度验证</span>'), '状态卡:自定义文案切色保留原词');
+ok(ST.getContent().includes('<span class="ry-status ry-status-err">灰度验证</span>'), '状态卡:自定义文案切色保留原词');
 ST.destroy();
 
 /* 3. 成对符号智能包裹(反引号切行内代码、中英文括弧/引号包裹、代码块内不触发、一步撤销) */
@@ -1166,7 +1177,7 @@ PH2.destroy();
     x.editor.view.dom.dispatchEvent(ev);
   };
   const GH_TASK = '<ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" checked="" disabled="">已完成</li><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="">待办<ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="">子项</li></ul></li></li></ul>';
-  const TASK_WANT = '<ul class="lry-task"><li class="lry-task-item lry-task-done"><span class="lry-task-check">☑</span><div class="lry-task-body"><p>已完成</p></div></li><li class="lry-task-item"><span class="lry-task-check">☐</span><div class="lry-task-body"><p>待办</p><ul class="lry-task"><li class="lry-task-item"><span class="lry-task-check">☐</span><div class="lry-task-body"><p>子项</p></div></li></ul></div></li></ul>';
+  const TASK_WANT = '<ul class="ry-task"><li class="ry-task-item ry-task-done"><span class="ry-task-check">☑</span><div class="ry-task-body"><p>已完成</p></div></li><li class="ry-task-item"><span class="ry-task-check">☐</span><div class="ry-task-body"><p>待办</p><ul class="ry-task"><li class="ry-task-item"><span class="ry-task-check">☐</span><div class="ry-task-body"><p>子项</p></div></li></ul></div></li></ul>';
   const A = mk('v17_a', '<p>x</p>', { images: true });
 
   /* ---- 自动链接不再把文件名当网址 ---- */
@@ -1242,17 +1253,17 @@ PH2.destroy();
   await setOf(A, '<pre class="brush:js;toolbar:false;">const a = 1;</pre>');
   await tick(60);
   {
-    const langBtn = A.wrapper.querySelector('.lry-codebar-lang');
+    const langBtn = A.wrapper.querySelector('.ry-codebar-lang');
     langBtn.dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     langBtn.click();
-    const search = () => doc.querySelector('.lry-codelang-search');
+    const search = () => doc.querySelector('.ry-codelang-search');
     ok(!!search(), 'v17 代码块:点语言名弹出语言表');
     search().dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     await tick(30);
     ok(/brush:js;/.test(A.getContent()), 'v17 代码块:不输入直接回车语言不变(此前变成 ActionScript)');
     langBtn.click();
     /* 没输过滤词时从当前语言(JavaScript,表里第一项)出发按 ↓:落到第二项;↑ 回到当前语言 */
-    const focusName = () => { const el = doc.querySelector('.lry-codelang-pop .lry-menu-item.lry-menu-focus .lry-menu-text'); return el ? el.textContent : ''; };
+    const focusName = () => { const el = doc.querySelector('.ry-codelang-pop .ry-menu-item.ry-menu-focus .ry-menu-text'); return el ? el.textContent : ''; };
     search().dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
     const downName = focusName();
     ok(downName !== '' && downName !== 'JavaScript', 'v17 代码块:没输过滤词按 ↓,高亮从当前语言往下走一项(' + downName + ')');
@@ -1270,12 +1281,12 @@ PH2.destroy();
   {
     const d1 = doc.createElement('div'); d1.id = 'v17_d1'; doc.body.appendChild(d1);
     const d2 = doc.createElement('div'); d2.id = 'v17_d2'; doc.body.appendChild(d2);
-    const a1 = w.LRYEditor.create({ mount: d1, textarea: 'v17_same', value: '<p>甲的内容</p>', wordCount: false, elementPath: false });
-    const a2 = w.LRYEditor.create({ mount: d2, textarea: 'v17_same', value: '<p>乙的内容</p>', wordCount: false, elementPath: false });
+    const a1 = w.RyEditor.create({ mount: d1, textarea: 'v17_same', value: '<p>甲的内容</p>', wordCount: false, elementPath: false });
+    const a2 = w.RyEditor.create({ mount: d2, textarea: 'v17_same', value: '<p>乙的内容</p>', wordCount: false, elementPath: false });
     a1.editor.commands.insertContent('改');
     a2.editor.commands.insertContent('动');
     await tick(2300);
-    const keys = Object.keys(w.localStorage).filter((k) => /^lry-autosave-/.test(k) && k.indexOf('v17_same') >= 0 && !/-snaps$/.test(k)).sort();
+    const keys = Object.keys(w.localStorage).filter((k) => /^ry-autosave-/.test(k) && k.indexOf('v17_same') >= 0 && !/-snaps$/.test(k)).sort();
     ok(keys.length === 2, 'v17 自动保存:同页两个同名字段的实例草稿键不撞车(' + keys.length + ' 个)');
     const vals = keys.map((k) => JSON.parse(w.localStorage.getItem(k)).html);
     ok(vals.some((v) => v.indexOf('甲的内容') >= 0) && vals.some((v) => v.indexOf('乙的内容') >= 0), 'v17 自动保存:两份草稿各是各的内容');
@@ -1291,14 +1302,14 @@ PH2.destroy();
 
   /* ---- v1.6.1 列表样式:项目符号 / 起始编号 / 序号样式 ---- */
   {
-    await setOf(A, '<ol start="3" type="a" style="list-style-type: lower-alpha;"><li>甲</li></ol><ul class="lry-list-square"><li>乙</li></ul>');
+    await setOf(A, '<ol start="3" type="a" style="list-style-type: lower-alpha;"><li>甲</li></ol><ul class="ry-list-square"><li>乙</li></ul>');
     const html = A.getContent();
-    ok(/<ol start="3" type="a" style="list-style-type: lower-alpha;">/.test(html) && /<ul class="lry-list-square">/.test(html), 'v17 列表样式契约往返:起始编号 / 序号类型 / 项目符号类名原样保留(' + html + ')');
+    ok(/<ol start="3" type="a" style="list-style-type: lower-alpha;">/.test(html) && /<ul class="ry-list-square">/.test(html), 'v17 列表样式契约往返:起始编号 / 序号类型 / 项目符号类名原样保留(' + html + ')');
     ok(typeof I.setListAttrs === 'function' && typeof I.normalizeOrderedType === 'function' && I.BULLET_STYLES.length >= 4 && I.ORDERED_TYPES.length === 5, 'v17 列表样式:五种序号类型与项目符号选项已导出');
     ok(!!A.wrapper.querySelector('[data-cmd="insertorderedlist:style"]') && !!A.wrapper.querySelector('[data-cmd="insertunorderedlist:style"]'), 'v17 列表样式:列表按钮旁有「样式」小箭头');
     A.editor.commands.setContent('<ul><li><p>项</p></li></ul>');
     A.editor.commands.setTextSelection(3);
-    ok(I.setListAttrs(A.editor, 'bulletList', { listStyle: 'dash' }) === true && A.getContent() === '<ul class="lry-list-dash"><li>项</li></ul>', 'v17 列表样式:setListAttrs 换项目符号,写进类名(' + A.getContent() + ')');
+    ok(I.setListAttrs(A.editor, 'bulletList', { listStyle: 'dash' }) === true && A.getContent() === '<ul class="ry-list-dash"><li>项</li></ul>', 'v17 列表样式:setListAttrs 换项目符号,写进类名(' + A.getContent() + ')');
     ok(I.setListAttrs(A.editor, 'bulletList', { listStyle: 'dash' }) === false, 'v17 列表样式:值没变化返回 false');
     ok(I.bulletStyleOf(A.wrapper.querySelector('ul')) === 'dash', 'v17 列表样式:bulletStyleOf 从 DOM 读出当前符号');
   }
@@ -1322,7 +1333,7 @@ PH2.destroy();
     }
     const htmlCases = [
       ['契约标记独占行', '<p>[hide]</p><p>隐藏内容</p><p>[/hide]</p>'],
-      ['代码块文件名与换行', '<pre class="brush:js;toolbar:false;lry-code-wrap" title="app.js">let a = 1;</pre>'],
+      ['代码块文件名与换行', '<pre class="brush:js;toolbar:false;ry-code-wrap" title="app.js">let a = 1;</pre>'],
       ['图片 alt 含括号', '<p><img src="/uploads/a.png" alt="图 [1] (甲)"></p>'],
       ['段落行首 :::', '<p>:::info 不是容器</p>'],
       ['整段短横线', '<p>---</p>'],
@@ -1345,7 +1356,7 @@ PH2.destroy();
     const B = mk('v17_md', '<p>表前</p><table style="width: 100%;"><colgroup><col style="min-width: 25px;"><col style="min-width: 25px;"></colgroup><tbody><tr><td>甲</td><td>乙</td></tr></tbody></table><p><span style="color: rgb(255, 0, 0);">红字段落</span></p><p>末段</p>');
     await B.mdApi.toggle();
     await tick(100);
-    const ta = () => doc.querySelector('.lry-md-src');
+    const ta = () => doc.querySelector('.ry-md-src');
     ok(!!ta(), 'v17 分栏:进入后源码栏出现');
     B.editor.commands.setTextSelection(2); /* 「表前」两字之间 */
     B.editor.commands.insertContent('[预览改]');
@@ -1383,12 +1394,12 @@ PH2.destroy();
     let r = I.parseClass('classDiagram\n  class Animal\n  style Animal fill:#f9f,stroke:#333,stroke-width:4px\n  Animal : +name');
     I.classRename(r.model, r.model.byId.Animal, '动物');
     out = I.serializeClass(r.model);
-    ok(/cssClass "动物" lryF9F\n/.test(out) && /classDef lryF9F fill:#f9f,stroke:#333,stroke-width:4px/.test(out), 'v17 画布:类图改名后描边等声明并入 classDef');
+    ok(/cssClass "动物" ryF9F\n/.test(out) && /classDef ryF9F fill:#f9f,stroke:#333,stroke-width:4px/.test(out), 'v17 画布:类图改名后描边等声明并入 classDef');
     r = I.parseClass('classDiagram\n  direction TB\n  class A\n  direction LR\n  class B');
     I.classSetDirection(r.model, 'RL');
     out = I.serializeClass(r.model);
     ok(!/direction (TB|LR)/.test(out) && (out.match(/direction RL/g) || []).length === 2, 'v17 画布:多条 direction 全部改写');
-    const src2 = 'graph TD\n  A --> B\n%% lry-layout v1\n%% {"v":1,"n":{"A":[1,2]}}\n%% lry-layout v1\n%% {"v":1,"n":{"B":[5,6]}}';
+    const src2 = 'graph TD\n  A --> B\n%% ry-layout v1\n%% {"v":1,"n":{"A":[1,2]}}\n%% ry-layout v1\n%% {"v":1,"n":{"B":[5,6]}}';
     const lay = I.parseLayout(src2);
     ok(!!lay.n.B && lay.n.B[0] === 5 && !lay.n.A && I.stripLayout(src2) === 'graph TD\n  A --> B', 'v17 画布:两个布局块以最后一块为准、去掉时全去掉');
     const rm = I.parseMind('mindmap\n  root\n    a\n    %% 说明\n      b\n');
@@ -1421,7 +1432,7 @@ PH2.destroy();
     };
     /* ① 适配器没声明 autoCatchRemote:粘贴外链图不发请求 */
     const d = doc.createElement('div'); d.id = 'v17_r1'; doc.body.appendChild(d);
-    const R1 = w.LRYEditor.create({ mount: d, textarea: 'v17_r1', value: '<p>甲</p>', wordCount: false, elementPath: false, adapter });
+    const R1 = w.RyEditor.create({ mount: d, textarea: 'v17_r1', value: '<p>甲</p>', wordCount: false, elementPath: false, adapter });
     R1.editor.commands.setTextSelection(2);
     pasteEv(R1, { 'text/html': '<p><img src="https://cdn.example.com/a.png"></p>' });
     await tick(1100);
@@ -1429,7 +1440,7 @@ PH2.destroy();
     R1.destroy();
     /* ② 声明了:只转这次粘贴新带进来的 */
     const d2 = doc.createElement('div'); d2.id = 'v17_r2'; doc.body.appendChild(d2);
-    const R2 = w.LRYEditor.create({ mount: d2, textarea: 'v17_r2', value: '<p>甲</p><p><img src="https://old.example.com/old.png"></p>', wordCount: false, elementPath: false, adapter: Object.assign({ autoCatchRemote: true }, adapter) });
+    const R2 = w.RyEditor.create({ mount: d2, textarea: 'v17_r2', value: '<p>甲</p><p><img src="https://old.example.com/old.png"></p>', wordCount: false, elementPath: false, adapter: Object.assign({ autoCatchRemote: true }, adapter) });
     await tick(30); /* 粘贴监听在 create 事件(下一个事件循环)里挂上 */
     R2.editor.commands.setTextSelection(2);
     pasteEv(R2, { 'text/html': '<p><img src="https://cdn.example.com/a.png?w=1&h=2"><img src="https://cdn.example.com/bad.png"><img src="https://old.example.com/old2.png"><img src="http://localhost/local.png"></p>' });
@@ -1479,25 +1490,27 @@ PH2.destroy();
     /* 快捷键只在焦点位于可编辑区时生效,事件派发在编辑区上 */
     C.editor.view.dom.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
     await tick(120);
-    const dlg = doc.querySelector('.lry-dialog');
+    const dlg = doc.querySelector('.ry-dialog');
     const ins = dlg ? [...dlg.querySelectorAll('input, select')].filter((el) => el.offsetParent !== undefined) : [];
     const hrefIn = dlg && [...dlg.querySelectorAll('input')].find((i) => /^https?:\/\//.test(i.value));
     const sel = dlg && dlg.querySelector('select');
     ok(!!hrefIn && hrefIn.value === 'https://a.b/c', 'v17 链接对话框:光标在链接里按 Ctrl+K 带出既有地址');
     ok(!!sel && sel.value === '', 'v17 链接对话框:原链接在当前窗口打开 → 打开方式默认「当前窗口」(此前默认新窗口,确定后被顺手加上 target=_blank)');
-    if (dlg) { const x = dlg.querySelector('.lry-dialog-x'); if (x) x.click(); }
+    if (dlg) { const x = dlg.querySelector('.ry-dialog-x'); if (x) x.click(); }
     await tick(80);
     C.destroy();
-    /* 预览:iframe 里用同一份编辑器脚本建只读实例 */
-    const PV = mk('v17_preview', '<p>公式:<span class="lry-math">\\(a^2\\)</span></p><table style="width:100%;"><tbody><tr><td>甲</td></tr></tbody></table>');
+    /* 预览(2.0 起):预览框里装的是随包构建的前台渲染器 dist/ry-renderer.js + .css——看到的就是发布后的样子;
+       此前(开源版 1.x)是在 iframe 里用同一份编辑器脚本建只读实例。正文不进 srcdoc:预览框加载完才写进与前台文章同款的容器。
+       jsdom 不解析 srcdoc(文档是空的、也不派发 load),所以这里只断言 srcdoc;框里真的渲染出公式 / 代码高亮 / 表格框线由浏览器套件验证 */
+    const PV = mk('v17_preview', '<p>公式:<span class="ry-math">\\(a^2\\)</span></p><table style="width:100%;"><tbody><tr><td>甲</td></tr></tbody></table>');
     PV.wrapper.querySelector('[data-cmd=preview]').click();
     await tick(80);
-    const frame = doc.querySelector('.lry-preview-frame');
+    const frame = doc.querySelector('.ry-preview-frame');
     const sd = frame ? frame.srcdoc : '';
-    ok(!!frame && /readonly: true/.test(sd) && /lry-editor\.js/.test(sd) && /lry-editor\.css/.test(sd), 'v17 预览所见即所得:预览框里装编辑器脚本 + 样式,建只读实例(此前只有裸 HTML)');
-    ok(/lry-editor > :not\(\.lry-editor-content\)\{display:none!important;\}/.test(sd), 'v17 预览:工具栏 / 状态栏 / 大纲 / 行柄不显示');
-    ok(/a\^2/.test(sd) && !/<span/.test(sd.slice(sd.indexOf('value: '))) && !/<\/script>[^<]*<script/.test(sd.replace(/<script [^>]*><\/script>/g, '')), 'v17 预览:正文放进脚本时尖括号已转义(内容里有 <script> 也截不断)' + sd.slice(sd.indexOf('value: '), sd.indexOf('value: ') + 90));
-    const x2 = doc.querySelector('.lry-dialog .lry-dialog-x');
+    ok(!!frame && /dist\/ry-renderer\.js\?v=/.test(sd) && /dist\/ry-renderer\.css\?v=/.test(sd) && /news_con ry-rendered ry-preview-body/.test(sd), 'v17 预览所见即所得:预览框里装的是前台渲染器 + 它的样式表(带缓存串),正文容器与前台文章同款');
+    ok(!!sd && !/dist\/ry-editor\.js/.test(sd) && !/dist\/ry-editor\.css/.test(sd) && !/readonly: true/.test(sd), 'v17 预览:不再在预览框里建只读的编辑器实例(主包与编辑器样式都不进预览框,没有工具栏 / 状态栏 / 大纲 / 行柄)');
+    ok(!/a\^2/.test(sd) && (sd.match(/<script/g) || []).length === 1 && (sd.match(/<link/g) || []).length === 1, 'v17 预览:正文不进 srcdoc(加载后才写进预览容器),内容里的 <script> 截不断预览框的文档');
+    const x2 = doc.querySelector('.ry-dialog .ry-dialog-x');
     if (x2) x2.click();
     PV.destroy();
   }
@@ -1509,7 +1522,7 @@ PH2.destroy();
     AI.editor.commands.selectAll();
     AI.aiApi.open();
     await tick(80);
-    const btn = [...doc.querySelectorAll('.lry-btn')].find((b) => b.textContent.trim() === '翻译');
+    const btn = [...doc.querySelectorAll('.ry-btn')].find((b) => b.textContent.trim() === '翻译');
     ok(!!btn, 'v17 AI 面板:打开后有「翻译」');
     if (btn) btn.click();
     await tick(60);
@@ -1524,41 +1537,41 @@ PH2.destroy();
   A.destroy();
 }
 
-/* ---------- lry-editor-lite(留言/评论简约版,独立 IIFE bundle) ---------- */
-[...w.LRYEditor.instances.values()].forEach((x) => { try { x.destroy(); } catch (e) { /* ignore */ } });
-w.eval(fs.readFileSync(new URL('../dist/lry-editor-lite.js', import.meta.url), 'utf8'));
-ok(!!w.LRYEditorLite && w.LRYEditorLite.VERSION === PKG_VERSION, 'lite: global create / version 与 package.json 一致');
+/* ---------- ry-editor-lite(留言/评论简约版,独立 IIFE bundle) ---------- */
+[...w.RyEditor.instances.values()].forEach((x) => { try { x.destroy(); } catch (e) { /* ignore */ } });
+w.eval(fs.readFileSync(new URL('../dist/ry-editor-lite.js', import.meta.url), 'utf8'));
+ok(!!w.RyEditorLite && w.RyEditorLite.VERSION === PKG_VERSION, 'lite: global create / version 与 package.json 一致');
 const div = doc.createElement('div');
 div.id = 'lite_host';
 doc.body.appendChild(div);
-const lite = w.LRYEditorLite.create({
+const lite = w.RyEditorLite.create({
   mount: '#lite_host', textarea: 'lite_content', maximumWords: 50, height: 120,
-  value: '<p>hi <strong>bold</strong> <a href="https://example.com" title="t">link</a></p><ul><li>item</li></ul><blockquote><p>quote</p></blockquote><ul class="lry-task"><li class="lry-task-item lry-task-done"><span class="lry-task-check">☑</span><div class="lry-task-body"><p>done</p></div></li></ul>'
+  value: '<p>hi <strong>bold</strong> <a href="https://example.com" title="t">link</a></p><ul><li>item</li></ul><blockquote><p>quote</p></blockquote><ul class="ry-task"><li class="ry-task-item ry-task-done"><span class="ry-task-check">☑</span><div class="ry-task-body"><p>done</p></div></li></ul>'
 });
 ok(lite.getContent().includes('<strong>bold</strong>') && lite.getContent().includes('<a href="https://example.com"'), 'lite: roundtrip 保留行内格式/链接');
 ok(lite.getContent().includes('<ul><li>item</li></ul>') && lite.getContent().includes('<blockquote>'), 'lite: 列表/引用');
-ok(lite.getContent().includes('lry-task-done') && lite.getContent().includes('☑'), 'lite: 待办清单契约(☑/☐ 字符)');
-ok(doc.querySelectorAll('#lite_host .lry-tool-btn').length === 15, 'lite: 工具栏 15 钮(含待办清单)');
-ok(doc.querySelectorAll('#lite_host .lry-tool-btn[aria-label]').length === 15, 'lite: 工具栏按钮都有 aria-label');
+ok(lite.getContent().includes('ry-task-done') && lite.getContent().includes('☑'), 'lite: 待办清单契约(☑/☐ 字符)');
+ok(doc.querySelectorAll('#lite_host .ry-tool-btn').length === 15, 'lite: 工具栏 15 钮(含待办清单)');
+ok(doc.querySelectorAll('#lite_host .ry-tool-btn[aria-label]').length === 15, 'lite: 工具栏按钮都有 aria-label');
 /* 链接弹层(Ctrl+K):地址过协议白名单(存量缺陷:javascript: 可入);链接默认新窗口 */
 const litePop = async () => {
   lite.editor.chain().setTextSelection(1).run();
   /* 快捷键只在焦点位于可编辑区时生效(v1.7.0 审计:工具栏 / 弹层的输入框里按 Ctrl+K 不再被抢),所以事件派发在编辑区上 */
   lite.editor.view.dom.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
   await tick(40);
-  return doc.querySelector('.lry-lite-link');
+  return doc.querySelector('.ry-lite-link');
 };
 let lp = await litePop();
 ok(!!lp, 'lite: Ctrl+K 弹出链接弹层');
 lp.querySelector('input').value = 'javascript:alert(1)';
 lp.querySelector('input').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
 await tick(40);
-ok(lite.getContent() === '<p>hi <strong>bold</strong> <a href="https://example.com" title="t">link</a></p><ul><li>item</li></ul><blockquote><p>quote</p></blockquote><ul class="lry-task"><li class="lry-task-item lry-task-done"><span class="lry-task-check">☑</span><div class="lry-task-body"><p>done</p></div></li></ul>'
-  && !!doc.querySelector('.lry-lite-link') && toasts().some((m) => /安全协议/.test(m)), 'lite: javascript: 链接被拒,弹层保持');
+ok(lite.getContent() === '<p>hi <strong>bold</strong> <a href="https://example.com" title="t">link</a></p><ul><li>item</li></ul><blockquote><p>quote</p></blockquote><ul class="ry-task"><li class="ry-task-item ry-task-done"><span class="ry-task-check">☑</span><div class="ry-task-body"><p>done</p></div></li></ul>'
+  && !!doc.querySelector('.ry-lite-link') && toasts().some((m) => /安全协议/.test(m)), 'lite: javascript: 链接被拒,弹层保持');
 lp.querySelector('input').value = 'https://example.com/a';
 lp.querySelector('input').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
 await tick(40);
-ok(/<a target="_blank" rel="noopener" href="https:\/\/example\.com\/a">https:\/\/example\.com\/a<\/a>/.test(lite.getContent()) && !doc.querySelector('.lry-lite-link'), 'lite: 链接插入(target=_blank + noopener)并关闭弹层');
+ok(/<a target="_blank" rel="noopener" href="https:\/\/example\.com\/a">https:\/\/example\.com\/a<\/a>/.test(lite.getContent()) && !doc.querySelector('.ry-lite-link'), 'lite: 链接插入(target=_blank + noopener)并关闭弹层');
 ok(lite.getText().includes('bold'), 'lite: getText');
 /* 输入清洗:script/on* 属性剥除 */
 lite.setContent('<p>a</p><script>alert(1)</script><p onclick="x()">b</p>');
@@ -1567,26 +1580,26 @@ ok(!lite.getContent().includes('alert') && !lite.getContent().includes('onclick'
 lite.editor.commands.setContent('<p></p>');
 lite.editor.chain().focus().insertContent(new Array(60).fill('字').join('')).run();
 ok(lite.editor.getText().length <= 50, 'lite: maximumWords 硬上限');
-ok(w.LRYEditorLite.get('lite_content') === lite, 'lite: get(name) 取回实例');
+ok(w.RyEditorLite.get('lite_content') === lite, 'lite: get(name) 取回实例');
 const liteTa = doc.querySelector('textarea[name=lite_content]');
-ok(liteTa && liteTa.getAttribute('data-lry-lite') === '1', 'lite: 隐藏域 data 标记');
+ok(liteTa && liteTa.getAttribute('data-ry-lite') === '1', 'lite: 隐藏域 data 标记');
 lite.destroy();
-ok(!doc.querySelector('.lry-lite'), 'lite: destroy cleanup');
+ok(!doc.querySelector('.ry-lite'), 'lite: destroy cleanup');
 /* 贴图(images:true):工具栏多出贴图钮;上传必须走该实例自己的 adapter,
    漏传实例会静默回落到全局 memory 适配器(返回 dataURI 而非适配器给的地址) */
 const liteCalls = [];
 const div2 = doc.createElement('div');
 div2.id = 'lite_host2';
 doc.body.appendChild(div2);
-const lite2 = w.LRYEditorLite.create({
+const lite2 = w.RyEditorLite.create({
   mount: '#lite_host2', textarea: 'lite_content2', images: true,
   adapter: {
     name: 'lite-probe',
     async upload(file, onProgress, extra) { liteCalls.push(['upload', file.name, extra.filetype]); return { url: '/lite-probe/' + file.name, filetype: 1 }; }
   }
 });
-ok(doc.querySelectorAll('#lite_host2 .lry-tool-btn').length === 16, 'lite: images:true 工具栏 16 钮(多出贴图钮)');
-const imgBtn = [...doc.querySelectorAll('#lite_host2 .lry-tool-btn')].find((b) => b.title === '插入图片');
+ok(doc.querySelectorAll('#lite_host2 .ry-tool-btn').length === 16, 'lite: images:true 工具栏 16 钮(多出贴图钮)');
+const imgBtn = [...doc.querySelectorAll('#lite_host2 .ry-tool-btn')].find((b) => b.title === '插入图片');
 imgBtn.click();
 const picker = doc.querySelector('input[type=file]');
 ok(!!picker, 'lite: 点贴图钮弹出文件选择');
@@ -1602,7 +1615,7 @@ const liteCalls3 = [];
 const div3 = doc.createElement('div');
 div3.id = 'lite_host3';
 doc.body.appendChild(div3);
-const lite3 = w.LRYEditorLite.create({
+const lite3 = w.RyEditorLite.create({
   mount: '#lite_host3', textarea: 'lite_content3', images: true,
   adapter: { name: 'lite-probe3', async upload(file, onProgress, extra) { liteCalls3.push(['upload', file.name, extra.filetype]); return { url: '/lite-probe3/' + file.name, filetype: 1 }; } }
 });
@@ -1631,7 +1644,7 @@ lite3.editor.commands.setTextSelection(2);
   ev.clipboardData = { files: [], types: ['text/html'], getData: (t) => (t === 'text/html' ? '<ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" checked="" disabled="">已完成</li><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="">待办<ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled="">子项</li></ul></li></li></ul>' : '') };
   lite3.editor.view.dom.dispatchEvent(ev);
   await tick(60);
-  ok(lite3.getContent() === '<p>x</p><ul class="lry-task"><li class="lry-task-item lry-task-done"><span class="lry-task-check">☑</span><div class="lry-task-body"><p>已完成</p></div></li><li class="lry-task-item"><span class="lry-task-check">☐</span><div class="lry-task-body"><p>待办</p><ul class="lry-task"><li class="lry-task-item"><span class="lry-task-check">☐</span><div class="lry-task-body"><p>子项</p></div></li></ul></div></li></ul>', 'lite v1.7: GitHub 形态的任务清单粘贴:首项与勾选态都在(' + lite3.getContent().slice(0, 160) + ')');
+  ok(lite3.getContent() === '<p>x</p><ul class="ry-task"><li class="ry-task-item ry-task-done"><span class="ry-task-check">☑</span><div class="ry-task-body"><p>已完成</p></div></li><li class="ry-task-item"><span class="ry-task-check">☐</span><div class="ry-task-body"><p>待办</p><ul class="ry-task"><li class="ry-task-item"><span class="ry-task-check">☐</span><div class="ry-task-body"><p>子项</p></div></li></ul></div></li></ul>', 'lite v1.7: GitHub 形态的任务清单粘贴:首项与勾选态都在(' + lite3.getContent().slice(0, 160) + ')');
 }
 lite3.editor.commands.setContent('<p>x</p>');
 lite3.editor.commands.setTextSelection(2);
@@ -1650,17 +1663,17 @@ lite3.destroy();
 {
   const fHost = doc.createElement('div');
   doc.body.appendChild(fHost);
-  const hf = w.LRYEditor.create({
+  const hf = w.RyEditor.create({
     mount: fHost, textarea: 'os_hfold', wordCount: false,
     value: '<h1>第一章</h1><p>甲段</p><h2>小节</h2><p>乙段</p><h1>第二章</h1><p>丙段</p>'
   });
   await tick(30);
   const rawBefore = hf.getContent();
-  const arrows = [...hf.wrapper.querySelectorAll('.lry-hfold')];
+  const arrows = [...hf.wrapper.querySelectorAll('.ry-hfold')];
   ok(arrows.length === 3, 'v1.8 标题折叠:三个带正文标题均有折叠箭头(' + arrows.length + ')');
   arrows[0].click();
   await tick(20);
-  ok(hf.wrapper.querySelectorAll('.lry-node-hidden').length === 3 && !!hf.wrapper.querySelector('.lry-hfold-bar'), 'v1.8 标题折叠:收起 H1 隐藏到下一 H1 之间全部块并显示摘要条');
+  ok(hf.wrapper.querySelectorAll('.ry-node-hidden').length === 3 && !!hf.wrapper.querySelector('.ry-hfold-bar'), 'v1.8 标题折叠:收起 H1 隐藏到下一 H1 之间全部块并显示摘要条');
   ok(hf.getContent() === rawBefore, 'v1.8 标题折叠:仅视图层收起,不改动存储 HTML');
   /* 整节下移:折叠态随节迁移 */
   ok(I.moveVisibleUnit(hf.editor, 0, 1) === true, 'v1.8.1 整节移动:moveVisibleUnit 下移折叠章节');
@@ -1669,9 +1682,9 @@ lite3.destroy();
   /* 只读实例无行柄与折叠箭头 */
   const roHost = doc.createElement('div');
   doc.body.appendChild(roHost);
-  const ro = w.LRYEditor.create({ mount: roHost, textarea: 'os_ro', readonly: true, wordCount: false, value: '<h1>只读章</h1><p>内容</p>' });
+  const ro = w.RyEditor.create({ mount: roHost, textarea: 'os_ro', readonly: true, wordCount: false, value: '<h1>只读章</h1><p>内容</p>' });
   await tick(20);
-  ok(ro.wrapper.querySelectorAll('.lry-hfold, .lry-row-handle, .lry-row-drag').length === 0, 'v1.8.1 只读实例不出折叠箭头与行柄');
+  ok(ro.wrapper.querySelectorAll('.ry-hfold, .ry-row-handle, .ry-row-drag').length === 0, 'v1.8.1 只读实例不出折叠箭头与行柄');
   ro.destroy(); roHost.remove();
   /* 容器内折叠后紧跟段落按 ↑ 跨过 & Backspace 被守卫拦住 */
   hf.setContent('<blockquote><h3>内标题</h3><p>隐藏段</p></blockquote><p>后续段</p>');
@@ -1735,14 +1748,14 @@ lite3.destroy();
  * 粘贴选项浮条(经实例 adapter)/ 制表符文本转表格 / 快捷键面板 /
  * 上传前压缩判定 / Markdown 内核修复
  * ==================================================================== */
-const closeTopDialog = () => { const xs = doc.querySelectorAll('.lry-dialog .lry-dialog-x'); if (xs.length) xs[xs.length - 1].click(); }; /* 关最上层那个:套件前段可能留着没关的对话框 */
+const closeTopDialog = () => { const xs = doc.querySelectorAll('.ry-dialog .ry-dialog-x'); if (xs.length) xs[xs.length - 1].click(); }; /* 关最上层那个:套件前段可能留着没关的对话框 */
 {
   /* 字段名与系统标签同名:不再误中 <title> / <body> */
   doc.head.appendChild(doc.createElement('title'));
   const ta = doc.createElement('textarea'); ta.name = 'title'; doc.body.appendChild(ta);
   const hT = doc.createElement('div'); doc.body.appendChild(hT);
-  const T = w.LRYEditor.create({ mount: hT, textarea: 'title', value: '<p>标题字段</p>', autosave: false });
-  ok(T.textarea === ta && T.getContent() === '<p>标题字段</p>' && w.LRYEditor.get('title') === T, 'v1.9.0 字段名 title:接管真正的 textarea(此前命中页头 <title>,正文写不回表单)');
+  const T = w.RyEditor.create({ mount: hT, textarea: 'title', value: '<p>标题字段</p>', autosave: false });
+  ok(T.textarea === ta && T.getContent() === '<p>标题字段</p>' && w.RyEditor.get('title') === T, 'v1.9.0 字段名 title:接管真正的 textarea(此前命中页头 <title>,正文写不回表单)');
   T.destroy(); T.destroy();
   ok(ta.style.display === '' && ta.value === '<p>标题字段</p>' && T.getContent() === '<p>标题字段</p>' && T.hasContents() === true, 'v1.9.0 destroy 可重入;销毁后正文域可见、读接口回落到正文域不抛错');
   let errD = null;
@@ -1754,11 +1767,11 @@ const closeTopDialog = () => { const xs = doc.querySelectorAll('.lry-dialog .lry
   const RealAC = w.AbortController;
   w.AbortController = function () { throw new Error('装配到一半出错'); };
   let errC = null;
-  try { w.LRYEditor.create({ mount: hR, textarea: 'rb', autosave: false }); } catch (e) { errC = e; }
+  try { w.RyEditor.create({ mount: hR, textarea: 'rb', autosave: false }); } catch (e) { errC = e; }
   w.AbortController = RealAC;
-  ok(!!errC && !hR.querySelector('.lry-editor') && !hR.querySelector('.ProseMirror') && taR.style.display === '' && w.LRYEditor.get('rb') === null, 'v1.9.0 create 中途失败:页面还原、不留半成品');
+  ok(!!errC && !hR.querySelector('.ry-editor') && !hR.querySelector('.ProseMirror') && taR.style.display === '' && w.RyEditor.get('rb') === null, 'v1.9.0 create 中途失败:页面还原、不留半成品');
   /* 只读实例:改文档的入口拦下,查看类的照常 */
-  const RO = w.LRYEditor.create({ mount: host, textarea: 'ro', value: '<p>只读</p>', readonly: true, autosave: false });
+  const RO = w.RyEditor.create({ mount: host, textarea: 'ro', value: '<p>只读</p>', readonly: true, autosave: false });
   await tick();
   RO.editor.commands.setTextSelection(1);
   for (const c of ['bold', 'date', 'insertorderedlist']) { const b = RO.wrapper.querySelector('[data-cmd="' + c + '"]'); if (b) b.click(); }
@@ -1766,7 +1779,7 @@ const closeTopDialog = () => { const xs = doc.querySelectorAll('.lry-dialog .lry
   ok((await I.insertAiResult(RO, '插入一段')) === false && RO.getContent() === '<p>只读</p>', 'v1.9.0 只读实例:AI 结果不插入');
   RO.wrapper.querySelector('[data-cmd=help]').click();
   await tick();
-  ok(!!doc.querySelector('.lry-dialog .lry-keys-row'), 'v1.9.0 只读实例:帮助面板(查看类)照常可用');
+  ok(!!doc.querySelector('.ry-dialog .ry-keys-row'), 'v1.9.0 只读实例:帮助面板(查看类)照常可用');
   closeTopDialog();
   await tick(150);
   RO.destroy();
@@ -1774,9 +1787,9 @@ const closeTopDialog = () => { const xs = doc.querySelectorAll('.lry-dialog .lry
 
 /* 粘贴选项浮条 + 制表符文本转表格(经实例 adapter) */
 calls.length = 0;
-const PO = w.LRYEditor.create({ mount: host, textarea: 'po', value: '<p>首段</p>', autosave: false, adapter: probe });
+const PO = w.RyEditor.create({ mount: host, textarea: 'po', value: '<p>首段</p>', autosave: false, adapter: probe });
 await tick();
-const chip = () => doc.querySelector('.lry-paste-opt');
+const chip = () => doc.querySelector('.ry-paste-opt');
 const chipBtn = (label) => (chip() ? [...chip().querySelectorAll('button')].find((b) => b.textContent === label) : null);
 PO.editor.commands.setTextSelection(3);
 paste(PO, null, { 'text/html': '<p><b>粗体</b></p><p><i>斜体</i></p>', 'text/plain': '粗体\n斜体' });
@@ -1817,13 +1830,13 @@ ok(PO.getContent() === '<p>丙</p><p>姓名\t年龄</p><p>张三\t28</p>', 'v1.9
 /* 帮助 · 快捷键面板 */
 PO.wrapper.querySelector('[data-cmd=help]').click();
 await tick();
-ok(!!doc.querySelector('.lry-dialog .lry-keys-row') && doc.querySelectorAll('.lry-dialog .lry-keys-row').length === I.SHORTCUT_GROUPS.reduce((n, g) => n + g.keys.length, 0), 'v1.9.0 快捷键面板:打开、逐条渲染(' + doc.querySelectorAll('.lry-dialog .lry-keys-row').length + ' 行)');
+ok(!!doc.querySelector('.ry-dialog .ry-keys-row') && doc.querySelectorAll('.ry-dialog .ry-keys-row').length === I.SHORTCUT_GROUPS.reduce((n, g) => n + g.keys.length, 0), 'v1.9.0 快捷键面板:打开、逐条渲染(' + doc.querySelectorAll('.ry-dialog .ry-keys-row').length + ' 行)');
 ok(I.filterShortcuts(I.SHORTCUT_GROUPS, '表格').length >= 1 && I.filterShortcuts(I.SHORTCUT_GROUPS, 'zzz没有').length === 0 && I.filterShortcuts(I.SHORTCUT_GROUPS, '').length === I.SHORTCUT_GROUPS.length, 'v1.9.0 快捷键面板:过滤');
 closeTopDialog();
 await tick(150);
 PO.destroy();
 /* 单行纯文本粘贴不继承格式(Ctrl/⌘+Shift+V 同一路径) */
-const SP = w.LRYEditor.create({ mount: host, textarea: 'sp', value: '<p>甲<strong>乙丙丁</strong>戊</p>', autosave: false });
+const SP = w.RyEditor.create({ mount: host, textarea: 'sp', value: '<p>甲<strong>乙丙丁</strong>戊</p>', autosave: false });
 await tick();
 SP.editor.commands.setTextSelection({ from: 2, to: 5 });
 SP._modKeys = { mod: true, shift: true };
@@ -1831,7 +1844,7 @@ paste(SP, null, { 'text/html': '<i>XYZ</i>', 'text/plain': 'XYZ' });
 await tick(260);
 ok(SP.getContent() === '<p>甲XYZ戊</p>', 'v1.9.0 单行纯文本粘贴:不带源格式、也不继承被替换位置的加粗(' + SP.getContent() + ')');
 SP.destroy();
-if (typeof w.LRYEditor.get('title') === 'object') w.LRYEditor.instances.delete('title');
+if (typeof w.RyEditor.get('title') === 'object') w.RyEditor.instances.delete('title');
 
 /* 上传前压缩:判定与"不压缩"路径(没有画布的环境按原文件上传) */
 const { normalizeCompressConfig: ncc, shouldCompress: sc } = await import('../src/ui/image-compress.js');
@@ -1847,7 +1860,7 @@ try { upBig = await uploadFile(new w.File([new Uint8Array(3 * 1024 * 1024)], 'bi
 ok(!bigErr && upBig && upBig.url.startsWith('data:image/png'), 'v1.9.0 上传:没有画布的环境(压缩不了)按原文件上传、不报错');
 
 /* Markdown 内核(复审修复) */
-const BM = '<p class="lry-math lry-math-block">\\[x^2\\]</p>';
+const BM = '<p class="ry-math ry-math-block">\\[x^2\\]</p>';
 ok(I.htmlToMarkdown('<p>前</p>' + BM + '<p>后</p>').indexOf('$$\nx^2\n$$') >= 0 && I.markdownToHtml('$$\nx^2\n$$').indexOf(BM) >= 0, 'v1.9.0 Markdown:单行块级公式导出成 $$ 块并能读回(此前被拆成字面 $…$)');
 ok(I.htmlToMarkdown('<p>甲<br></p><p>乙</p>').indexOf('<br>') >= 0, 'v1.9.0 Markdown:段尾硬换行导出成显式 <br>(此前编辑一次就塌掉)');
 ok(I.markdownToHtml('\uFEFF# 标题').indexOf('<h1') >= 0, 'v1.9.0 Markdown:开头 BOM 去掉');
@@ -1863,7 +1876,7 @@ I.markdownToHtml('<p>' + ' '.repeat(60000) + 'x</p>');
 ok(Date.now() - tp0 < 500, 'v1.9.0 Markdown:段首 6 万个空格 ' + (Date.now() - tp0) + 'ms(行尾空白正则二次方回溯已清)');
 ok(I.parseDelimited('a\tb\nc\td') && I.parseDelimited('a\tb') === null && I.parseDelimited('\tfoo();\n\tbar();') === null, 'v1.9.0 parseDelimited:规整两列才算表格;单行、Tab 缩进代码不算');
 ok(typeof I.trackPaste === 'function' && typeof I.changedRangeOf === 'function' && typeof I.pasteOptionsOf === 'function', 'v1.9.0 粘贴选项的纯函数挂在 _internals');
-const expMd = I.htmlToMarkdown('<div class="lry-filecard" onclick="alert(1)"><a href="javascript:alert(2)" class="lry-filecard-link">文件</a></div>');
+const expMd = I.htmlToMarkdown('<div class="ry-filecard" onclick="alert(1)"><a href="javascript:alert(2)" class="ry-filecard-link">文件</a></div>');
 ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样保留的 HTML 块导出时不带事件属性与 javascript: 地址');
 
 /* =====================================================================
@@ -1873,9 +1886,9 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
  * ==================================================================== */
 {
   /* 粘贴选项 */
-  const X = w.LRYEditor.create({ mount: host, textarea: 'po2', value: '<p>前</p><p>后</p>', autosave: false, autoTypeset: { paste: true } });
+  const X = w.RyEditor.create({ mount: host, textarea: 'po2', value: '<p>前</p><p>后</p>', autosave: false, autoTypeset: { paste: true } });
   await tick();
-  const chipX = () => doc.querySelector('.lry-paste-opt');
+  const chipX = () => doc.querySelector('.ry-paste-opt');
   const after = (t) => { let p = -1; X.editor.state.doc.descendants((n, pos) => { if (p < 0 && n.isText && n.text === t) p = pos; }); X.editor.commands.setTextSelection(p + t.length); };
   X.editor.commands.setContent('<p>前</p><p>后</p>');
   await tick(650);
@@ -1949,7 +1962,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     X.editor.commands.setContent(D0);
     X.editor.commands.setContent('<p>前</p>');
     const { pending, sel } = await pasteAt('<hr><p><b>乙</b></p>', '乙', 2);
-    const keep = X.editor.state.tr.insertText('!', 1); keep.setMeta('lryPasteKeep', true); X.editor.view.dispatch(keep);
+    const keep = X.editor.state.tr.insertText('!', 1); keep.setMeta('ryPasteKeep', true); X.editor.view.dispatch(keep);
     const st2 = I.trackPaste([keep], { note: null, pending, batch: pending.batch });
     const exp = mk('v19_undo_exp', '<p>x</p>', { autosave: false });
     await tick(60); exp.editor.commands.setContent('<p>前</p>'); exp.editor.view.dispatch(exp.editor.state.tr.insertText('!', 1));
@@ -1971,7 +1984,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   })();
   for (const [lite, where] of [[false, '实例还没建'], [true, '实例还没建'], [false, '实例建了一半']]) {
     const tag = (lite ? '(lite)' : '(full)') + where;
-    const ED = lite ? w.LRYEditorLite : w.LRYEditor;
+    const ED = lite ? w.RyEditorLite : w.RyEditor;
     const form = doc.createElement('form'); const hA = doc.createElement('div'); const taA = doc.createElement('textarea');
     taA.name = 'rbx'; taA.value = '原稿'; form.appendChild(hA); form.appendChild(taA); doc.body.appendChild(form);
     let on = 0;
@@ -1993,13 +2006,13 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     w.AbortController = RealAC;
     if (proto) proto.registerPlugin = origReg;
     ok(!!errX && /装配到一半出错/.test(errX.message) && (where === '实例还没建' || calls2 === 2), 'v1.9.0 回滚 ' + tag + ':失败向外抛 ' + (errX && errX.message));
-    ok(!hA.querySelector(lite ? '.lry-lite' : '.lry-editor') && !doc.querySelector(lite ? '.lry-lite .ProseMirror' : '.lry-editor .ProseMirror') && taA.style.display === '' && taA.value === '原稿' && ED.get('rbx') === null, 'v1.9.0 回滚 ' + tag + ':外框不残留、正文域还原且原内容没被改写');
+    ok(!hA.querySelector(lite ? '.ry-lite' : '.ry-editor') && !doc.querySelector(lite ? '.ry-lite .ProseMirror' : '.ry-editor .ProseMirror') && taA.style.display === '' && taA.value === '原稿' && ED.get('rbx') === null, 'v1.9.0 回滚 ' + tag + ':外框不残留、正文域还原且原内容没被改写');
     ok(on === 0 && form.submit === w.HTMLFormElement.prototype.submit, 'v1.9.0 回滚 ' + tag + ':表单上的 submit 监听已摘、原生 form.submit() 包装层已撤(此前留在页面上,之后表单每次提交都抛异常) ' + on);
     ok(residual().length === 0, 'v1.9.0 回滚 ' + tag + ':document / window 上没有漏摘的监听 ' + JSON.stringify(residual()));
     form.remove();
   }
   for (const lite of [false, true]) {
-    const ED = lite ? w.LRYEditorLite : w.LRYEditor;
+    const ED = lite ? w.RyEditorLite : w.RyEditor;
     const hB = doc.createElement('div'); doc.body.appendChild(hB);
     const B = ED.create({ mount: hB, textarea: lite ? 'bal_l' : 'bal_f', value: '<p>甲</p>' });
     await tick(60);
@@ -2014,7 +2027,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     let nativeCalls = 0; const spy = () => { nativeCalls++; };
     const protoSubmit = w.HTMLFormElement.prototype.submit;
     w.HTMLFormElement.prototype.submit = spy;
-    const L = w.LRYEditorLite.create({ mount: hL, textarea: 'lsub', value: '<p>旧</p>' });
+    const L = w.RyEditorLite.create({ mount: hL, textarea: 'lsub', value: '<p>旧</p>' });
     await tick();
     L.editor.commands.insertContent('新');
     form.submit();
@@ -2029,16 +2042,16 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     const hadLayer = w.layer;
     w.layer = undefined;
     I.toast('上传失败:<b>文件名</b>.txt', 'error');
-    const box = doc.querySelector('.lry-toast-box');
-    const el = box && box.querySelector('.lry-toast');
-    ok(!!el && el.textContent === '上传失败:<b>文件名</b>.txt' && !el.querySelector('b') && el.classList.contains('lry-toast-error') && box.parentNode === doc.body, 'v1.9.0 兜底提示条:按纯文本显示(不解析标签)、挂在 body 上 ' + JSON.stringify(el && el.textContent));
+    const box = doc.querySelector('.ry-toast-box');
+    const el = box && box.querySelector('.ry-toast');
+    ok(!!el && el.textContent === '上传失败:<b>文件名</b>.txt' && !el.querySelector('b') && el.classList.contains('ry-toast-error') && box.parentNode === doc.body, 'v1.9.0 兜底提示条:按纯文本显示(不解析标签)、挂在 body 上 ' + JSON.stringify(el && el.textContent));
     I.toast('已复制', 'success');
-    ok(doc.querySelectorAll('.lry-toast-box .lry-toast').length === 2 && doc.querySelectorAll('.lry-toast-box').length === 1, 'v1.9.0 兜底提示条:多条提示落在同一个容器里纵向堆叠');
+    ok(doc.querySelectorAll('.ry-toast-box .ry-toast').length === 2 && doc.querySelectorAll('.ry-toast-box').length === 1, 'v1.9.0 兜底提示条:多条提示落在同一个容器里纵向堆叠');
     await tick(2600);
-    const left = [...doc.querySelectorAll('.lry-toast-box .lry-toast')].map((x) => x.textContent);
+    const left = [...doc.querySelectorAll('.ry-toast-box .ry-toast')].map((x) => x.textContent);
     ok(JSON.stringify(left) === JSON.stringify(['上传失败:<b>文件名</b>.txt']), 'v1.9.0 兜底提示条:普通提示 2.2 秒后消失,错误提示留到 3.5 秒 ' + JSON.stringify(left));
     await tick(1300);
-    ok(!doc.querySelector('.lry-toast-box'), 'v1.9.0 兜底提示条:全部消失后容器一并撤掉');
+    ok(!doc.querySelector('.ry-toast-box'), 'v1.9.0 兜底提示条:全部消失后容器一并撤掉');
     w.layer = hadLayer;
   }
 }
@@ -2050,28 +2063,28 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
  * ==================================================================== */
 {
   const ver = (n) => JSON.parse(fs.readFileSync(new URL('../node_modules/' + n + '/package.json', import.meta.url), 'utf8')).version;
-  ok(w.LRYEditor.VERSION === PKG_VERSION && ver('@tiptap/core') === '3.35.2' && ver('prosemirror-view') === '1.44.3', 'v1.10.0 内核:Tiptap 3.35.2 / prosemirror-view 1.44.3(' + w.LRYEditor.VERSION + ' / ' + ver('@tiptap/core') + ' / ' + ver('prosemirror-view') + ')');
+  ok(w.RyEditor.VERSION === PKG_VERSION && ver('@tiptap/core') === '3.35.2' && ver('prosemirror-view') === '1.44.3', 'v1.10.0 内核:Tiptap 3.35.2 / prosemirror-view 1.44.3(' + w.RyEditor.VERSION + ' / ' + ver('@tiptap/core') + ' / ' + ver('prosemirror-view') + ')');
   ok(!fs.existsSync(new URL('../node_modules/lowlight/package.json', import.meta.url)) && !fs.existsSync(new URL('../node_modules/@tiptap/extension-highlight/package.json', import.meta.url)), 'v1.10.0 依赖:代码里早就不 import 的 lowlight / extension-highlight 已从依赖里去掉');
 
   /* 目录块实时预览(纯视图) */
-  const TOC = '<p class="lry-toc">[TOC]</p><h1>第一章</h1><p>正文</p><h2>小节</h2>';
+  const TOC = '<p class="ry-toc">[TOC]</p><h1>第一章</h1><p>正文</p><h2>小节</h2>';
   const T = mk('toc110', TOC, { autosave: false });
   await tick(40);
-  const items = () => [...T.wrapper.querySelectorAll('.lry-toc-item')].map((e) => e.textContent);
-  ok(JSON.stringify(items()) === JSON.stringify(['第一章', '小节']) && !!T.wrapper.querySelector('.lry-toc-box'), 'v1.10.0 目录预览:目录块里按层级列出标题(此前只是一行文字 [TOC]) ' + JSON.stringify(items()));
+  const items = () => [...T.wrapper.querySelectorAll('.ry-toc-item')].map((e) => e.textContent);
+  ok(JSON.stringify(items()) === JSON.stringify(['第一章', '小节']) && !!T.wrapper.querySelector('.ry-toc-box'), 'v1.10.0 目录预览:目录块里按层级列出标题(此前只是一行文字 [TOC]) ' + JSON.stringify(items()));
   ok(T.getContent() === TOC, 'v1.10.0 目录预览:存库内容原样');
-  T.editor.commands.setContent('<p class="lry-toc">[TOC]</p><p>没有标题</p>');
+  T.editor.commands.setContent('<p class="ry-toc">[TOC]</p><p>没有标题</p>');
   await tick(40);
-  ok((T.wrapper.querySelector('.lry-toc-empty') || {}).textContent === '（无标题）', 'v1.10.0 目录预览:没有标题时提示');
+  ok((T.wrapper.querySelector('.ry-toc-empty') || {}).textContent === '（无标题）', 'v1.10.0 目录预览:没有标题时提示');
   T.editor.commands.setContent(TOC);
   await tick(40);
-  const box0 = T.wrapper.querySelector('.lry-toc-box');
+  const box0 = T.wrapper.querySelector('.ry-toc-box');
   /* v1.10.4 起目录块是原子节点,只占 1 个位置:目录 0~1、<h1>第一章</h1> 1~6、正文段落 6~10(文字 7~9) */
   T.editor.view.dispatch(T.editor.state.tr.insertText('补充', 9, 9)); /* 在正文段落里打字 */
   await tick(40);
-  ok(box0 === T.wrapper.querySelector('.lry-toc-box'), 'v1.10.0 目录预览:正文里打字不重建预览控件');
+  ok(box0 === T.wrapper.querySelector('.ry-toc-box'), 'v1.10.0 目录预览:正文里打字不重建预览控件');
   /* v1.10.4(2026-12-13):目录块改成原子节点,条目的跳转放在 click 上(触摸屏也走得通),mousedown 不再触发 */
-  const item2 = T.wrapper.querySelectorAll('.lry-toc-item')[1];
+  const item2 = T.wrapper.querySelectorAll('.ry-toc-item')[1];
   item2.dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
   item2.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true }));
   ok(T.editor.state.selection.$from.parent.type.name === 'heading' && T.editor.state.selection.$from.parent.textContent === '小节', 'v1.10.0 目录预览:点条目把光标带到那个标题(位置按下标现取:正文里打过字后预览控件没重建,建条目时记的位置已经过时)');
@@ -2080,44 +2093,44 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   /* 代码块:主题按钮 / 换行开关;只读实例不出编辑入口 */
   const C = mk('code110', '<pre class="brush:js;">const a = 1;</pre>', { autosave: false });
   await tick(40);
-  const barC = () => [...C.wrapper.querySelectorAll('.lry-codebar > *')].map((e) => e.className).join('|');
-  ok(/lry-codebar-theme/.test(barC()) && C.wrapper.querySelector('button[aria-label="自动换行"]') && C.wrapper.querySelector('.lry-codebar-title'), 'v1.10.0 代码块顶栏:语言 / 文件名 / 主题 / 换行 ' + barC());
+  const barC = () => [...C.wrapper.querySelectorAll('.ry-codebar > *')].map((e) => e.className).join('|');
+  ok(/ry-codebar-theme/.test(barC()) && C.wrapper.querySelector('button[aria-label="自动换行"]') && C.wrapper.querySelector('.ry-codebar-title'), 'v1.10.0 代码块顶栏:语言 / 文件名 / 主题 / 换行 ' + barC());
   C.wrapper.querySelector('button[aria-label="自动换行"]').click();
   await tick(40);
-  ok(/lry-code-wrap/.test(C.getContent()) && /lry-code-wrap/.test(C.wrapper.querySelector('.lry-codebox').className), 'v1.10.0 换行开关:状态进存库内容的 class ' + C.getContent());
-  C.wrapper.querySelector('.lry-codebar-theme').click();
+  ok(/ry-code-wrap/.test(C.getContent()) && /ry-code-wrap/.test(C.wrapper.querySelector('.ry-codebox').className), 'v1.10.0 换行开关:状态进存库内容的 class ' + C.getContent());
+  C.wrapper.querySelector('.ry-codebar-theme').click();
   await tick(40);
-  ok(!!doc.querySelector('.lry-codetheme-pop') && /^站点默认/.test(doc.querySelector('.lry-codetheme-pop .lry-menu-item').textContent), 'v1.10.0 主题下拉:打开,首项是「站点默认」(调色板脚本没加载时只出这一项)');
-  doc.querySelector('.lry-codetheme-pop .lry-menu-item').click();
+  ok(!!doc.querySelector('.ry-codetheme-pop') && /^站点默认/.test(doc.querySelector('.ry-codetheme-pop .ry-menu-item').textContent), 'v1.10.0 主题下拉:打开,首项是「站点默认」(调色板脚本没加载时只出这一项)');
+  doc.querySelector('.ry-codetheme-pop .ry-menu-item').click();
   await tick(40);
-  ok(!doc.querySelector('.lry-codetheme-pop') && /brush:js/.test(C.getContent()), 'v1.10.0 主题下拉:选完收起,语言不变');
+  ok(!doc.querySelector('.ry-codetheme-pop') && /brush:js/.test(C.getContent()), 'v1.10.0 主题下拉:选完收起,语言不变');
   C.destroy();
   const R = mk('ro110', '<pre class="brush:js;">const a = 1;</pre>', { autosave: false, readonly: true });
   await tick(40);
-  const barR = () => [...R.wrapper.querySelectorAll('.lry-codebar > *')].map((e) => e.className).join('|');
-  ok(barR() === 'lry-codebar-lang lry-codebar-readonly|lry-codebar-spacer|lry-codebar-copy', 'v1.10.0 只读实例:代码块顶栏只留语言名与复制(此前一开始就带着的代码块照样画出文件名框 / 换行 / 主题) ' + barR());
+  const barR = () => [...R.wrapper.querySelectorAll('.ry-codebar > *')].map((e) => e.className).join('|');
+  ok(barR() === 'ry-codebar-lang ry-codebar-readonly|ry-codebar-spacer|ry-codebar-copy', 'v1.10.0 只读实例:代码块顶栏只留语言名与复制(此前一开始就带着的代码块照样画出文件名框 / 换行 / 主题) ' + barR());
   R.editor.setEditable(true);
-  ok(/lry-codebar-title/.test(barR()) && /lry-codebar-theme/.test(barR()), 'v1.10.0 运行中切回可编辑:编辑入口按原位放回 ' + barR());
+  ok(/ry-codebar-title/.test(barR()) && /ry-codebar-theme/.test(barR()), 'v1.10.0 运行中切回可编辑:编辑入口按原位放回 ' + barR());
   R.destroy();
 
   /* 可见性标记(contentMarks,可选) */
   const M = mk('mk110', '<p>[hide]回复可见[/hide]</p><p>只有结束[/login]</p>', { autosave: false, contentMarks: true });
   await tick(40);
-  ok(M.wrapper.querySelectorAll('.lry-mark-label').length === 1 && M.wrapper.querySelectorAll('.lry-mark-range').length === 1 && M.wrapper.querySelectorAll('.lry-mark-orphan').length === 1,
-    'v1.10.0 可见性标记:配对的标签挂徽标、圈住的文字铺底,没配对的标红 ' + M.wrapper.querySelector('.lry-mark-orphan').getAttribute('title'));
+  ok(M.wrapper.querySelectorAll('.ry-mark-label').length === 1 && M.wrapper.querySelectorAll('.ry-mark-range').length === 1 && M.wrapper.querySelectorAll('.ry-mark-orphan').length === 1,
+    'v1.10.0 可见性标记:配对的标签挂徽标、圈住的文字铺底,没配对的标红 ' + M.wrapper.querySelector('.ry-mark-orphan').getAttribute('title'));
   ok(M.getContent() === '<p>[hide]回复可见[/hide]</p><p>只有结束[/login]</p>', 'v1.10.0 可见性标记:不改正文');
   M.destroy();
   const M2 = mk('mk110b', '<p>[hide]x[/hide]</p>', { autosave: false });
   await tick(40);
-  ok(M2.wrapper.querySelectorAll('.lry-mark-tag, .lry-mark-label').length === 0, 'v1.10.0 可见性标记:没声明 contentMarks 的实例什么都不画');
+  ok(M2.wrapper.querySelectorAll('.ry-mark-tag, .ry-mark-label').length === 0, 'v1.10.0 可见性标记:没声明 contentMarks 的实例什么都不画');
   M2.destroy();
-  w.LRY_EDITOR_DEFAULTS = { contentMarks: true };
+  w.RY_EDITOR_DEFAULTS = { contentMarks: true };
   const M3 = mk('mk110c', '<p>[hide]x[/hide]</p>', { autosave: false });
   const M4 = mk('mk110d', '<p>[hide]x[/hide]</p>', { autosave: false, contentMarks: false });
   await tick(40);
-  ok(M3.wrapper.querySelectorAll('.lry-mark-label').length === 1 && M4.wrapper.querySelectorAll('.lry-mark-label').length === 0, 'v1.10.0 页面默认项 window.LRY_EDITOR_DEFAULTS:作为本页实例的默认配置,逐次调用的配置优先');
+  ok(M3.wrapper.querySelectorAll('.ry-mark-label').length === 1 && M4.wrapper.querySelectorAll('.ry-mark-label').length === 0, 'v1.10.0 页面默认项 window.RY_EDITOR_DEFAULTS:作为本页实例的默认配置,逐次调用的配置优先');
   M3.destroy(); M4.destroy();
-  delete w.LRY_EDITOR_DEFAULTS;
+  delete w.RY_EDITOR_DEFAULTS;
 
   /* 初值 0 / setContent(0) */
   const Z = mk('zero110', 0, { autosave: false });
@@ -2131,9 +2144,9 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   S.editor.view.dispatch(S.editor.state.tr.insertText('四五六', 4));
   await tick(40);
   ok(S._writingSession.added === 3 && S._writingSession.since > 0, 'v1.10.0 本次写作统计:新写 3 字、从落第一个字起计时');
-  S.wrapper.querySelector('.lry-wordcount').click();
+  S.wrapper.querySelector('.ry-wordcount').click();
   await tick(40);
-  ok(/本次新写/.test(doc.querySelector('.lry-stats-pop').textContent) && /\+3 字/.test(doc.querySelector('.lry-stats-pop').textContent), 'v1.10.0 统计面板里有「本次新写」');
+  ok(/本次新写/.test(doc.querySelector('.ry-stats-pop').textContent) && /\+3 字/.test(doc.querySelector('.ry-stats-pop').textContent), 'v1.10.0 统计面板里有「本次新写」');
   S.destroy();
 
   /* 源码栏快捷键 */
@@ -2141,7 +2154,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   await tick(40);
   await P.mdApi.toggle();
   await tick(200);
-  const taP = P.wrapper.querySelector('.lry-md-src');
+  const taP = P.wrapper.querySelector('.ry-md-src');
   ok(!!taP, 'v1.10.0 源码栏:进入分栏');
   if (taP) {
     const v0 = taP.value;
@@ -2166,7 +2179,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   await tick(40);
   F.wrapper.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }));
   await tick(60);
-  const qF = F.wrapper.querySelector('.lry-find-q'); const cF = F.wrapper.querySelector('.lry-find-count');
+  const qF = F.wrapper.querySelector('.ry-find-q'); const cF = F.wrapper.querySelector('.ry-find-count');
   qF.value = '甲'; qF.dispatchEvent(new w.Event('input', { bubbles: true }));
   await tick(40);
   const c0 = cF.textContent;
@@ -2185,7 +2198,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   /* 折叠板块:选区跨过隐藏内容再打字,先展开不删 */
   const H = mk('fold110', '<h2>标题甲</h2><p>秘密一</p><p>秘密二</p><h2>标题乙</h2><p>尾巴</p>', { autosave: false });
   await tick(40);
-  const I = w.LRYEditor._internals;
+  const I = w.RyEditor._internals;
   I.toggleHeadingFold(H.editor, 0);
   await tick(20);
   H.editor.commands.setTextSelection({ from: 3, to: H.editor.state.doc.content.size - 1 });
@@ -2201,20 +2214,20 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   Dst.editor.commands.setTextSelection(1);
   Dst.wrapper.querySelector('[data-cmd="link"]').click();
   await tick(60);
-  ok(!!doc.querySelector('.lry-dialog'), 'v1.10.0 销毁(前置):链接对话框开着');
+  ok(!!doc.querySelector('.ry-dialog'), 'v1.10.0 销毁(前置):链接对话框开着');
   Dst.destroy();
-  ok(!doc.querySelector('.lry-dialog'), 'v1.10.0 销毁:实例自己开着的对话框一并关掉(此前浮层留在页面上)');
+  ok(!doc.querySelector('.ry-dialog'), 'v1.10.0 销毁:实例自己开着的对话框一并关掉(此前浮层留在页面上)');
   await tick(80);
   /* 重命名页签的对话框(2026-12-13,v1.10.2 同步时补):1.10.0 那一站内给书签 / 重命名两个对话框各加了一行 owner,
      开源包只带过来了书签那一个;没有 owner 的对话框不随实例销毁关闭,「确定」后焦点也不交还编辑区 */
   { const TB = mk('dlg110b', TABS_HTML, { autosave: false });
     await tick(40);
     let tabsAt = -1;
-    TB.editor.state.doc.descendants((n, p) => { if (tabsAt < 0 && n.type.name === 'lryTabs') tabsAt = p; });
+    TB.editor.state.doc.descendants((n, p) => { if (tabsAt < 0 && n.type.name === 'ryTabs') tabsAt = p; });
     I.openRenameTabDialog(TB.editor, tabsAt, 0, '标签一');
-    ok(!!doc.querySelector('.lry-dialog'), 'v1.10.0 销毁(前置):重命名页签的对话框开着');
+    ok(!!doc.querySelector('.ry-dialog'), 'v1.10.0 销毁(前置):重命名页签的对话框开着');
     TB.destroy();
-    ok(!doc.querySelector('.lry-dialog'), 'v1.10.0 销毁(v1.10.2 同步时补):重命名页签的对话框同样随实例销毁关掉(1.10.0 同步时漏了 owner 这一行)');
+    ok(!doc.querySelector('.ry-dialog'), 'v1.10.0 销毁(v1.10.2 同步时补):重命名页签的对话框同样随实例销毁关掉(1.10.0 同步时漏了 owner 这一行)');
     await tick(80); }
 }
 
@@ -2226,12 +2239,12 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   x.Range.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 });
   x.Text.prototype.getBoundingClientRect = function () { return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }; };
   x.document.elementFromPoint = () => null;
-  const distSrc = fs.readFileSync(new URL('../dist/lry-editor.js', import.meta.url), 'utf8');
+  const distSrc = fs.readFileSync(new URL('../dist/ry-editor.js', import.meta.url), 'utf8');
   x.eval(distSrc);
-  const first = x.LRYEditor.create({ mount: x.document.querySelector('#h'), textarea: 'dup', value: '<p>甲</p>' });
+  const first = x.RyEditor.create({ mount: x.document.querySelector('#h'), textarea: 'dup', value: '<p>甲</p>' });
   await tick(40);
   x.eval(distSrc);
-  ok(x.LRYEditor.get('dup') === first && typeof x.LRYEditor.setAdapter === 'function' && typeof x.LRYEditor.create === 'function', 'v1.10.0 脚本引两次:全局入口不被第二份的空注册表替换,第一份里的实例仍取得到,适配器入口仍在');
+  ok(x.RyEditor.get('dup') === first && typeof x.RyEditor.setAdapter === 'function' && typeof x.RyEditor.create === 'function', 'v1.10.0 脚本引两次:全局入口不被第二份的空注册表替换,第一份里的实例仍取得到,适配器入口仍在');
   first.destroy();
   d2.window.close();
 }
@@ -2251,8 +2264,8 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   const isAll = (x) => { const s = x.editor.state.selection; return s.from === 0 && s.to === x.editor.state.doc.content.size; };
   const clickIn = (x, sel) => { const b = x.wrapper.querySelector(sel); if (!b) throw new Error('没有 ' + sel); b.click(); };
   const BM = '[data-cmd="insertunorderedlist"]', BC = '[data-cmd="insertunorderedlist:style"]', OC = '[data-cmd="insertorderedlist:style"]';
-  const panel = () => ({ on: [...doc.querySelectorAll('.lry-ls-pop .lry-ls-opt.lry-ls-on')].map((b) => b.title), start: (doc.querySelector('.lry-ls-pop .lry-ls-start') || {}).value || null });
-  const pick = (title) => { const b = doc.querySelector('.lry-ls-pop .lry-ls-opt[title="' + title + '"]'); if (!b) throw new Error('面板里没有 ' + title); b.click(); };
+  const panel = () => ({ on: [...doc.querySelectorAll('.ry-ls-pop .ry-ls-opt.ry-ls-on')].map((b) => b.title), start: (doc.querySelector('.ry-ls-pop .ry-ls-start') || {}).value || null });
+  const pick = (title) => { const b = doc.querySelector('.ry-ls-pop .ry-ls-opt[title="' + title + '"]'); if (!b) throw new Error('面板里没有 ' + title); b.click(); };
   ok(typeof I.listsInRange === 'function', 'v1.10.1 _internals.listsInRange 已导出');
   /* 用户报的步骤:全选 → 做成列表 → 点小箭头选样式 */
   ctrlA(L1);
@@ -2262,7 +2275,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   clickIn(L1, BC);
   ok(panel().on.join() === '实心圆', 'v1.10.1 列表样式:全选时面板照样高亮当前符号(此前不高亮)');
   pick('方块');
-  ok(htmlOf(L1) === '<ul class="lry-list-square"><li><p>aaa</p></li><li><p>bbb</p></li></ul>', 'v1.10.1 列表样式:全选后选样式,列表保住并套上样式(此前被拆回段落)(' + htmlOf(L1) + ')');
+  ok(htmlOf(L1) === '<ul class="ry-list-square"><li><p>aaa</p></li><li><p>bbb</p></li></ul>', 'v1.10.1 列表样式:全选后选样式,列表保住并套上样式(此前被拆回段落)(' + htmlOf(L1) + ')');
   ok(!w.__toasts.some((t) => /请把光标放到要设置的内容上/.test(t)), 'v1.10.1 列表样式:没有"请把光标放到要设置的内容上"的报错');
   /* 文稿本身就是列表:全选后选样式 */
   L1.editor.commands.setContent('<ul><li><p>甲</p></li><li><p>乙</p></li></ul>');
@@ -2270,14 +2283,14 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   clickIn(L1, BC);
   L1.editor.view.dom.blur(); /* 用鼠标点工具栏时焦点落在小箭头按钮上 */
   pick('空心圆');
-  ok(htmlOf(L1) === '<ul class="lry-list-circle"><li><p>甲</p></li><li><p>乙</p></li></ul>', 'v1.10.1 列表样式:现成的列表全选后选样式,列表保住(此前直接被拆回段落)(' + htmlOf(L1) + ')');
+  ok(htmlOf(L1) === '<ul class="ry-list-circle"><li><p>甲</p></li><li><p>乙</p></li></ul>', 'v1.10.1 列表样式:现成的列表全选后选样式,列表保住(此前直接被拆回段落)(' + htmlOf(L1) + ')');
   ok(doc.activeElement === L1.editor.view.dom, 'v1.10.1 列表样式:选完样式焦点交还编辑区(此前留在工具栏按钮上,选完按 Ctrl+Z、打字都没反应)');
   /* 列表夹在段落之间:只给列表换样式 */
   L1.editor.commands.setContent('<p>头</p><ul><li><p>甲</p></li></ul><p>尾</p>');
   ctrlA(L1);
   clickIn(L1, BC);
   pick('短横线');
-  ok(htmlOf(L1) === '<p>头</p><ul class="lry-list-dash"><li><p>甲</p></li></ul><p>尾</p>', 'v1.10.1 列表样式:混合文稿全选只换列表的样式,段落不动(此前整篇被套进一个新列表)(' + htmlOf(L1) + ')');
+  ok(htmlOf(L1) === '<p>头</p><ul class="ry-list-dash"><li><p>甲</p></li></ul><p>尾</p>', 'v1.10.1 列表样式:混合文稿全选只换列表的样式,段落不动(此前整篇被套进一个新列表)(' + htmlOf(L1) + ')');
   /* 有序列表:当前序号样式与起始编号 */
   L1.editor.commands.setContent('<ol start="4" type="a" style="list-style-type: lower-alpha;"><li><p>甲</p></li></ol>');
   ctrlA(L1);
@@ -2290,7 +2303,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   ctrlA(L1);
   clickIn(L1, BC);
   pick('方块');
-  ok(htmlOf(L1) === '<ul class="lry-list-square"><li><p>aaa</p></li><li><p>bbb</p></li></ul>', 'v1.10.1 列表样式:全选纯段落直接选样式,转出的列表带上了样式(此前样式没套上,还报错)(' + htmlOf(L1) + ')');
+  ok(htmlOf(L1) === '<ul class="ry-list-square"><li><p>aaa</p></li><li><p>bbb</p></li></ul>', 'v1.10.1 列表样式:全选纯段落直接选样式,转出的列表带上了样式(此前样式没套上,还报错)(' + htmlOf(L1) + ')');
   L1.destroy();
   await tick(60);
 
@@ -2349,7 +2362,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   /* ---- 自动保存的草稿键:页面身份 = 路径 + 查询串(后台各页面路径相同、靠查询串区分时不再串) ---- */
   const pk1101 = typeof I.pageKey === 'function' ? I.pageKey() : null;
   ok(pk1101 === '/', 'v1.10.1 _internals.pageKey:页面身份 = 路径 + 查询串(' + pk1101 + ')');
-  const distSrc1101 = fs.readFileSync(new URL('../dist/lry-editor.js', import.meta.url), 'utf8');
+  const distSrc1101 = fs.readFileSync(new URL('../dist/ry-editor.js', import.meta.url), 'utf8');
   const win1101 = (url) => {
     const d = new JSDOM('<body><form><div id="h"></div></form></body>', { runScripts: 'outside-only', pretendToBeVisual: true, url });
     const x = d.window;
@@ -2362,36 +2375,36 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   /* 在 A 页改一笔(或折叠一个标题板块)、离开页面前落盘;本地存储原样带到 B 页(同一个浏览器)再开编辑器 */
   const carry1101 = async (urlA, urlB, fold) => {
     const a = win1101(urlA);
-    const ia = a.LRYEditor.create({ mount: a.document.querySelector('#h'), textarea: 'content', value: fold ? FOLD1101 : '<p>文章甲</p>' });
+    const ia = a.RyEditor.create({ mount: a.document.querySelector('#h'), textarea: 'content', value: fold ? FOLD1101 : '<p>文章甲</p>' });
     await tick(60);
-    if (fold) { ia.wrapper.querySelector('.lry-hfold').click(); await tick(80); }
+    if (fold) { ia.wrapper.querySelector('.ry-hfold').click(); await tick(80); }
     else { ia.editor.commands.insertContent('未提交的改动'); a.dispatchEvent(new a.Event('pagehide')); }
     await tick(80);
     const store = {};
     Object.keys(a.localStorage).forEach((k) => { store[k] = a.localStorage.getItem(k); });
     const b = win1101(urlB);
     Object.keys(store).forEach((k) => b.localStorage.setItem(k, store[k]));
-    const ib = b.LRYEditor.create({ mount: b.document.querySelector('#h'), textarea: 'content', value: fold ? FOLD1101 : '<p>文章乙</p>' });
+    const ib = b.RyEditor.create({ mount: b.document.querySelector('#h'), textarea: 'content', value: fold ? FOLD1101 : '<p>文章乙</p>' });
     await tick(120);
     const out = {
       keysA: Object.keys(store).sort(),
-      bar: !!b.document.querySelector('.lry-autosave-bar'),
-      hist: (b.document.querySelector('.lry-status-btn[title^="查看/恢复"]') || {}).textContent || '',
-      hidden: ib.wrapper.querySelectorAll('.lry-node-hidden').length
+      bar: !!b.document.querySelector('.ry-autosave-bar'),
+      hist: (b.document.querySelector('.ry-status-btn[title^="查看/恢复"]') || {}).textContent || '',
+      hidden: ib.wrapper.querySelectorAll('.ry-node-hidden').length
     };
     ia.destroy(); ib.destroy();
     a.close(); b.close();
     return out;
   };
   { const r = await carry1101('http://localhost/index.php?m=content&c=index&a=edit&catid=6&id=1', 'http://localhost/index.php?m=content&c=index&a=edit&catid=6&id=2');
-    ok(r.keysA.join().indexOf('lry-autosave-/index.php?m=content&c=index&a=edit&catid=6&id=1-content') === 0, 'v1.10.1 草稿键带上查询串(' + JSON.stringify(r.keysA) + ')');
+    ok(r.keysA.join().indexOf('ry-autosave-/index.php?m=content&c=index&a=edit&catid=6&id=1-content') === 0, 'v1.10.1 草稿键带上查询串(' + JSON.stringify(r.keysA) + ')');
     ok(!r.bar && r.hist === '历史版本', 'v1.10.1 路径相同、查询串不同的两个编辑页:不再弹出上一篇的恢复条,历史版本也不串(此前各编辑页共用一份草稿)'); }
   { const r = await carry1101('http://localhost/index.php?m=content&c=index&a=edit&id=1', 'http://localhost/index.php?m=content&c=index&a=add&catid=6');
     ok(!r.bar, 'v1.10.1「添加内容」页不再弹出编辑页的恢复条'); }
   { const r = await carry1101('http://localhost/a/edit.html', 'http://localhost/a/edit.html');
-    ok(r.keysA.join() === 'lry-autosave-/a/edit.html-content,lry-autosave-/a/edit.html-content-snaps' && r.bar, 'v1.10.1 (护栏)没有查询串的页面:键与 1.10.0 相同,同一页重新打开恢复条照常出现 ' + JSON.stringify(r)); }
+    ok(r.keysA.join() === 'ry-autosave-/a/edit.html-content,ry-autosave-/a/edit.html-content-snaps' && r.bar, 'v1.10.1 (护栏)没有查询串的页面:键与 1.10.0 相同,同一页重新打开恢复条照常出现 ' + JSON.stringify(r)); }
   { const r = await carry1101('http://localhost/index.php?m=content&c=index&a=edit&id=1', 'http://localhost/index.php?m=content&c=index&a=edit&id=2', true);
-    ok(r.keysA.filter((k) => /lry-hfold-/.test(k)).join() === 'lry-hfold-/index.php?m=content&c=index&a=edit&id=1-content' && r.hidden === 0, 'v1.10.1 标题折叠记录的键同样带上查询串,另一篇不会被上一篇的记录折叠 ' + JSON.stringify(r)); }
+    ok(r.keysA.filter((k) => /ry-hfold-/.test(k)).join() === 'ry-hfold-/index.php?m=content&c=index&a=edit&id=1-content' && r.hidden === 0, 'v1.10.1 标题折叠记录的键同样带上查询串,另一篇不会被上一篇的记录折叠 ' + JSON.stringify(r)); }
 }
 
 
@@ -2414,7 +2427,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   /* ---------- 本段专用小工具(v27 前缀,不与套件既有名字冲突) ---------- */
   const v27host = doc.createElement('div');
   doc.body.appendChild(v27host);
-  const v27mk = (name, value, opts) => w.LRYEditor.create(Object.assign({ mount: v27host, textarea: name, value, wordCount: false, autosave: false }, opts || {}));
+  const v27mk = (name, value, opts) => w.RyEditor.create(Object.assign({ mount: v27host, textarea: name, value, wordCount: false, autosave: false }, opts || {}));
   const v27rep = (s, n) => s.repeat(n);
   const v27ms = (fn) => { const t = process.hrtime.bigint(); fn(); return Number(process.hrtime.bigint() - t) / 1e6; };
   const v27J = (x) => { try { return JSON.stringify(x); } catch (e) { return 'ERR'; } };
@@ -2468,18 +2481,32 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     const v27rng = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
     const v27pick = (r, a) => a[Math.floor(r() * a.length)];
     const v27A1 = ['<', '>', '/', ':', '"', "'", 'a', 'B', '1', '_', '-', '+', '.', ' ', '\n', '=', 'h', 't', 'p', '(', ')', '!', '[', ']', '\\', '|', '*', '`', '#', '$', '{', '}', '%', '中'];
-    const v27PIECES = ['<div>', '</div>', '<div class="x">', '<p>', '</p>', '<span class="lry-math">', '</span>', '<br>', '<br/>', '<a title="', 'x>', 'a<b c\n', '<div\n', '<!--', '-->', '**x**', '$a$', '==y==', '[t](u)', '![a](b)', '`c`', '<http://x>', '<a href="q">', '</a>', '\n\n', ' ', 'text', '<pre>', '</pre>', '<table>', '<ul>', '<li>', '</li>', '\\[a$$b\\]', '$$', '<!-- ', ' -->', '<x y="z>', '<td>', '</p>'];
+    /* 片段表里的行内公式 span 用更名前的类名 lry-math:这批输入与下面 md2html / html2md 两个哈希都是 2026-12-12 按 v1.10.1 的产物钉的,
+       当天类名就是 lry-math。2026-12-15 编辑器更名(ry-math)时不能把输入与哈希一起机械改名(那样就不"同修复前"了):
+       输入照旧、输出按 v27ToPreRename() 映射回更名前的名字再求哈希,与修复前的原哈希比。
+       顺带这就成了 Markdown 内核兼容路径的常驻用例:更名前导出的 .md / 存量正文走 markdownToHtml / htmlToMarkdown,公式不丢、不被转义 */
+    const v27MATH_OLD = '<span class="lry-math">';
+    const v27MATH_NEW = '<span class="ry-math">';
+    const v27PIECES = ['<div>', '</div>', '<div class="x">', '<p>', '</p>', v27MATH_OLD, '</span>', '<br>', '<br/>', '<a title="', 'x>', 'a<b c\n', '<div\n', '<!--', '-->', '**x**', '$a$', '==y==', '[t](u)', '![a](b)', '`c`', '<http://x>', '<a href="q">', '</a>', '\n\n', ' ', 'text', '<pre>', '</pre>', '<table>', '<ul>', '<li>', '</li>', '\\[a$$b\\]', '$$', '<!-- ', ' -->', '<x y="z>', '<td>', '</p>'];
     const v27GOLDEN = {
-      md2html: '77edfab85f33e210', html2md: 'd7d363e0f53975d1', detectKind: 'a875479f8024aeab', layoutKind: '116b532c8e4543fa',
+      /* md2html / html2md 是 2026-12-12 钉的原值(输入、输出都是更名前的 lry-math);*New 是更名后新名字输入的值(2026-12-15) */
+      md2html: '77edfab85f33e210', html2md: 'd7d363e0f53975d1', md2htmlNew: '996d92afa8e28128', html2mdNew: 'b45a296677055a77',
+      detectKind: 'a875479f8024aeab', layoutKind: '116b532c8e4543fa',
       decodeLabel: '89310974816ed228', decodeText: '89310974816ed228', readMindNode: '2d0a9287969ce5ad', encodeNote: '7b185747282efc81',
       encodeLabel: '8d288bb2e6f55797', flow: '6e05e8f15c177f05', tidy: 'e52a323b2012f4e4'
     };
-    const v27Inputs = () => {
+    /* 输出里的契约名映射回更名前(与 src/contract/legacy.js 升级的方向正好相反;只认契约名,别的 ry- 串不动) */
+    const v27ToPreRename = (s) => String(s)
+      .replace(/(?<![A-Za-z])ry-(?=(?:toc|code|math|mermaid|fold|cols?|status|filecard|task|tabs?|tabpane|bookmark|fn|footnotes|pagebreak|card|alert|list-|highlight|h-|rendered|mmd-))/g, 'lry-')
+      .replace(/_ry_content_page_/g, '_lry_content_page_')
+      .replace(/data-ry-(?=(?:theme|rendered|fold-bound|tabs-bound|pagebreak)\b)/g, 'data-lry-');
+    const v27Inputs = (mathPiece) => {
+      const pieces = mathPiece ? v27PIECES.map((p) => (p === v27MATH_OLD ? mathPiece : p)) : v27PIECES;
       const r = v27rng(20261212); const md = [];
       for (let i = 0; i < 1500; i++) {
         let s = '';
         if (i % 2) { const len = 1 + Math.floor(r() * 12); for (let j = 0; j < len; j++) s += v27pick(r, v27A1); }
-        else { const len = 1 + Math.floor(r() * 7); for (let j = 0; j < len; j++) s += v27pick(r, v27PIECES); }
+        else { const len = 1 + Math.floor(r() * 7); for (let j = 0; j < len; j++) s += v27pick(r, pieces); }
         md.push(s);
       }
       const v27D1 = ['%', '{', '}', '\n', ' ', 'a', '-', ':', ';', '#', '<', '>', '/', '"', "'", '=', 'i', 'c', 'o', 'n', 'f', '(', ')', '_', '1', '中', '\\', '!', '`', 'x', 'y', 'z', '~', '[', ']', '|'];
@@ -2493,10 +2520,15 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       }
       return { md, diag };
     };
-    const v27run = (list, fn) => { const h = v27sha1('sha1'); for (const s of list) { let o; try { o = v27J(fn(s)); } catch (e) { o = 'ERR ' + e.message; } h.update(o + '\n'); } return h.digest('hex').slice(0, 16); };
+    const v27run = (list, fn, post) => { const h = v27sha1('sha1'); for (const s of list) { let o; try { o = v27J(post ? post(fn(s)) : fn(s)); } catch (e) { o = 'ERR ' + e.message; } h.update(o + '\n'); } return h.digest('hex').slice(0, 16); };
     const G = v27Inputs();
-    v27eq(v27run(G.md, (s) => I.markdownToHtml(s, { rich: true })), v27GOLDEN.md2html, 'v1.10.2 M-2.1 markdownToHtml:标签保护 / HTML 块摘取 / lry-math 保护 / showdown hashHTMLSpans 与递归配对,1500 条随机输入逐字节同修复前(基线也过:护栏型)');
-    v27eq(v27run(G.md, (s) => I.htmlToMarkdown(s, { rich: true })), v27GOLDEN.html2md, 'v1.10.2 M-2.2 htmlToMarkdown 同上(基线也过:护栏型)');
+    const GN = v27Inputs(v27MATH_NEW);
+    const md2html = (s) => I.markdownToHtml(s, { rich: true });
+    const html2md = (s) => I.htmlToMarkdown(s, { rich: true });
+    v27eq(v27run(G.md, md2html, v27ToPreRename), v27GOLDEN.md2html, 'v1.10.2 M-2.1 markdownToHtml:标签保护 / HTML 块摘取 / 行内公式保护 / showdown hashHTMLSpans 与递归配对,1500 条随机输入(公式 span 是更名前的 lry-math)逐字节同修复前(基线也过:护栏型;输出按更名前的名字计)');
+    v27eq(v27run(G.md, html2md, v27ToPreRename), v27GOLDEN.html2md, 'v1.10.2 M-2.2 htmlToMarkdown 同上(基线也过:护栏型)');
+    v27eq([v27run(GN.md, md2html), v27run(GN.md, html2md)], [v27GOLDEN.md2htmlNew, v27GOLDEN.html2mdNew], 'v1.10.2 M-2.2b 新名字的输入(现行契约 ry-math):两个哈希与 2026-12-15 更名时钉住的值一致');
+    v27eq([v27run(GN.md, md2html, v27ToPreRename), v27run(GN.md, html2md, v27ToPreRename)], [v27GOLDEN.md2html, v27GOLDEN.html2md], 'v1.10.2 M-2.2c 同一批输入只是公式 span 的类名新旧不同,输出映射到同一套名字后逐字相同(更名前导出的 .md / 存量正文走 Markdown 内核:公式不丢、不被转义)');
     for (const k of ['detectKind', 'layoutKind', 'decodeLabel', 'decodeText', 'readMindNode', 'encodeNote', 'encodeLabel']) {
       v27eq(v27run(G.diag, (s) => I[k](s)), v27GOLDEN[k], 'v1.10.2 M-2.3 ' + k + ':1500 条随机输入逐字节同修复前(基线也过:护栏型)');
     }
@@ -2548,13 +2580,13 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
 
   /* ---- M-6. 块级公式里连着两个 $ ---- */
   {
-    const src = '<p class="lry-math lry-math-block">\\[a$$b\\]</p>';
+    const src = '<p class="ry-math ry-math-block">\\[a$$b\\]</p>';
     const md1 = I.htmlToMarkdown(src, { rich: true });
     const html1 = I.markdownToHtml(md1, { rich: true });
-    v27eq(md1, '<p class="lry-math-block">\\[a$$b\\]</p>\n', 'v1.10.2 M-6.1 公式里带 $$ 的块:按存储形态 HTML 导出(此前写成 $$ … $$,第一对 $$ 在 a 之后就闭合了)');
-    v27eq(html1, '<p class="lry-math-block">\\[a$$b\\]</p>', 'v1.10.2 M-6.2 回灌回来还是同一个块公式(此前被撕成 "<span class=\\"lry-math\\">\\[a\\]</span>b<br>$$")');
+    v27eq(md1, '<p class="ry-math-block">\\[a$$b\\]</p>\n', 'v1.10.2 M-6.1 公式里带 $$ 的块:按存储形态 HTML 导出(此前写成 $$ … $$,第一对 $$ 在 a 之后就闭合了)');
+    v27eq(html1, '<p class="ry-math-block">\\[a$$b\\]</p>', 'v1.10.2 M-6.2 回灌回来还是同一个块公式(此前被撕成 "<span class=\\"ry-math\\">\\[a\\]</span>b<br>$$")');
     v27eq(I.htmlToMarkdown(html1, { rich: true }), md1, 'v1.10.2 M-6.3 再导一次结果相同(幂等)');
-    v27eq(I.htmlToMarkdown('<p class="lry-math lry-math-block">\\[x^2 + \\frac{1}{2}\\]</p>', { rich: true }), '$$\nx^2 + \\frac{1}{2}\n$$\n', 'v1.10.2 M-6.4 (基线也过:护栏型)普通块公式照旧导出成 $$ 块');
+    v27eq(I.htmlToMarkdown('<p class="ry-math ry-math-block">\\[x^2 + \\frac{1}{2}\\]</p>', { rich: true }), '$$\nx^2 + \\frac{1}{2}\n$$\n', 'v1.10.2 M-6.4 (基线也过:护栏型)普通块公式照旧导出成 $$ 块');
   }
 
   /* ---- M-7. .md 导入:病态长串的防线 ---- */
@@ -2566,7 +2598,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     await tick(120);
     await instImp.mdApi.importDialog();
     await tick(300);
-    const taImp = doc.querySelector('.lry-dialog textarea');
+    const taImp = doc.querySelector('.ry-dialog textarea');
     ok(!!taImp, 'v1.10.2 M-7.4 (前置)导入对话框已打开');
     if (taImp) {
       const beforeImp = taImp.value;
@@ -2619,10 +2651,10 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   /* ---- D-4. 剪贴板与 linkStyle ---- */
   {
     const pay = { v: 1, kind: 'flow', nodes: [{ id: 'A', label: 'a', styleRest: 'stroke:#333\n direction LR' }], edges: [] };
-    const a = I.decodeClipboard('%% lry-copy v1\n%% ' + JSON.stringify(pay));
+    const a = I.decodeClipboard('%% ry-copy v1\n%% ' + JSON.stringify(pay));
     ok(a && a.nodes[0].styleRest !== 'stroke:#333\n direction LR', 'v1.10.2 D-4.1 styleRest 里带换行:不再原样收下(此前等于往流程图源码里插任意一条语句): ' + v27J(a && a.nodes[0]));
     const pay2 = { v: 1, kind: 'flow', nodes: [{ id: 'A', label: 'a', styleRest: 'stroke:#333 stroke-width:2px' }], edges: [] };
-    const b = I.decodeClipboard('%% lry-copy v1\n%% ' + JSON.stringify(pay2));
+    const b = I.decodeClipboard('%% ry-copy v1\n%% ' + JSON.stringify(pay2));
     v27eq(b && b.nodes[0].styleRest, 'stroke:#333 stroke-width:2px', 'v1.10.2 D-4.2 (基线也过:护栏型)正常的 styleRest 原样保留');
     const m = I.parseFlow('graph TD\n  A --> B\n  B --> C\n  linkStyle 0 1 stroke:red');
     I.flowRemoveNode(m.model, 'C');
@@ -2707,7 +2739,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
           v27PasteEv(inst, e);
           await tick(320);
           const before = v27pmStrip(inst.getContent());
-          const chip = doc.querySelector('.lry-paste-opt');
+          const chip = doc.querySelector('.ry-paste-opt');
           const btn = chip && [...chip.querySelectorAll('button')].find((x) => x.textContent === '仅保留文本');
           if (!btn) { noChip.push(hn + ' × ' + en); continue; }
           btn.click();
@@ -2741,7 +2773,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
         i.editor.commands.setTextSelection(v27pmCursor(i.editor.state.doc, { anchor, at }));
         v27PasteEv(i, data);
         await tick(650); /* ProseMirror 历史把 500ms 内相邻的改动并成一步:隔开,才能单独撤销"重贴"这一笔 */
-        const chip2 = doc.querySelector('.lry-paste-opt');
+        const chip2 = doc.querySelector('.ry-paste-opt');
         const b = chip2 && [...chip2.querySelectorAll('button')].find((x) => x.textContent === '仅保留文本');
         const before2 = i.getContent();
         if (b) b.click();
@@ -2773,7 +2805,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
         await tick(650);
         const landed = v27pmStrip(i.getContent());
         ok(/贴二<\/span><span style="color: green;">旧后<\/span><\/li><\/ul>/.test(landed), 'v1.10.2 PP-4.1 (前置)贴入后:光标后面的旧文字被并进了列表的最后一项: ' + landed);
-        const chip3 = doc.querySelector('.lry-paste-opt');
+        const chip3 = doc.querySelector('.ry-paste-opt');
         const b = chip3 && [...chip3.querySelectorAll('button')].find((x) => x.textContent === '清除文字样式');
         if (b) b.click();
         await tick(90);
@@ -2798,7 +2830,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     taK.name = 'v27_k_a';
     v27kForm.appendChild(v27kHost); v27kForm.appendChild(taK);
     doc.body.appendChild(v27kForm);
-    const instK = w.LRYEditor.create({ mount: v27kHost, textarea: 'v27_k_a', value: '<p>甲</p>', autosave: false, wordCount: false });
+    const instK = w.RyEditor.create({ mount: v27kHost, textarea: 'v27_k_a', value: '<p>甲</p>', autosave: false, wordCount: false });
     let thrown = null;
     instK.editor.on('destroy', () => { throw new Error('destroy 监听抛错'); });
     const v27origErr = w.console.error;
@@ -2806,9 +2838,9 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     try { instK.destroy(); } catch (e) { thrown = e; }
     w.console.error = v27origErr;
     ok(!thrown, 'v1.10.2 K-1.1 destroy():某个 destroy 监听抛错时不向外抛(此前异常冒出来,后面的清理全不跑): ' + (thrown && thrown.message));
-    ok(!v27kHost.querySelector('.lry-editor'), 'v1.10.2 K-1.2 外框已从页面上撤掉');
+    ok(!v27kHost.querySelector('.ry-editor'), 'v1.10.2 K-1.2 外框已从页面上撤掉');
     ok(taK.style.display === '', 'v1.10.2 K-1.3 正文域恢复可见(此前一直是隐藏的): ' + v27J(taK.style.display));
-    ok(w.LRYEditor.get('v27_k_a') == null, 'v1.10.2 K-1.4 实例已从表里摘掉(此前 LRYEditor.get() 一直拿到这个已销毁的实例): ' + typeof w.LRYEditor.get('v27_k_a'));
+    ok(w.RyEditor.get('v27_k_a') == null, 'v1.10.2 K-1.4 实例已从表里摘掉(此前 RyEditor.get() 一直拿到这个已销毁的实例): ' + typeof w.RyEditor.get('v27_k_a'));
     v27kForm.remove();
   }
 
@@ -2823,11 +2855,11 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   /* ---- K-3. 配置对象、字段名、lite 的入参 ---- */
   {
     const o = { mount: v27host, textarea: 'v27_k_c', autosave: false };
-    const instC = w.LRYEditor.create(o);
+    const instC = w.RyEditor.create(o);
     v27eq(Object.keys(o), ['mount', 'textarea', 'autosave'], 'v1.10.2 K-3.1 create() 不再往调用方的配置对象上加字段(此前多出 _compressCfg)');
     instC.destroy();
     let err32 = null, i32 = null;
-    try { i32 = w.LRYEditor.create({ mount: v27host, textarea: 'a\nb"c', autosave: false, wordCount: false }); } catch (e) { err32 = e; }
+    try { i32 = w.RyEditor.create({ mount: v27host, textarea: 'a\nb"c', autosave: false, wordCount: false }); } catch (e) { err32 = e; }
     ok(!err32 && !!i32, 'v1.10.2 K-3.2 字段名里带换行 / 引号:不再抛 "Invalid selector"(此前 create 直接失败): ' + (err32 && err32.message));
     if (i32) i32.destroy();
     const v27kForm2 = doc.createElement('form');
@@ -2835,15 +2867,15 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     taXY.name = 'x\ny'; taXY.value = '<p>原</p>';
     v27kForm2.appendChild(taXY); doc.body.appendChild(v27kForm2);
     let i33 = null, err33 = null;
-    try { i33 = w.LRYEditor.create({ mount: v27host, textarea: 'x\ny', autosave: false, wordCount: false }); } catch (e) { err33 = e; }
+    try { i33 = w.RyEditor.create({ mount: v27host, textarea: 'x\ny', autosave: false, wordCount: false }); } catch (e) { err33 = e; }
     ok(!err33 && i33 && i33.getContent() === '<p>原</p>', 'v1.10.2 K-3.3 页面上有同名字段:按名字找到并用上它的内容 ' + (err33 && err33.message));
     if (i33) i33.destroy();
     v27kForm2.remove();
     let err34 = null;
-    try { w.LRYEditorLite.create(5); } catch (e) { err34 = e; }
+    try { w.RyEditorLite.create(5); } catch (e) { err34 = e; }
     ok(!!err34 && /create 需要传入配置对象/.test(String(err34 && err34.message)), 'v1.10.2 K-3.4 lite create(5):一句看得懂的 Error(此前是 "Cannot read properties of undefined"): ' + (err34 && err34.message));
     const lo = { mount: v27host, textarea: 'v27_k_lite' };
-    const li = w.LRYEditorLite.create(lo);
+    const li = w.RyEditorLite.create(lo);
     v27eq(Object.keys(lo), ['mount', 'textarea'], 'v1.10.2 K-3.5 lite create() 不改调用方的配置对象');
     li.destroy();
     await tick(40);
@@ -2855,8 +2887,8 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     const taD = doc.createElement('textarea');
     taD.name = 'v27_k_d'; taD.style.display = 'inline-block'; taD.setAttribute('required', '');
     v27kForm3.appendChild(taD); doc.body.appendChild(v27kForm3);
-    const aD = w.LRYEditor.create({ mount: v27host, textarea: 'v27_k_d', autosave: false, wordCount: false });
-    const bD = w.LRYEditor.create({ mount: v27host, textarea: 'v27_k_d', autosave: false, wordCount: false });
+    const aD = w.RyEditor.create({ mount: v27host, textarea: 'v27_k_d', autosave: false, wordCount: false });
+    const bD = w.RyEditor.create({ mount: v27host, textarea: 'v27_k_d', autosave: false, wordCount: false });
     aD.destroy();
     ok(taD.style.display === 'none' && !taD.hasAttribute('required'), 'v1.10.2 K-4.1 先销毁一个:另一个还在用,正文域保持隐藏、不把 required 加回去');
     bD.destroy();
@@ -2931,16 +2963,16 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     /* ---- L-2. 块上的类名按单个类名过白名单 ----
        目录的例子按 v1.10.4 的口径改写(目录块从 1.10.4 起是独立节点,内容正好是 [TOC] 的才认领;
        其余带前置类名的当正文、类名摘掉) */
-    ed.commands.setContent('<p class="intro lry-fn-def">甲</p><p class="theme-x foo">乙</p><p class="plain">丙</p>');
-    v27eq(instL.getContent(), '<p class="lry-fn-def">甲</p><p class="theme-x">乙</p><p>丙</p>', 'v1.10.2 L-2.1 class="intro lry-fn-def":编辑器自己的类名保住(此前要求整个 class 以 lry- / theme- 开头,这一串整个丢掉);白名单外的类名照旧不收: ' + instL.getContent());
-    ed.commands.setContent('<p class="intro lry-toc">[TOC]</p><p class="intro lry-toc">甲</p>');
-    v27eq(instL.getContent(), '<p class="lry-toc">[TOC]</p><p>甲</p>', 'v1.10.2 L-2.1b 同样带前置类名的目录:内容正好是 [TOC] 的认成目录块(由目录节点优先认领),不是的当正文、类名摘掉: ' + instL.getContent());
+    ed.commands.setContent('<p class="intro ry-fn-def">甲</p><p class="theme-x foo">乙</p><p class="plain">丙</p>');
+    v27eq(instL.getContent(), '<p class="ry-fn-def">甲</p><p class="theme-x">乙</p><p>丙</p>', 'v1.10.2 L-2.1 class="intro ry-fn-def":编辑器自己的类名保住(此前要求整个 class 以 ry- / theme- 开头,这一串整个丢掉);白名单外的类名照旧不收: ' + instL.getContent());
+    ed.commands.setContent('<p class="intro ry-toc">[TOC]</p><p class="intro ry-toc">甲</p>');
+    v27eq(instL.getContent(), '<p class="ry-toc">[TOC]</p><p>甲</p>', 'v1.10.2 L-2.1b 同样带前置类名的目录:内容正好是 [TOC] 的认成目录块(由目录节点优先认领),不是的当正文、类名摘掉: ' + instL.getContent());
 
     /* ---- L-3. 导出时地址补全认单引号 ---- */
-    const prevBase = w.LRY_EDITOR_EXPORT_BASE;
-    w.LRY_EDITOR_EXPORT_BASE = 'https://x.com';
+    const prevBase = w.RY_EDITOR_EXPORT_BASE;
+    w.RY_EDITOR_EXPORT_BASE = 'https://x.com';
     v27eq(I.absoluteUrls("<a href='/x?a=1'>a</a><img src=\"/y.png\"><a href=\"//cdn/z\">z</a>"), '<a href="https://x.com/x?a=1">a</a><img src="https://x.com/y.png"><a href="//cdn/z">z</a>', 'v1.10.2 L-3.1 单引号、双引号写法的站内地址都补成绝对地址;协议相对地址不动(此前单引号的不补)');
-    if (prevBase === undefined) delete w.LRY_EDITOR_EXPORT_BASE; else w.LRY_EDITOR_EXPORT_BASE = prevBase;
+    if (prevBase === undefined) delete w.RY_EDITOR_EXPORT_BASE; else w.RY_EDITOR_EXPORT_BASE = prevBase;
 
     /* ---- L-4. 有没有内容的统一口径 ---- */
     v27eq([I.htmlHasContent('<p></p>'), I.htmlHasContent('<p> </p><p>&nbsp;<br></p>'), I.htmlHasContent('<p><img src="/x.png"></p>'), I.htmlHasContent('<table><tbody><tr><td><p></p></td></tr></tbody></table>'), I.htmlHasContent('<p>字</p>')],
@@ -2967,10 +2999,14 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
    * =================================================================== */
   {
     const instV = v27mk('v27_ver', '<p>v</p>');
-    v27eq([w.LRYEditor.VERSION, instV.version], [PKG_VERSION, PKG_VERSION], 'v1.10.2 V2 完整版全局 VERSION 与实例 version 都跟随 package.json(不写死版本号)');
+    v27eq([w.RyEditor.VERSION, instV.version], [PKG_VERSION, PKG_VERSION], 'v1.10.2 V2 完整版全局 VERSION 与实例 version 都跟随 package.json(不写死版本号)');
     instV.destroy();
     const v27baseSrc = fs.readFileSync(new URL('../src/md/base.js', import.meta.url), 'utf8');
-    v27eq((/ASSET_VERSION = '([^']+)'/.exec(v27baseSrc) || [])[1], PKG_VERSION, 'v1.10.2 V9 src/md/base.js 的 ASSET_VERSION 与 package.json 一致(三方库缓存串的事实源,不写死)');
+    /* 2.0 起版本号只有一个事实源 src/version.js(此前写在 package.json、src/index.js、src/lite.js、src/md/base.js 四处) */
+    const v27verSrc = fs.readFileSync(new URL('../src/version.js', import.meta.url), 'utf8');
+    v27eq((/export const VERSION = '([^']+)'/.exec(v27verSrc) || [])[1], PKG_VERSION, 'v1.10.2 V9 版本号的事实源 src/version.js 的 VERSION 与 package.json 一致(不写死版本号;主版 / 留言版 / 按需分块都从它取)');
+    v27eq(/import \{ VERSION \} from '\.\.\/version\.js';/.test(v27baseSrc) && /export const ASSET_VERSION = VERSION;/.test(v27baseSrc), true,
+      'v1.10.2 V9 src/md/base.js 的 ASSET_VERSION(三方库缓存串的事实源)取自 src/version.js,不再另写一份');
     await tick(40);
   }
 }
@@ -3011,9 +3047,9 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       b.click();
       return b;
     };
-    const f27Ok = () => doc.querySelector('.lry-dialog .lry-btn-primary');
-    const f27Cancel = () => doc.querySelector('.lry-dialog .lry-btn:not(.lry-btn-primary)');
-    const f27CloseDlg = async () => { [...doc.querySelectorAll('.lry-dialog-x')].forEach((b) => b.click()); await tick(200); };
+    const f27Ok = () => doc.querySelector('.ry-dialog .ry-btn-primary');
+    const f27Cancel = () => doc.querySelector('.ry-dialog .ry-btn:not(.ry-btn-primary)');
+    const f27CloseDlg = async () => { [...doc.querySelectorAll('.ry-dialog-x')].forEach((b) => b.click()); await tick(200); };
     const f27NoWarn = (tag) => {
       ok(f27Warns.length === 0, 'v1.10.2 ' + tag + ':全程没有 ProseMirror 选区警告' + (f27Warns.length ? ':' + JSON.stringify(f27Warns.slice(0, 2)) : ''));
       f27Warns.length = 0;
@@ -3031,15 +3067,15 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       f27DlgI.editor.commands.setTextSelection({ from: 1, to: 3 });
       f27Click(f27DlgI, 'link');
       await tick(130); /* 等 50ms 的「焦点入框」定时器 */
-      ok(!!doc.querySelector('.lry-dialog') && /lry-input/.test(f27Where(f27DlgI)), 'v1.10.2 焦点归还:D1 (前置)链接对话框打开、焦点在输入框里(' + f27Where(f27DlgI) + ')');
-      doc.querySelectorAll('.lry-dialog input')[0].value = 'https://a.example/';
+      ok(!!doc.querySelector('.ry-dialog') && /ry-input/.test(f27Where(f27DlgI)), 'v1.10.2 焦点归还:D1 (前置)链接对话框打开、焦点在输入框里(' + f27Where(f27DlgI) + ')');
+      doc.querySelectorAll('.ry-dialog input')[0].value = 'https://a.example/';
       f27Ok().focus();
       f27Ok().click();
       await tick(60); /* 等 10ms 的关闭收尾定时器 */
       ok(f27Where(f27DlgI) === 'editor', 'v1.10.2 焦点归还:D1 点「确定」后焦点在编辑区(此前 10ms 的还原定时器把焦点盖回工具栏「链接」按钮上,接着打字没反应、按空格会重开对话框)');
       ok(/<a [^>]*href="https:\/\/a\.example\/"/.test(f27DlgI.editor.getHTML()), 'v1.10.2 焦点归还:D1 (前置)链接已写入:' + f27DlgI.editor.getHTML());
       await tick(200);
-      ok(!doc.querySelector('.lry-dialog-overlay'), 'v1.10.2 焦点归还:D1 (护栏)对话框已收起');
+      ok(!doc.querySelector('.ry-dialog-overlay'), 'v1.10.2 焦点归还:D1 (护栏)对话框已收起');
     }
     /* D-2 / D-3 取消 / Esc:焦点还原到触发元素(旧行为,保持) */
     {
@@ -3067,7 +3103,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       f27Ok().focus();
       f27Ok().click(); /* 地址留空 → 提示并保持打开 */
       await tick(40);
-      ok(!!doc.querySelector('.lry-dialog-overlay') && w.__toasts.some((t) => /请填写链接地址/.test(t)), 'v1.10.2 焦点归还:D4 (前置)空地址点「确定」:对话框保持打开并提示');
+      ok(!!doc.querySelector('.ry-dialog-overlay') && w.__toasts.some((t) => /请填写链接地址/.test(t)), 'v1.10.2 焦点归还:D4 (前置)空地址点「确定」:对话框保持打开并提示');
       ok(doc.activeElement === f27Ok(), 'v1.10.2 焦点归还:D4 (护栏)校验失败时焦点仍在「确定」按钮上(没有提前跳走)');
       esc(doc.activeElement);
       await tick(60);
@@ -3081,7 +3117,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       f27DlgI.editor.commands.setTextSelection(3);
       f27Click(f27DlgI, 'insertimage');
       await tick(180);
-      const f27UrlIn = [...doc.querySelectorAll('.lry-dialog input')].find((i) => i.placeholder && /uploads|https/.test(i.placeholder));
+      const f27UrlIn = [...doc.querySelectorAll('.ry-dialog input')].find((i) => i.placeholder && /uploads|https/.test(i.placeholder));
       ok(!!f27UrlIn, 'v1.10.2 焦点归还:D5 (前置)图片对话框打开、找到地址输入框');
       f27UrlIn.value = '/uploads/v27f.png';
       f27Ok().click();
@@ -3096,7 +3132,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       f27DlgI.editor.commands.setTextSelection(7);
       f27Click(f27DlgI, 'edittable');
       await tick(130);
-      ok(!!doc.querySelector('.lry-dialog'), 'v1.10.2 焦点归还:D6 (前置)表格属性对话框打开');
+      ok(!!doc.querySelector('.ry-dialog'), 'v1.10.2 焦点归还:D6 (前置)表格属性对话框打开');
       f27Ok().click();
       await tick(60);
       ok(f27Where(f27DlgI) === 'editor', 'v1.10.2 焦点归还:D6 表格属性「确定」后焦点在编辑区(此前回到「表格属性」按钮)');
@@ -3109,7 +3145,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       f27DlgI.editor.commands.setTextSelection(3);
       f27Click(f27DlgI, 'anchor');
       await tick(130);
-      doc.querySelector('.lry-dialog input').value = 'sec1';
+      doc.querySelector('.ry-dialog input').value = 'sec1';
       f27Ok().click();
       await tick(60);
       ok(f27Where(f27DlgI) === 'editor', 'v1.10.2 焦点归还:D7 锚点「确定」后焦点在编辑区(此前回到「锚点」按钮;归还统一在关闭逻辑里做,不依赖每个 onOk 自己 focus)');
@@ -3125,7 +3161,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       ok(f27RoI.editor.isEditable === false, 'v1.10.2 焦点归还:D8 (前置)实例是只读的');
       f27Click(f27RoI, 'source');
       await tick(130);
-      ok(!doc.querySelector('.lry-dialog .lry-btn-primary'), 'v1.10.2 焦点归还:D8 (前置·护栏)只读实例的源码对话框没有「确定」,只有「关闭」');
+      ok(!doc.querySelector('.ry-dialog .ry-btn-primary'), 'v1.10.2 焦点归还:D8 (前置·护栏)只读实例的源码对话框没有「确定」,只有「关闭」');
       f27Cancel().click();
       await tick(60);
       ok(f27Where(f27RoI) === '源码', 'v1.10.2 焦点归还:D8 (护栏)只读实例关对话框后焦点还原到触发按钮,编辑区不抢焦点(' + f27Where(f27RoI) + ')');
@@ -3216,20 +3252,20 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     f27AtI.editor.commands.setTextSelection(1);
     f27Click(f27AtI, 'autotypeset');
     await tick(80);
-    let f27Panel = doc.querySelector('.lry-autotypeset');
+    let f27Panel = doc.querySelector('.ry-autotypeset');
     ok(!!f27Panel, 'v1.10.2 焦点归还:A1 (前置)自动排版面板打开');
-    let f27RunBtn = f27Panel.querySelector('.lry-btn-primary');
+    let f27RunBtn = f27Panel.querySelector('.ry-btn-primary');
     f27RunBtn.focus();
     f27RunBtn.click();
     await tick(60);
     ok(f27Where(f27AtI) === 'editor', 'v1.10.2 焦点归还:A1 执行完焦点在编辑区(此前面板一关焦点掉到 body,接着打字没反应)');
-    ok(!doc.querySelector('.lry-autotypeset'), 'v1.10.2 焦点归还:A1 (护栏)面板已收起');
+    ok(!doc.querySelector('.ry-autotypeset'), 'v1.10.2 焦点归还:A1 (护栏)面板已收起');
     ok(f27AtI.editor.getHTML() === '<p>甲乙</p>', 'v1.10.2 焦点归还:A1 (前置)空段落已删:' + f27AtI.editor.getHTML());
     ok(w.__toasts.some((t) => /排版完成/.test(t)), 'v1.10.2 焦点归还:A1 (前置)提示排版完成');
     /* A-2 没活干(已是规范排版):焦点同样回编辑区 */
     f27Click(f27AtI, 'autotypeset');
     await tick(80);
-    f27RunBtn = doc.querySelector('.lry-autotypeset .lry-btn-primary');
+    f27RunBtn = doc.querySelector('.ry-autotypeset .ry-btn-primary');
     ok(!!f27RunBtn, 'v1.10.2 焦点归还:A2 (前置)面板重新打开');
     f27RunBtn.focus();
     f27RunBtn.click();
@@ -3246,8 +3282,8 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     const f27WmI = mk('v27f_wm', '<p>甲乙</p>', { autosave: false, toolbar: [['focusmode']] });
     await tick(120);
     const f27Pick = async (nth) => {
-      const pop = doc.querySelector('.lry-writing-pop');
-      const item = pop && pop.querySelectorAll('.lry-menu-item')[nth];
+      const pop = doc.querySelector('.ry-writing-pop');
+      const item = pop && pop.querySelectorAll('.ry-menu-item')[nth];
       if (!item) throw new Error('菜单项不存在 #' + nth);
       item.focus(); /* 键盘用户 Tab 到菜单项再回车的路径 */
       item.click();
@@ -3255,12 +3291,12 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     };
     f27Click(f27WmI, 'focusmode');
     await tick(80);
-    let f27Pop = doc.querySelector('.lry-writing-pop');
-    ok(!!f27Pop && f27Pop.querySelectorAll('.lry-menu-item').length === 2, 'v1.10.2 焦点归还:W1 (前置)菜单打开,两项:专注模式 / 打字机模式');
+    let f27Pop = doc.querySelector('.ry-writing-pop');
+    ok(!!f27Pop && f27Pop.querySelectorAll('.ry-menu-item').length === 2, 'v1.10.2 焦点归还:W1 (前置)菜单打开,两项:专注模式 / 打字机模式');
     await f27Pick(0);
     ok(f27Where(f27WmI) === 'editor', 'v1.10.2 焦点归还:W1 选完「专注模式」焦点在编辑区(此前掉到 body)');
-    ok(!doc.querySelector('.lry-writing-pop'), 'v1.10.2 焦点归还:W1 (护栏)菜单随之收起(本菜单没有「保持开着继续选」的交互)');
-    ok(f27WmI.writingApi.isFocus() && f27WmI.wrapper.classList.contains('lry-focus-mode'), 'v1.10.2 焦点归还:W1 (前置)专注模式已开启');
+    ok(!doc.querySelector('.ry-writing-pop'), 'v1.10.2 焦点归还:W1 (护栏)菜单随之收起(本菜单没有「保持开着继续选」的交互)');
+    ok(f27WmI.writingApi.isFocus() && f27WmI.wrapper.classList.contains('ry-focus-mode'), 'v1.10.2 焦点归还:W1 (前置)专注模式已开启');
     f27Click(f27WmI, 'focusmode');
     await tick(80);
     await f27Pick(1);
@@ -3274,7 +3310,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     f27Click(f27WmI, 'focusmode');
     await tick(80);
     await f27Pick(0);
-    ok(f27Where(f27WmI) === 'editor' && !f27WmI.writingApi.isFocus() && !f27WmI.wrapper.classList.contains('lry-focus-mode'), 'v1.10.2 焦点归还:W3 关「专注模式」后焦点在编辑区且模式已关');
+    ok(f27Where(f27WmI) === 'editor' && !f27WmI.writingApi.isFocus() && !f27WmI.wrapper.classList.contains('ry-focus-mode'), 'v1.10.2 焦点归还:W3 关「专注模式」后焦点在编辑区且模式已关');
     /* W-4 F8/F9 快捷键路径不受影响(焦点本就在编辑区) */
     f27WmI.editor.view.dom.focus();
     f27WmI.editor.view.dom.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'F8', bubbles: true, cancelable: true }));
@@ -3301,19 +3337,19 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     /* 对代码块顶栏语言按钮的属性操作计数(全量刷顶栏必走它) */
     let f27Bars = 0;
     const f27SetA = w.Element.prototype.setAttribute, f27RmA = w.Element.prototype.removeAttribute;
-    w.Element.prototype.setAttribute = function (n, v) { if (this.classList && this.classList.contains('lry-codebar-lang')) f27Bars++; return f27SetA.call(this, n, v); };
-    w.Element.prototype.removeAttribute = function (n) { if (this.classList && this.classList.contains('lry-codebar-lang')) f27Bars++; return f27RmA.call(this, n); };
+    w.Element.prototype.setAttribute = function (n, v) { if (this.classList && this.classList.contains('ry-codebar-lang')) f27Bars++; return f27SetA.call(this, n, v); };
+    w.Element.prototype.removeAttribute = function (n) { if (this.classList && this.classList.contains('ry-codebar-lang')) f27Bars++; return f27RmA.call(this, n); };
     f27Bars = 0;
     f27CbI.editor.commands.insertContentAt(f27CbEnd(), '身'); /* 改动点在两个代码块之后,与它们无关 */
     await tick(80);
     ok(f27Bars === 0, 'v1.10.2 功能:C1 与代码块无关的事务不再全量刷每个代码块的顶栏(此前 2 个代码块各刷一遍 = 2;实测 ' + f27Bars + ')');
     f27CbI.editor.setEditable(false);
     await tick(80);
-    ok(doc.querySelectorAll('.lry-codebar-title').length === 0, 'v1.10.2 功能:C2 (护栏)setEditable(false) 后两个顶栏都摘掉文件名框');
-    ok([...doc.querySelectorAll('.lry-codebar-lang')].every((b) => b.classList.contains('lry-codebar-readonly')), 'v1.10.2 功能:C2 (护栏)语言按钮带上只读类');
+    ok(doc.querySelectorAll('.ry-codebar-title').length === 0, 'v1.10.2 功能:C2 (护栏)setEditable(false) 后两个顶栏都摘掉文件名框');
+    ok([...doc.querySelectorAll('.ry-codebar-lang')].every((b) => b.classList.contains('ry-codebar-readonly')), 'v1.10.2 功能:C2 (护栏)语言按钮带上只读类');
     f27CbI.editor.setEditable(true);
     await tick(80);
-    ok(doc.querySelectorAll('.lry-codebar-title').length === 2, 'v1.10.2 功能:C2 (护栏)恢复可编辑后文件名框回到两个顶栏');
+    ok(doc.querySelectorAll('.ry-codebar-title').length === 2, 'v1.10.2 功能:C2 (护栏)恢复可编辑后文件名框回到两个顶栏');
     /* 删掉一个代码块:被销毁的节点视图把监听摘掉 */
     f27CbI.editor.view.dispatch(f27CbI.editor.state.tr.delete(0, 3));
     await tick(80);
@@ -3331,21 +3367,21 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
      * 编辑器功能 · M:画板块——只读状态跟随 setEditable,无关事务不重装
      * ============================================================= */
     toasts();
-    const f27MmI = mk('v27f_mm', '<pre class="lry-mermaid">graph TD\n  A[开始] --&gt; B[结束]</pre>', { autosave: false });
+    const f27MmI = mk('v27f_mm', '<pre class="ry-mermaid">graph TD\n  A[开始] --&gt; B[结束]</pre>', { autosave: false });
     await tick(200);
-    const f27Dbox = () => doc.querySelector('.lry-diagram');
-    const f27Note = () => { const n = f27Dbox() && f27Dbox().querySelector('.lry-diagram-note'); return n ? n.textContent : ''; };
-    ok(!!f27Dbox().__lryCanvas, 'v1.10.2 功能:M0 (前置)创建后流程图有可视化画布');
+    const f27Dbox = () => doc.querySelector('.ry-diagram');
+    const f27Note = () => { const n = f27Dbox() && f27Dbox().querySelector('.ry-diagram-note'); return n ? n.textContent : ''; };
+    ok(!!f27Dbox().__ryCanvas, 'v1.10.2 功能:M0 (前置)创建后流程图有可视化画布');
     f27MmI.editor.setEditable(false);
     await tick(150);
-    ok(f27Dbox().classList.contains('lry-diagram-ro'), 'v1.10.2 功能:M1 setEditable(false) 后画板挂上只读类(此前不跟随,只读类一直不在)');
-    ok(!f27Dbox().__lryCanvas, 'v1.10.2 功能:M1 setEditable(false) 后收掉可视化画布(画布能改文档,此前照常留着)');
+    ok(f27Dbox().classList.contains('ry-diagram-ro'), 'v1.10.2 功能:M1 setEditable(false) 后画板挂上只读类(此前不跟随,只读类一直不在)');
+    ok(!f27Dbox().__ryCanvas, 'v1.10.2 功能:M1 setEditable(false) 后收掉可视化画布(画布能改文档,此前照常留着)');
     const f27Del = [...f27Dbox().querySelectorAll('button')].find((b) => b.title === '删除画板');
     ok(!!f27Del && f27Del.disabled === true, 'v1.10.2 功能:M1 setEditable(false) 后顶栏编辑按钮禁用(此前删除画板仍可点)');
     f27MmI.editor.setEditable(true);
     await tick(150);
-    ok(!f27Dbox().classList.contains('lry-diagram-ro'), 'v1.10.2 功能:M2 (护栏)恢复可编辑后只读类摘掉');
-    ok(!!f27Dbox().__lryCanvas, 'v1.10.2 功能:M2 (护栏)恢复可编辑后画布重建,流程图回到可视化');
+    ok(!f27Dbox().classList.contains('ry-diagram-ro'), 'v1.10.2 功能:M2 (护栏)恢复可编辑后只读类摘掉');
+    ok(!!f27Dbox().__ryCanvas, 'v1.10.2 功能:M2 (护栏)恢复可编辑后画布重建,流程图回到可视化');
     f27MmI.destroy();
     await tick(60);
     /* 与可编辑性无关的事务不得重装画板块:监听的可编辑性初值留空时,创建后的第一笔事务
@@ -3353,19 +3389,19 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
        标记清零,源码模式里那句说明随之消失。这里从「页面刚建好是别的正文」起手,走表单回填那条真实路径 */
     const f27Mm2I = mk('v27f_mm2', '<p>已有正文</p>', { autosave: false });
     await tick(200);
-    f27Mm2I.editor.commands.setContent('<p>a</p><pre class="lry-mermaid">mindmap\n  root\n    `**粗体**`</pre>');
+    f27Mm2I.editor.commands.setContent('<p>a</p><pre class="ry-mermaid">mindmap\n  root\n    `**粗体**`</pre>');
     await tick(200);
-    ok(f27Dbox() && f27Dbox().classList.contains('lry-diagram-mode-source') && /不支持在图上编辑/.test(f27Note()), 'v1.10.2 功能:M4 (前置)表单回填进来一张含 Markdown 字符串的思维导图:落到源码模式并说明原因(' + f27Note().slice(0, 22) + '…)');
+    ok(f27Dbox() && f27Dbox().classList.contains('ry-diagram-mode-source') && /不支持在图上编辑/.test(f27Note()), 'v1.10.2 功能:M4 (前置)表单回填进来一张含 Markdown 字符串的思维导图:落到源码模式并说明原因(' + f27Note().slice(0, 22) + '…)');
     ok(/不支持在图上编辑/.test(f27Note()), 'v1.10.2 功能:M5 回填后的第一笔事务没有把说明清掉(此前监听初值留空,第一笔事务就重装)');
     f27Mm2I.editor.commands.insertContentAt(0, '首段');
     await tick(150);
-    ok(/不支持在图上编辑/.test(f27Note()) && f27Dbox().classList.contains('lry-diagram-mode-source') && doc.querySelectorAll('.lry-diagram').length === 1, 'v1.10.2 功能:M6 与画板无关的事务(在别处插一段)之后,说明还在、画板块还是同一个');
+    ok(/不支持在图上编辑/.test(f27Note()) && f27Dbox().classList.contains('ry-diagram-mode-source') && doc.querySelectorAll('.ry-diagram').length === 1, 'v1.10.2 功能:M6 与画板无关的事务(在别处插一段)之后,说明还在、画板块还是同一个');
     f27Mm2I.editor.setEditable(false);
     await tick(150);
-    ok(f27Dbox().classList.contains('lry-diagram-ro') && /不支持在图上编辑/.test(f27Note()), 'v1.10.2 功能:M7 源码模式里切只读:只读类挂上,说明仍在(不重装)');
+    ok(f27Dbox().classList.contains('ry-diagram-ro') && /不支持在图上编辑/.test(f27Note()), 'v1.10.2 功能:M7 源码模式里切只读:只读类挂上,说明仍在(不重装)');
     f27Mm2I.editor.setEditable(true);
     await tick(150);
-    ok(!f27Dbox().classList.contains('lry-diagram-ro') && /不支持在图上编辑/.test(f27Note()), 'v1.10.2 功能:M8 恢复可编辑后只读类摘掉,说明仍在');
+    ok(!f27Dbox().classList.contains('ry-diagram-ro') && /不支持在图上编辑/.test(f27Note()), 'v1.10.2 功能:M8 恢复可编辑后只读类摘掉,说明仍在');
     f27NoWarn('功能:M');
     f27Mm2I.destroy();
     await tick(60);
@@ -3374,7 +3410,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
      * 编辑器功能 · F:脚注——光标在脚注定义区里插脚注,引用落到正文
      * ============================================================= */
     toasts();
-    const f27FnI = mk('v27f_fn', '<p>正文甲</p><div class="lry-footnotes"><p class="lry-fn-def"><sup class="lry-fn-label">1</sup> 定义一</p></div>', { autosave: false });
+    const f27FnI = mk('v27f_fn', '<p>正文甲</p><div class="ry-footnotes"><p class="ry-fn-def"><sup class="ry-fn-label">1</sup> 定义一</p></div>', { autosave: false });
     await tick(150);
     let f27DefEnd = -1;
     f27FnI.editor.state.doc.descendants((n, p) => { if (f27DefEnd < 0 && n.isText && n.text === ' 定义一') f27DefEnd = p + n.nodeSize; });
@@ -3383,11 +3419,11 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     await tick(80);
     {
       const f27Html = f27FnI.editor.getHTML();
-      const f27BoxAt = f27Html.indexOf('<div class="lry-footnotes">');
-      const f27SupAt = f27Html.indexOf('<sup class="lry-fn">2</sup>');
+      const f27BoxAt = f27Html.indexOf('<div class="ry-footnotes">');
+      const f27SupAt = f27Html.indexOf('<sup class="ry-fn">2</sup>');
       ok(f27SupAt >= 0 && f27SupAt < f27BoxAt, 'v1.10.2 功能:F1 光标在脚注定义区里插脚注:引用 sup 落在正文里(此前 sup 被写进脚注容器自己)');
-      ok(/<p>正文甲<sup class="lry-fn">2<\/sup><\/p>/.test(f27Html), 'v1.10.2 功能:F1 引用落在正文最后一个正文块(「正文甲」)的末尾');
-      ok(f27BoxAt >= 0 && /<sup class="lry-fn-label">2<\/sup>/.test(f27Html.slice(f27BoxAt)), 'v1.10.2 功能:F2 (护栏)定义行照常追加进脚注区,编号一致');
+      ok(/<p>正文甲<sup class="ry-fn">2<\/sup><\/p>/.test(f27Html), 'v1.10.2 功能:F1 引用落在正文最后一个正文块(「正文甲」)的末尾');
+      ok(f27BoxAt >= 0 && /<sup class="ry-fn-label">2<\/sup>/.test(f27Html.slice(f27BoxAt)), 'v1.10.2 功能:F2 (护栏)定义行照常追加进脚注区,编号一致');
       ok(w.__toasts.some((t) => /脚注定义区/.test(t)), 'v1.10.2 功能:F3 有「光标在脚注定义区」的提示(此前静默插错位置)');
     }
     /* 对照:光标在正文里时行为不变 */
@@ -3397,7 +3433,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     f27FnI.editor.commands.setTextSelection(f27BodyEnd);
     I.insertFootnote(f27FnI.editor);
     await tick(80);
-    ok(/<p>正文甲<sup class="lry-fn">3<\/sup>/.test(f27FnI.editor.getHTML()), 'v1.10.2 功能:F4 (护栏)光标在正文里时引用照常插在光标处(不预设 F1 那次引用 2 的位置):' + f27FnI.editor.getHTML().slice(0, 80));
+    ok(/<p>正文甲<sup class="ry-fn">3<\/sup>/.test(f27FnI.editor.getHTML()), 'v1.10.2 功能:F4 (护栏)光标在正文里时引用照常插在光标处(不预设 F1 那次引用 2 的位置):' + f27FnI.editor.getHTML().slice(0, 80));
     ok(w.__toasts.filter((t) => /脚注定义区/.test(t)).length === 0, 'v1.10.2 功能:F4 (护栏)光标在正文里时不给「定义区」提示');
     f27NoWarn('功能:F');
     f27FnI.destroy();
@@ -3506,11 +3542,11 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       f27AiImpl = impl;
       f27AiI.aiApi.open();
       await tick(60);
-      const btn = [...doc.querySelectorAll('.lry-dialog button')].find((b) => b.textContent.trim() === label);
+      const btn = [...doc.querySelectorAll('.ry-dialog button')].find((b) => b.textContent.trim() === label);
       if (!btn) throw new Error('面板里没有「' + label + '」按钮');
       btn.click();
       await tick(300);
-      const outEl = doc.querySelector('.lry-ai-output');
+      const outEl = doc.querySelector('.ry-ai-output');
       const text = outEl ? outEl.textContent : null;
       await f27CloseDlg();
       return text;
@@ -3540,7 +3576,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     toasts();
     const f27RhI = mk('v27f_rh', '<p>第一段</p><p>第二段</p>', { autosave: false });
     await tick(150);
-    const f27Handles = () => [...f27RhI.wrapper.querySelectorAll('.lry-row-handle:not(.lry-next-add)')];
+    const f27Handles = () => [...f27RhI.wrapper.querySelectorAll('.ry-row-handle:not(.ry-next-add)')];
     const f27Row2End = () => f27RhI.editor.state.doc.content.size - 1;
     const f27Menu2 = async () => {
       const h2 = f27Handles()[1];
@@ -3549,8 +3585,8 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       await tick(80);
     };
     const f27Item = async (label) => {
-      const item = [...doc.querySelectorAll('.lry-row-menu .lry-menu-item')].find((b) => {
-        const t = b.querySelector('.lry-menu-text');
+      const item = [...doc.querySelectorAll('.ry-row-menu .ry-menu-item')].find((b) => {
+        const t = b.querySelector('.ry-menu-text');
         return t && t.textContent === label;
       });
       if (!item) throw new Error('菜单里没有「' + label + '」');
@@ -3562,13 +3598,13 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     await f27Menu2();
     await f27Item('图片');
     ok(f27RhI.editor.state.selection.from === f27Row2End(), 'v1.10.2 功能:R1 点第二行的「图片」:光标先落到被点的那一行末尾再开对话框(此前停在第一段,图片将插到第一段)');
-    ok(!!doc.querySelector('.lry-dialog'), 'v1.10.2 功能:R1 (护栏)图片对话框照常打开');
+    ok(!!doc.querySelector('.ry-dialog'), 'v1.10.2 功能:R1 (护栏)图片对话框照常打开');
     await f27CloseDlg();
     f27RhI.editor.commands.setTextSelection(2);
     await f27Menu2();
     await f27Item('附件卡');
     ok(f27RhI.editor.state.selection.from === f27Row2End(), 'v1.10.2 功能:R2 点「附件卡」:光标落到被点的那一行(此前停在第一段)');
-    ok(!!doc.querySelector('.lry-dialog'), 'v1.10.2 功能:R2 (护栏)附件对话框照常打开');
+    ok(!!doc.querySelector('.ry-dialog'), 'v1.10.2 功能:R2 (护栏)附件对话框照常打开');
     await f27CloseDlg();
     f27RhI.editor.commands.setTextSelection(2);
     await f27Menu2();
@@ -3579,7 +3615,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     await f27Menu2();
     await f27Item('表情');
     await tick(80);
-    const f27Emoji = doc.querySelector('.lry-emoji');
+    const f27Emoji = doc.querySelector('.ry-emoji');
     ok(!!f27Emoji, 'v1.10.2 功能:R4 (前置)表情面板打开');
     if (f27Emoji) f27Emoji.click();
     await tick(120);
@@ -3633,7 +3669,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     }
     f27P2I.destroy();
     await tick(60);
-    /* P3 开「粘贴时自动排版」:粘贴后有带 lryPasteKeep 的排版事务改文档,浮条区间跟着映射,
+    /* P3 开「粘贴时自动排版」:粘贴后有带 ryPasteKeep 的排版事务改文档,浮条区间跟着映射,
        看旧格式会不会在这种映射漂移里被清进去(审计疑似的另一条路径) */
     const f27P3I = mk('v27f_p3', '<p><span style="color: ' + f27RED + ';">旧字</span></p>', { autosave: false, autoTypeset: { paste: true } });
     await tick(150);
@@ -3649,7 +3685,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       if (chipBtn('清除文字样式')) chipBtn('清除文字样式').click();
       await tick(260);
       const f27H3 = f27P3I.editor.getHTML();
-      ok(f27H3.indexOf(f27RED) >= 0, 'v1.10.2 功能:P3 排版事务(带 lryPasteKeep)把区间往回映射后,旧红色仍不被清(护栏):' + f27H3);
+      ok(f27H3.indexOf(f27RED) >= 0, 'v1.10.2 功能:P3 排版事务(带 ryPasteKeep)把区间往回映射后,旧红色仍不被清(护栏):' + f27H3);
     }
     f27P3I.destroy();
     await tick(60);
@@ -3658,10 +3694,10 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     /* 本段收尾:监听 / 桩 / 浮层 / 实例 / 本地存储全部还原,不影响后续段落 */
     w.console.warn = f27OrigWarn;
     globalThis.fetch = f27RealFetch;
-    [...doc.querySelectorAll('.lry-dialog-x')].forEach((b) => b.click());
+    [...doc.querySelectorAll('.ry-dialog-x')].forEach((b) => b.click());
     doc.dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-    [...w.LRYEditor.instances.keys()].filter((k) => /^v27f_/.test(k)).forEach((k) => {
-      const x = w.LRYEditor.get(k);
+    [...w.RyEditor.instances.keys()].filter((k) => /^v27f_/.test(k)).forEach((k) => {
+      const x = w.RyEditor.get(k);
       if (x) { try { x.destroy(); } catch (e) { /* 已销毁 */ } }
     });
     Object.keys(w.localStorage).filter((k) => k.indexOf('v27f_') >= 0).forEach((k) => w.localStorage.removeItem(k));
@@ -3740,10 +3776,10 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     ok(gTxt.indexOf('showdown v ' + SD_BUILD) === 4 && gTxt.length < 130000,
       'v1.10.3 showdown B7 全局脚本的文件头标着维护版版本 ' + SD_BUILD + '(体积 ' + gTxt.length + ' 字节)');
     ok(eTxt.indexOf('showdown v ' + SD_BUILD) === 4, 'v1.10.3 showdown B8 ES 模块产物的文件头也标着 ' + SD_BUILD + '(' + eTxt.length + ' 字节)');
-    ok(sdV29.lryBuild === SD_BUILD, 'v1.10.3 showdown B9 加载后 showdown.lryBuild === \'' + SD_BUILD + '\'(实际 ' + SD_J(sdV29.lryBuild) + ')');
+    ok(sdV29.ryBuild === SD_BUILD, 'v1.10.3 showdown B9 加载后 showdown.ryBuild === \'' + SD_BUILD + '\'(实际 ' + SD_J(sdV29.ryBuild) + ')');
     const esm = await import(sdUrl('third-party/showdown.esm.js').href).catch((err) => ({ err }));
-    ok(!esm.err && esm.default && esm.default.lryBuild === SD_BUILD && esm.VERSION === SD_BUILD,
-      'v1.10.3 showdown B10 ES 模块产物能 import:default.lryBuild 与 VERSION 都是 ' + SD_BUILD + (esm.err ? '(' + esm.err.message.slice(0, 80) + ')' : ''));
+    ok(!esm.err && esm.default && esm.default.ryBuild === SD_BUILD && esm.VERSION === SD_BUILD,
+      'v1.10.3 showdown B10 ES 模块产物能 import:default.ryBuild 与 VERSION 都是 ' + SD_BUILD + (esm.err ? '(' + esm.err.message.slice(0, 80) + ')' : ''));
     ok(!esm.err && new esm.default.Converter(SD_OPTS).makeHtml('[a](b) **c**') === '<p><a href="b">a</a> <strong>c</strong></p>'
       && typeof esm.Converter === 'function' && typeof esm.helper.matchRecursiveRegExp === 'function' && typeof esm.subParser === 'function',
       'v1.10.3 showdown B11 ES 模块产物用起来与全局脚本一致(Converter / helper / subParser 具名导出都在)');
@@ -3751,9 +3787,9 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     (function sdWalk(d) { for (const f of fs.readdirSync(d)) { const p = sdPathMod.join(d, f); if (fs.statSync(p).isDirectory()) sdWalk(p); else if (f.endsWith('.js')) srcFiles.push(p); } })(sdPathMod.join(SD_ROOT, 'src'));
     ok(sdExists('third-party/showdown/upstream/LICENSE') && sdExists('third-party/showdown/PATCHES.md') && srcFiles.length >= 80,
       'v1.10.3 showdown B12 上游的 MIT 许可证、维护说明 PATCHES.md、源码树 src/(' + srcFiles.length + ' 个文件)都在');
-    ok(!sdExists('third-party/showdown/lry-linear.js'), 'v1.10.3 showdown B13 旧的补丁式文件 lry-linear.js 已删(源码都在 src/ 里)');
-    const sdStaticKeys = (o) => Object.keys(o).filter((k) => k !== 'lryBuild').sort().join(',');
-    ok(sdStaticKeys(sdUpV29) === sdStaticKeys(sdV29), 'v1.10.3 showdown B14 对外的静态接口与上游相同(多出的只有 lryBuild):' + sdStaticKeys(sdV29).slice(0, 90) + '…');
+    ok(!sdExists('third-party/showdown/lry-linear.js'), 'v1.10.3 showdown B13 旧的补丁式文件 ry-linear.js 已删(源码都在 src/ 里)');
+    const sdStaticKeys = (o) => Object.keys(o).filter((k) => k !== 'ryBuild').sort().join(',');
+    ok(sdStaticKeys(sdUpV29) === sdStaticKeys(sdV29), 'v1.10.3 showdown B14 对外的静态接口与上游相同(多出的只有 ryBuild):' + sdStaticKeys(sdV29).slice(0, 90) + '…');
     ok(Object.keys(sdUpV29.helper).sort().join(',') === Object.keys(sdV29.helper).sort().join(','), 'v1.10.3 showdown B15 showdown.helper 的各个函数与上游相同(' + Object.keys(sdV29.helper).length + ' 个)');
     const dOpt = sdV29.getDefaultOptions(true), uOpt = sdUpV29.getDefaultOptions(true);
     const onlyMine = Object.keys(dOpt).filter((k) => !(k in uOpt)), onlyUp = Object.keys(uOpt).filter((k) => !(k in dOpt));
@@ -4084,7 +4120,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
          把 keyAt 弄得很粗糙(两段各只剩 8 位,撞车满天飞)的一份临时副本上,输出仍必须与上游逐字节相同。
          随机输入之外还有确定性的输入:现场搜出一对"粗糙哈希相同、名字不同"的名字,
          造出"小表里这个哈希先被别的名字占了"的情形(只有随机输入时,把修复拿掉这条照样是绿的,空转) */
-      const sdTmp = fs.mkdtempSync(sdPathMod.join(sdOsMod.tmpdir(), 'lry-os-coarse-'));
+      const sdTmp = fs.mkdtempSync(sdPathMod.join(sdOsMod.tmpdir(), 'ry-os-coarse-'));
       try {
         fs.cpSync(sdPathMod.join(SD_ROOT, 'src'), sdTmp, { recursive: true });
         const hbFile = sdPathMod.join(sdTmp, 'linear', 'html-blocks.js');
@@ -4195,7 +4231,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       let s = '';
       while (s.length < n) {
         const k = r();
-        if (k < 0.28) s += sdPick(r, ['<', '>', '"', "'", ' ', '=', '/', 'b', 'c', '<b', '<b ', '<b c', '<b c=', '<b c="', '<b c="d', '<b c="d">', '</b>', '</', '</b', '<br/>', '<br />', '<a href="x">', '<span class="lry-math">', '</span>', 'a', '\n', '<a  >', '<a   x>', '<b "x', '</p></p>', '<p >', '<a  >_x_', '<a \t>_x_', '</a>x</a>', '<a href="y">x</a>', '<x\t>', '<x\t>_y_', '<b c', '<b c=', '<b c="d"', "<b c=\"d\" e=\'f\'>", '</b >', '<//p>', '<a/b>', '<a:b>', '<a-b>', '<_a>', '<9>', '<A B>', '<a\nb>', '<a\n\nb>']);
+        if (k < 0.28) s += sdPick(r, ['<', '>', '"', "'", ' ', '=', '/', 'b', 'c', '<b', '<b ', '<b c', '<b c=', '<b c="', '<b c="d', '<b c="d">', '</b>', '</', '</b', '<br/>', '<br />', '<a href="x">', '<span class="ry-math">', '</span>', 'a', '\n', '<a  >', '<a   x>', '<b "x', '</p></p>', '<p >', '<a  >_x_', '<a \t>_x_', '</a>x</a>', '<a href="y">x</a>', '<x\t>', '<x\t>_y_', '<b c', '<b c=', '<b c="d"', "<b c=\"d\" e=\'f\'>", '</b >', '<//p>', '<a/b>', '<a:b>', '<a-b>', '<_a>', '<9>', '<A B>', '<a\nb>', '<a\n\nb>']);
         else if (k < 0.5) s += sdPick(r, ['-', '--', '---', '----\n', '\n', '\n\n', ' ', '  ', '\t', 'title: a\n', 'x', 'y', '---\n', '--- \n', '---- \n', '\n---\n', '\n---', '«««\n', '»»»\n', 'z', '\r\n', 'é', ' \n ', '--- \n', '--- x\n', '---- \n']);
         else if (k < 0.75) s += sdPick(r, ['[', ']', '(', ')', ':', ']:', '[a]:', '[a]: b', '[a]: b "t"', '[b]:', 'a', 'b', 'x', ' ', '  ', '   ', '    ', '\n', '\n\n', '\n\n\n', '[a]', '[A]:', '[a]: <b>', '[a]: b =1x2', '[a]: data:x/y;base64,AA', '¨0', '[a]:\n', '[a]: b\n', '[a]: b "unterminated', "it's", '"', "'", '<', '>', 'http://x', 'HTTP://X', '[x]: Y\n\n[X]\n', '[Ab]: y\n\n[aB][ab]', '[a]: b "t"\n\n[a]', '[a]: b\n[c]: d\n\n[a] [c]', '[a]: b\n\n[a][]', '[a]\n\n[a]: b', '[__proto__]: http://x\n\n[a][__proto__]', '[constructor]: http://x\n\n[a][constructor]']);
         else s += String.fromCharCode(32 + Math.floor(r() * 95));
@@ -4370,7 +4406,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       ok(sdUnknownQ.length === 0, 'v1.10.3 showdown Q4 不同的类别都在已知清单里(引号 / 引号断属性 / 实体 / 语言串 / 表头 id / 危险地址 / 崩溃兜底 / 原版崩溃)' + (sdUnknownQ.length ? ';清单外的:' + SD_J(sdUnknownQ.map((k) => k + ' ' + sdTotalQ[k])) : ';实际:' + sdClsSummary.slice(0, 300)));
       ok((sdTotalQ['原版崩溃'] || 0) > 0 && (sdTotalQ['崩溃兜底'] || 0) === 0, 'v1.10.3 showdown Q5 (前提)语料确实碰到了"原版崩溃"(' + (sdTotalQ['原版崩溃'] || 0) + ' 条),没有碰到爆栈兜底(' + (sdTotalQ['崩溃兜底'] || 0) + ' 条)');
       ok(Object.keys(sdTotalQ).some((k) => /引号/.test(k)) && Object.keys(sdTotalQ).some((k) => /危险地址/.test(k)) && Object.keys(sdTotalQ).some((k) => /语言串/.test(k)), 'v1.10.3 showdown Q6 (前提)语料确实碰到了引号转义、危险地址与语言串(实际类别:' + sdClsSummary.slice(0, 300) + ')');
-      ok(sdUpV29.lryBuild === undefined, 'v1.10.3 showdown Q7 (前提)标准答案本身没有维护版标识——它确实是原版');
+      ok(sdUpV29.ryBuild === undefined, 'v1.10.3 showdown Q7 (前提)标准答案本身没有维护版标识——它确实是原版');
     }
 
     /* ---- G:黄金哈希。24 篇手写成稿与上游逐字节相同;24 + 120 篇的输出哈希登记在案,
@@ -4492,7 +4528,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       globalThis.document = doc; globalThis.window = w; globalThis.showdown = w.showdown;
       mdV29('[a](b) **c**'); /* 先转换一次 */
       const pristineM = sdLoad(SD_FILE_G);
-      mIsMine = !!(w.showdown && w.showdown.lryBuild === SD_BUILD);
+      mIsMine = !!(w.showdown && w.showdown.ryBuild === SD_BUILD);
       mSwapped = String(w.showdown.helper.replaceRecursiveRegExp) === String(pristineM.helper.replaceRecursiveRegExp)
         && String(w.showdown.subParser('hashHTMLSpans')) === String(pristineM.subParser('hashHTMLSpans'))
         && String(w.showdown.helper.matchRecursiveRegExp) === String(pristineM.helper.matchRecursiveRegExp)
@@ -4518,7 +4554,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     }
     ok(mNoWarn === 0, 'v1.10.3 showdown M1 本包的 showdown:整条链路转换时不提示(实际 ' + SD_J(warnsM.slice(0, Math.max(mNoWarn, 0))) + ')');
     ok(mSwapped, 'v1.10.3 showdown M2 运行时没有被替换:helper.replaceRecursiveRegExp / matchRecursiveRegExp、hashHTMLSpans、Converter 与库里加载进来的那几份是同一个函数');
-    ok(mIsMine, 'v1.10.3 showdown M3 (前提)页面里的 showdown 就是本包的维护版(lryBuild === ' + SD_BUILD + ',实际 ' + SD_J(w.showdown && w.showdown.lryBuild) + ')');
+    ok(mIsMine, 'v1.10.3 showdown M3 (前提)页面里的 showdown 就是本包的维护版(ryBuild === ' + SD_BUILD + ',实际 ' + SD_J(w.showdown && w.showdown.ryBuild) + ')');
     ok(mSanity.indexOf('<a href="b">a</a>') >= 0, 'v1.10.3 showdown M4 整条链路转换正常(链接 / 行内标签 / HTML 块 / 表格):' + SD_J(mSanity.slice(0, 110)));
     ok(mT1 >= 0 && mT1 < 5000 && mOut1.indexOf('ERR') !== 0, 'v1.10.3 showdown M5 整条链路 反引号 8000 个(' + mT1 + 'ms,上限 5000ms;站内每条单独进程、阈值 2500ms,这里进程内直接量、阈值放宽)');
     ok(mT2 >= 0 && mT2 < 3000 && mOut2.indexOf('ERR') !== 0, "v1.10.3 showdown M6 整条链路 '<div <em><del>~ =1<div </em></del>~ ' ×250(750 层深;" + mT2 + 'ms,上限 3000ms;模糊测试里卡死上游的形状,jsdom 建深树是平方级的,站内取 250 个单元就是为此)');
@@ -4531,21 +4567,21 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
 }
 
 /* =====================================================================
- * v1.10.4(与站内同步,2026-12-13):目录块改成原子节点 lryToc(存库形态仍是 <p class="lry-toc">[TOC]</p>),
- * 节点视图与标题表插件画出实时目录、插入命令 insertToc、段落类名白名单摘 lry-toc、Markdown 导入导出与载入归一化同口径。
+ * v1.10.4(与站内同步,2026-12-13):目录块改成原子节点 ryToc(存库形态仍是 <p class="ry-toc">[TOC]</p>),
+ * 节点视图与标题表插件画出实时目录、插入命令 insertToc、段落类名白名单摘 ry-toc、Markdown 导入导出与载入归一化同口径。
  * 同步自站内 run-v30-tests.js(站内 166 条 → 这里 163 条;没带过来的:T9.3 / T9.4 只断言站内前台渲染器
- * lry-content-render.js、T9.5 只断言站内 PHP 内核 strip_content_marks——开源包里没有这两样)
+ * ry-content-render.js、T9.5 只断言站内 PHP 内核 strip_content_marks——开源包里没有这两样)
  * ==================================================================== */
 {
-  const v30TOC = '<p class="lry-toc">[TOC]</p>';
+  const v30TOC = '<p class="ry-toc">[TOC]</p>';
   const v30J = (v) => JSON.stringify(v);
   const v30eq = (got, want, msg) => ok(v30J(got) === v30J(want), msg + (v30J(got) === v30J(want) ? '' : ' (得到 ' + v30J(got) + ' / 期望 ' + v30J(want) + ')'));
   /* 目录条目 / 目录框数:从实例外框里数(一个挂载点同一时刻只有一份实例) */
-  const v30items = (root) => [...root.querySelectorAll('.lry-toc-item')].map((e) => (e.className.match(/lry-toc-(l\d)/) || [])[1] + ' ' + e.textContent);
-  const v30boxes = (root) => root.querySelectorAll('.lry-toc-box').length;
+  const v30items = (root) => [...root.querySelectorAll('.ry-toc-item')].map((e) => (e.className.match(/ry-toc-(l\d)/) || [])[1] + ' ' + e.textContent);
+  const v30boxes = (root) => root.querySelectorAll('.ry-toc-box').length;
   /* 顶层块逐个:类型(目录块不带文字) */
-  const v30blocks = (ed) => { const out = []; ed.state.doc.forEach((n) => out.push(n.type.name + (n.type.name === 'lryToc' || n.textContent === '' ? '' : ':' + n.textContent))); return out; };
-  const v30tocCount = (ed) => { let n = 0; ed.state.doc.descendants((x) => { if (x.type.name === 'lryToc') n++; }); return n; };
+  const v30blocks = (ed) => { const out = []; ed.state.doc.forEach((n) => out.push(n.type.name + (n.type.name === 'ryToc' || n.textContent === '' ? '' : ':' + n.textContent))); return out; };
+  const v30tocCount = (ed) => { let n = 0; ed.state.doc.descendants((x) => { if (x.type.name === 'ryToc') n++; }); return n; };
   const v30posOf = (ed, typeName, text) => { const r = { pos: -1, size: 0 }; ed.state.doc.descendants((n, at) => { if (r.pos < 0 && n.type.name === typeName && (text == null || n.textContent === text)) { r.pos = at; r.size = n.nodeSize; } }); return r; };
   /* 光标放到"文字是这个"的那个文字块里的第 off 个字符处 */
   const v30caretInNode = (ed, type, text, off) => { const p = v30posOf(ed, type, text); ed.commands.setTextSelection(p.pos + 1 + (off || 0)); return p.pos; };
@@ -4557,7 +4593,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   /* 站内 paste(w, inst, data) 的对应物:走套件顶部的 paste(inst, sel, flavors) */
   const v30paste = (inst2, data) => paste(inst2, null, { 'text/plain': data.text || '', 'text/html': data.html || '' });
   /* 标题表(tocPlugin 的插件状态) */
-  const v30table = (ed) => ed.state['lryToc$'];
+  const v30table = (ed) => ed.state['ryToc$'];
   const v30texts = (t) => t.headings.map((h) => h.text);
   /* 建实例(块内销毁)/ 建实例、读现状、随即销毁 */
   const v30make = async (label, value, extra) => { const inst = mk('v30_' + label, value, Object.assign({ autosave: false }, extra || {})); await tick(40); return inst; };
@@ -4575,49 +4611,49 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   /* ---------------- T1. 节点与解析 ---------------- */
   {
     const sch = await v30make('t1schema', '');
-    const type = sch.editor.schema.nodes.lryToc;
-    ok(!!type, 'v1.10.4 目录块 T1.1: schema 里有 lryToc 节点');
+    const type = sch.editor.schema.nodes.ryToc;
+    ok(!!type, 'v1.10.4 目录块 T1.1: schema 里有 ryToc 节点');
     ok(!!type && type.isAtom && type.isBlock && !type.isTextblock && type.isLeaf, 'v1.10.4 目录块 T1.1b: 它是原子块(不是文字块):回车 / 打字进不去');
     ok(!!sch.editor.schema.nodes.paragraph, 'v1.10.4 目录块 T1.1c: 段落节点仍在(目录不再占用段落类型)');
     sch.destroy();
 
     let r = await v30load('t1l1', v30TOC + '<h2>甲</h2>');
-    v30eq(r.blocks, ['lryToc', 'heading:甲'], 'v1.10.4 目录块 T1.2: 载入 <p class="lry-toc">[TOC]</p>:第一个顶层块是目录节点');
+    v30eq(r.blocks, ['ryToc', 'heading:甲'], 'v1.10.4 目录块 T1.2: 载入 <p class="ry-toc">[TOC]</p>:第一个顶层块是目录节点');
     v30eq(r.html, v30TOC + '<h2>甲</h2>', 'v1.10.4 目录块 T1.3: 存库形态不变(预览不进内容)');
     v30eq(r.items, ['l2 甲'], 'v1.10.4 目录块 T1.3b: 目录里列出标题');
-    r = await v30load('t1l2', '<p class="intro lry-toc">[TOC]</p><h2>甲</h2>');
+    r = await v30load('t1l2', '<p class="intro ry-toc">[TOC]</p><h2>甲</h2>');
     v30eq(r.html, v30TOC + '<h2>甲</h2>', 'v1.10.4 目录块 T1.4: 带别的前置类名的目录:认成目录块(2026-12-12 的 L-2.1 修的就是这个)');
     v30eq(r.items, ['l2 甲'], 'v1.10.4 目录块 T1.4b: 目录里列出标题');
-    r = await v30load('t1l3', '<p class="lry-toc">[toc]</p>');
+    r = await v30load('t1l3', '<p class="ry-toc">[toc]</p>');
     v30eq(r.html, v30TOC, 'v1.10.4 目录块 T1.5: 小写 [toc] + 类名:认成目录块,保存成规范写法');
-    r = await v30load('t1l4', '<p class="lry-toc">[TOC]&nbsp;</p>');
+    r = await v30load('t1l4', '<p class="ry-toc">[TOC]&nbsp;</p>');
     v30eq(r.html, v30TOC, 'v1.10.4 目录块 T1.6: 标记后带不换行空格:认成目录块');
     /* 搅乱之后留下的段落:类名还在、文字不是标记——此前编辑器照样画目录框,前台把整段换成目录框、里面的字就没了 */
-    r = await v30load('t1l5', '<p>上文</p><p class="lry-toc">dffdfd f</p><p>下文</p>');
+    r = await v30load('t1l5', '<p>上文</p><p class="ry-toc">dffdfd f</p><p>下文</p>');
     v30eq(r.blocks, ['paragraph:上文', 'paragraph:dffdfd f', 'paragraph:下文'], 'v1.10.4 目录块 T1.7: 类名还在、文字是别的:当普通段落(此前:画目录框)');
     v30eq(r.html, '<p>上文</p><p>dffdfd f</p><p>下文</p>', 'v1.10.4 目录块 T1.7b: 再保存时类名摘掉——前台不会再把它当目录、把字藏掉');
     v30eq(r.boxes, 0, 'v1.10.4 目录块 T1.7c: 没有目录框');
-    r = await v30load('t1l6', '<p class="lry-toc"></p><p>下文</p>');
+    r = await v30load('t1l6', '<p class="ry-toc"></p><p>下文</p>');
     v30eq(r.html, '<p></p><p>下文</p>', 'v1.10.4 目录块 T1.8: 旧版把标记文字删光留下的空目录段落:变空段落(此前:一个永久的空目录框)');
     v30eq(r.boxes, 0, 'v1.10.4 目录块 T1.8b: 没有目录框');
-    r = await v30load('t1l7', '<p class="lry-toc">[TO</p><p class="lry-toc">OC]</p>');
+    r = await v30load('t1l7', '<p class="ry-toc">[TO</p><p class="ry-toc">OC]</p>');
     v30eq(r.html, '<p>[TO</p><p>OC]</p>', 'v1.10.4 目录块 T1.9: 旧版在标记中间回车留下的两个半截:都是正文(此前:两个目录块)');
     v30eq(r.boxes, 0, 'v1.10.4 目录块 T1.9b: 没有目录框');
     r = await v30load('t1l8', '<p>[TOC]</p><h2>甲</h2>');
     v30eq(r.html, '<p>[TOC]</p><h2>甲</h2>', 'v1.10.4 目录块 T1.10: 没有类名的 [TOC]:就是一段文字,原样保存');
     v30eq(r.boxes, 0, 'v1.10.4 目录块 T1.10b: 没有目录框');
-    r = await v30load('t1l9', '<h2 class="lry-toc">x</h2>');
-    v30eq(r.html, '<h2>x</h2>', 'v1.10.4 目录块 T1.11: 标题上的 lry-toc 类名:摘掉(目录只认段落形态)');
-    /* 段落类名白名单只摘 lry-toc,别的不受影响(run-v27 L-2.1 的另一半) */
-    r = await v30load('t1l10', '<p class="intro lry-fn-def">甲</p><p class="theme-x foo">乙</p><p class="plain">丙</p>');
-    v30eq(r.html, '<p class="lry-fn-def">甲</p><p class="theme-x">乙</p><p>丙</p>', 'v1.10.4 目录块 T1.12: 段落的其余自定义类名照旧按单个类名过白名单');
+    r = await v30load('t1l9', '<h2 class="ry-toc">x</h2>');
+    v30eq(r.html, '<h2>x</h2>', 'v1.10.4 目录块 T1.11: 标题上的 ry-toc 类名:摘掉(目录只认段落形态)');
+    /* 段落类名白名单只摘 ry-toc,别的不受影响(run-v27 L-2.1 的另一半) */
+    r = await v30load('t1l10', '<p class="intro ry-fn-def">甲</p><p class="theme-x foo">乙</p><p class="plain">丙</p>');
+    v30eq(r.html, '<p class="ry-fn-def">甲</p><p class="theme-x">乙</p><p>丙</p>', 'v1.10.4 目录块 T1.12: 段落的其余自定义类名照旧按单个类名过白名单');
 
     const inst13 = await v30make('t1dom', v30TOC + '<h2>甲</h2>');
-    const p13 = inst13.wrapper.querySelector('p.lry-toc');
-    ok(!!p13, 'v1.10.4 目录块 T1.13: 编辑态外层仍是 p.lry-toc');
+    const p13 = inst13.wrapper.querySelector('p.ry-toc');
+    ok(!!p13, 'v1.10.4 目录块 T1.13: 编辑态外层仍是 p.ry-toc');
     v30eq(p13 && p13.getAttribute('contenteditable'), 'false', 'v1.10.4 目录块 T1.14: 整块不可编辑');
-    ok(!!p13 && p13.querySelectorAll(':scope > .lry-toc-box').length === 1, 'v1.10.4 目录块 T1.15: 里面是目录框');
-    v30eq(p13 && (p13.querySelector('.lry-toc-mark') || {}).textContent, '[TOC]', 'v1.10.4 目录块 T1.16: 目录框下面一行小字的 [TOC] 标记(告诉人 Markdown 里写的是什么)');
+    ok(!!p13 && p13.querySelectorAll(':scope > .ry-toc-box').length === 1, 'v1.10.4 目录块 T1.15: 里面是目录框');
+    v30eq(p13 && (p13.querySelector('.ry-toc-mark') || {}).textContent, '[TOC]', 'v1.10.4 目录块 T1.16: 目录框下面一行小字的 [TOC] 标记(告诉人 Markdown 里写的是什么)');
     v30eq(inst13.getText().replace(/\s/g, ''), '甲', 'v1.10.4 目录块 T1.16b: 取纯文字:目录块不产出文字(此前把标记 [TOC] 算成 5 个字)');
     inst13.destroy();
 
@@ -4625,7 +4661,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     const inst17 = await v30make('t1ic', '<p>上文</p>');
     inst17.editor.commands.insertContent(v30TOC);
     await tick(30);
-    v30eq(v30tocCount(inst17.editor), 1, 'v1.10.4 目录块 T1.17: insertContent 一段 <p class="lry-toc">[TOC]</p>:进来是一个目录节点');
+    v30eq(v30tocCount(inst17.editor), 1, 'v1.10.4 目录块 T1.17: insertContent 一段 <p class="ry-toc">[TOC]</p>:进来是一个目录节点');
     ok(inst17.getContent().replace(v30TOC, '') === '<p>上文</p>', 'v1.10.4 目录块 T1.17b: 存库形态里是完整的目录块 ' + inst17.getContent());
     inst17.destroy();
   }
@@ -4636,18 +4672,18 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     const inst = await v30make('t2main', DOC);
     const ed = inst.editor;
     v30eq(v30items(inst.wrapper), ['l1 一', 'l2 二点', 'l3 三'], 'v1.10.4 目录块 T2.1: 目录块里按层级列出全部标题');
-    ok(v30boxes(inst.wrapper) === 1 && /目录/.test((inst.wrapper.querySelector('.lry-toc-title') || {}).textContent || ''), 'v1.10.4 目录块 T2.2: 画成目录框、带「目录」标题');
+    ok(v30boxes(inst.wrapper) === 1 && /目录/.test((inst.wrapper.querySelector('.ry-toc-title') || {}).textContent || ''), 'v1.10.4 目录块 T2.2: 画成目录框、带「目录」标题');
     v30eq(inst.getContent(), DOC, 'v1.10.4 目录块 T2.3: 存库内容原样(预览不进内容)');
-    const list0 = inst.wrapper.querySelector('.lry-toc-list');
-    const third0 = inst.wrapper.querySelectorAll('.lry-toc-item')[2];
+    const list0 = inst.wrapper.querySelector('.ry-toc-list');
+    const third0 = inst.wrapper.querySelectorAll('.ry-toc-item')[2];
     ed.commands.insertContentAt(ed.state.doc.content.size - 1, '<p>正文新段落</p>');
     await tick(30);
-    ok(list0 === inst.wrapper.querySelector('.lry-toc-list'), 'v1.10.4 目录块 T2.4: 在正文里加一段:目录列表没有重建(长文里打字不重画)');
+    ok(list0 === inst.wrapper.querySelector('.ry-toc-list'), 'v1.10.4 目录块 T2.4: 在正文里加一段:目录列表没有重建(长文里打字不重画)');
     /* 标题前面打字把后面的标题往后推:目录条目不重建,点的时候按现取的位置跳 */
     const pp = v30posOf(ed, 'paragraph', '甲').pos + 1;
     ed.view.dispatch(ed.state.tr.insertText('插在标题前面的字', pp));
     await tick(30);
-    ok(list0 === inst.wrapper.querySelector('.lry-toc-list'), 'v1.10.4 目录块 T2.4b: 标题前面加了字:目录列表照样没重建');
+    ok(list0 === inst.wrapper.querySelector('.ry-toc-list'), 'v1.10.4 目录块 T2.4b: 标题前面加了字:目录列表照样没重建');
     third0.dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     third0.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true }));
     ok(ed.state.selection.$from.parent.type.name === 'heading' && ed.state.selection.$from.parent.textContent === '三', 'v1.10.4 目录块 T2.4c: 标题前面加过字之后再点目录第三条:跳到的仍是「三」');
@@ -4662,17 +4698,17 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     ed.view.dispatch(ed.state.tr.setNodeMarkup(hp, undefined, { ...ed.state.doc.nodeAt(hp).attrs, level: 2 }));
     await tick(30);
     v30eq(v30items(inst.wrapper)[2], 'l2 三', 'v1.10.4 目录块 T2.6: 改标题层级:目录缩进跟着变');
-    const third = inst.wrapper.querySelectorAll('.lry-toc-item')[2];
+    const third = inst.wrapper.querySelectorAll('.ry-toc-item')[2];
     third.dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     third.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true }));
     ok(ed.state.selection.$from.parent.type.name === 'heading' && ed.state.selection.$from.parent.textContent === '三', 'v1.10.4 目录块 T2.7: 点目录条目:光标到那个标题');
-    ok(/目录/.test((inst.wrapper.querySelector('.lry-toc-box') || {}).textContent || ''), 'v1.10.4 目录块 T2.8: 点完预览还在');
+    ok(/目录/.test((inst.wrapper.querySelector('.ry-toc-box') || {}).textContent || ''), 'v1.10.4 目录块 T2.8: 点完预览还在');
     inst.destroy();
 
     /* 没有标题 */
     const instE = await v30make('t2empty', v30TOC + '<p>只有正文</p>');
-    v30eq((instE.wrapper.querySelector('.lry-toc-empty') || {}).textContent, '（无标题）', 'v1.10.4 目录块 T2.9: 没有标题:提示（无标题）');
-    ok(instE.wrapper.querySelectorAll('.lry-toc-item').length === 0, 'v1.10.4 目录块 T2.9b: 没有标题时没有条目');
+    v30eq((instE.wrapper.querySelector('.ry-toc-empty') || {}).textContent, '（无标题）', 'v1.10.4 目录块 T2.9: 没有标题:提示（无标题）');
+    ok(instE.wrapper.querySelectorAll('.ry-toc-item').length === 0, 'v1.10.4 目录块 T2.9b: 没有标题时没有条目');
     instE.editor.commands.insertContentAt(instE.editor.state.doc.content.size, '<h2>后来才加的标题</h2>');
     await tick(30);
     v30eq(v30items(instE.wrapper), ['l2 后来才加的标题'], 'v1.10.4 目录块 T2.9c: 后来加了标题:（无标题）换成条目');
@@ -4712,11 +4748,11 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     s.editor.commands.setContent('<p>正文零</p><p>正文一</p>');
     await tick(30);
     v30eq(v30boxes(s.wrapper), 0, 'v1.10.4 目录块 T2.11d: 整篇替换成没有目录的内容:页面上的目录框收走(没有残留的旧控件)');
-    ok(s.wrapper.querySelectorAll('.lry-toc-item').length === 0, 'v1.10.4 目录块 T2.11e: 也没有残留的条目');
+    ok(s.wrapper.querySelectorAll('.ry-toc-item').length === 0, 'v1.10.4 目录块 T2.11e: 也没有残留的条目');
     s.destroy();
 
     /* 标题里的图片说明 / 公式 / 脚注引用(与前台 headingText 同口径) */
-    const inst3 = await v30make('t2head', v30TOC + '<h2>图 <img src="/uploads/x.png" alt="示意图"> 与 <span class="lry-math">\\(x^2\\)</span><sup class="lry-fn">1</sup></h2><h2></h2>');
+    const inst3 = await v30make('t2head', v30TOC + '<h2>图 <img src="/uploads/x.png" alt="示意图"> 与 <span class="ry-math">\\(x^2\\)</span><sup class="ry-fn">1</sup></h2><h2></h2>');
     v30eq(v30items(inst3.wrapper), ['l2 图 示意图 与 x^2', 'l2 （无标题文字）'], 'v1.10.4 目录块 T2.12: 标题的文字:图片取说明文字、公式取源码、脚注编号不进目录、空标题给占位');
     inst3.destroy();
 
@@ -4807,17 +4843,17 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
       const host2 = doc.createElement('div');
       doc.body.appendChild(host2);
       const A = await v30make('t2a', v30TOC + '<h2>甲的标题</h2>');
-      const B = w.LRYEditor.create({ mount: host2, textarea: 'v30_t2b', value: v30TOC + '<h2>乙的标题</h2>', autosave: false, wordCount: false });
+      const B = w.RyEditor.create({ mount: host2, textarea: 'v30_t2b', value: v30TOC + '<h2>乙的标题</h2>', autosave: false, wordCount: false });
       await tick(40);
-      const itemsIn = (root) => [...root.querySelectorAll('.lry-toc-item')].map((e) => e.textContent);
+      const itemsIn = (root) => [...root.querySelectorAll('.ry-toc-item')].map((e) => e.textContent);
       v30eq([itemsIn(A.wrapper), itemsIn(host2)], [['甲的标题'], ['乙的标题']], 'v1.10.4 目录块 T2.16: 一个页面两个编辑器、各有一个目录块:各列各的标题');
-      const bFirst = host2.querySelector('.lry-toc-item');
+      const bFirst = host2.querySelector('.ry-toc-item');
       const eA = A.editor, eB = B.editor;
       const ha = v30posOf(eA, 'heading', '甲的标题').pos;
       eA.view.dispatch(eA.state.tr.insertText('改', ha + 1));
       await tick(30);
       v30eq([itemsIn(A.wrapper), itemsIn(host2)], [['改甲的标题'], ['乙的标题']], 'v1.10.4 目录块 T2.16a: 在 A 里改标题:A 的目录跟着变,B 的目录不被串改');
-      ok(host2.querySelector('.lry-toc-item') === bFirst, 'v1.10.4 目录块 T2.16b: B 的目录条目连 DOM 都没动');
+      ok(host2.querySelector('.ry-toc-item') === bFirst, 'v1.10.4 目录块 T2.16b: B 的目录条目连 DOM 都没动');
       A.destroy();
       eB.view.dispatch(eB.state.tr.insertText('增', v30posOf(eB, 'heading', '乙的标题').pos + 1));
       await tick(30);
@@ -4859,7 +4895,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     ed.commands.insertContent('gdfdd');
     await tick(30);
     v30eq(v30tocCount(ed), 1, 'v1.10.4 目录块 T3.1: 目录后面回车两次、打两行字:目录块仍然只有一个(此前:每回车一次多一个)');
-    v30eq(inst.getContent(), '<p>fffff</p>' + v30TOC + '<p>dffdfd f</p><p>gdfdd</p>', 'v1.10.4 目录块 T3.1b: 打的字都在普通段落里(此前:<p class="lry-toc">dffdfd f</p>)');
+    v30eq(inst.getContent(), '<p>fffff</p>' + v30TOC + '<p>dffdfd f</p><p>gdfdd</p>', 'v1.10.4 目录块 T3.1b: 打的字都在普通段落里(此前:<p class="ry-toc">dffdfd f</p>)');
     inst.destroy();
 
     /* 目录块后面的空段落开头往回收:选中目录块(先选中,不直接删);再删才整块删掉 */
@@ -4867,7 +4903,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     const ea = a.editor;
     v30caretStart(ea, 2);
     ea.commands.selectNodeBackward();
-    ok(ea.state.selection.node && ea.state.selection.node.type.name === 'lryToc', 'v1.10.4 目录块 T3.2: 目录块后面的空段落开头往回收:选中目录块');
+    ok(ea.state.selection.node && ea.state.selection.node.type.name === 'ryToc', 'v1.10.4 目录块 T3.2: 目录块后面的空段落开头往回收:选中目录块');
     v30eq(a.getContent(), '<p>上文</p>' + v30TOC + '<p></p><h2>标题甲</h2><p>下文</p>', 'v1.10.4 目录块 T3.2b: 这一步只把选区挪到目录块上,内容不动(真实键盘的退格会顺手收掉这个空段落,见 browser 套件)');
     ea.commands.deleteSelection();
     v30eq(a.getContent(), '<p>上文</p><p></p><h2>标题甲</h2><p>下文</p>', 'v1.10.4 目录块 T3.2c: 再删一次:整块删掉,别的不动');
@@ -4878,7 +4914,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     const eb = b.editor;
     v30caretEnd(eb, 0);
     eb.commands.selectNodeForward();
-    ok(eb.state.selection.node && eb.state.selection.node.type.name === 'lryToc', 'v1.10.4 目录块 T3.3: 目录块前面一段的末尾往后选:选中目录块');
+    ok(eb.state.selection.node && eb.state.selection.node.type.name === 'ryToc', 'v1.10.4 目录块 T3.3: 目录块前面一段的末尾往后选:选中目录块');
     /* 回车键在选中的原子块上走的是 createParagraphNear(快捷键链里排在 splitBlock 前面) */
     eb.commands.createParagraphNear();
     v30eq(b.getContent(), '<p>上文</p>' + v30TOC + '<p></p><h2>标题甲</h2>', 'v1.10.4 目录块 T3.3b: 选中的目录块上按回车:在它后面开一个空段落,目录块还在');
@@ -4912,13 +4948,13 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     ee.commands.splitBlock();
     v30paste(e, { html: v30TOC });
     await tick(30);
-    v30eq([e.getContent(), v30tocCount(ee)], ['<p>上文</p>' + v30TOC, 1], 'v1.10.4 目录块 T3.6: 粘贴 <p class="lry-toc">[TOC]</p>:进来是一个目录节点 ' + e.getContent());
+    v30eq([e.getContent(), v30tocCount(ee)], ['<p>上文</p>' + v30TOC, 1], 'v1.10.4 目录块 T3.6: 粘贴 <p class="ry-toc">[TOC]</p>:进来是一个目录节点 ' + e.getContent());
     e.destroy();
     const f = await v30make('t3p2', '<p>上文</p>');
     const ef = f.editor;
     v30caretEnd(ef, 0);
     ef.commands.splitBlock();
-    v30paste(f, { html: '<p class="lry-toc">dffdfd f</p>' });
+    v30paste(f, { html: '<p class="ry-toc">dffdfd f</p>' });
     await tick(30);
     v30eq([f.getContent(), v30boxes(f.wrapper)], ['<p>上文</p><p>dffdfd f</p>', 0], 'v1.10.4 目录块 T3.7: 粘贴"类名还在、文字是别的"段落:当正文贴进来,不成目录 ' + f.getContent());
     f.destroy();
@@ -5002,23 +5038,23 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
   {
     const inst = await v30make('t5main', '<p>上文</p>' + v30TOC + '<h2>标题甲</h2><p>下文</p>');
     const ed = inst.editor;
-    const dom = inst.wrapper.querySelector('p.lry-toc');
+    const dom = inst.wrapper.querySelector('p.ry-toc');
     /* 点条目:跳 */
-    v30click(dom.querySelector('.lry-toc-item'));
+    v30click(dom.querySelector('.ry-toc-item'));
     ok(ed.state.selection.$from.parent.type.name === 'heading' && ed.state.selection.$from.parent.textContent === '标题甲', 'v1.10.4 目录块 T5.1: 点目录条目:光标到那个标题');
     /* 点框里别的地方:选中整个目录块(此前点了没反应,光标留在原处) */
-    v30click(dom.querySelector('.lry-toc-title'));
-    ok(ed.state.selection.node && ed.state.selection.node.type.name === 'lryToc', 'v1.10.4 目录块 T5.2: 点目录框的空白处:选中整个目录块(退格 / 删除即整块删掉,打字即替换)');
+    v30click(dom.querySelector('.ry-toc-title'));
+    ok(ed.state.selection.node && ed.state.selection.node.type.name === 'ryToc', 'v1.10.4 目录块 T5.2: 点目录框的空白处:选中整个目录块(退格 / 删除即整块删掉,打字即替换)');
     v30eq(inst.getContent(), '<p>上文</p>' + v30TOC + '<h2>标题甲</h2><p>下文</p>', 'v1.10.4 目录块 T5.3: 点目录不改内容');
     ed.commands.deleteSelection();
     v30eq(inst.getContent(), '<p>上文</p><h2>标题甲</h2><p>下文</p>', 'v1.10.4 目录块 T5.4: 选中后删除:整块删掉');
     inst.destroy();
 
     const ro = await v30make('t5ro', '<p>上文</p>' + v30TOC + '<h2>标题甲</h2><p>下文</p>', { readonly: true });
-    const domR = ro.wrapper.querySelector('p.lry-toc');
+    const domR = ro.wrapper.querySelector('p.ry-toc');
     const before = ro.editor.state.selection.from;
-    v30click(domR.querySelector('.lry-toc-item'));
-    v30click(domR.querySelector('.lry-toc-title'));
+    v30click(domR.querySelector('.ry-toc-item'));
+    v30click(domR.querySelector('.ry-toc-title'));
     v30eq(ro.editor.state.selection.from, before, 'v1.10.4 目录块 T5.5: 只读实例:点条目 / 点框都不动选区');
     ok(!ro.editor.state.selection.node, 'v1.10.4 目录块 T5.5b: 选区没停在目录块上(停在它上面时退格 / 打字会替换)');
     v30eq(ro.getContent(), '<p>上文</p>' + v30TOC + '<h2>标题甲</h2><p>下文</p>', 'v1.10.4 目录块 T5.6: 只读实例:内容不变');
@@ -5031,13 +5067,13 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     const inst = await v30make('t6main', '<p>上文</p>' + v30TOC + '<p>下文</p>');
     const ed = inst.editor;
     await tick(80);
-    const handles = () => [...inst.wrapper.querySelectorAll('.lry-row-handle:not(.lry-next-add)')];
+    const handles = () => [...inst.wrapper.querySelectorAll('.ry-row-handle:not(.ry-next-add)')];
     const openRow = async (idx) => {
       handles()[idx].dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
       await tick(60);
     };
-    const labels = () => [...doc.querySelectorAll('.lry-row-menu .lry-menu-item')].map((b) => b.textContent.trim());
-    const clickMenu = (label) => { const b = [...doc.querySelectorAll('.lry-row-menu .lry-menu-item')].find((x) => x.textContent.trim().startsWith(label)); if (b) b.click(); return !!b; };
+    const labels = () => [...doc.querySelectorAll('.ry-row-menu .ry-menu-item')].map((b) => b.textContent.trim());
+    const clickMenu = (label) => { const b = [...doc.querySelectorAll('.ry-row-menu .ry-menu-item')].find((x) => x.textContent.trim().startsWith(label)); if (b) b.click(); return !!b; };
     v30eq(handles().length, 3, 'v1.10.4 目录块 T6.1: 目录块这一行也有行柄(每个顶层块一个)');
     await openRow(1);
     const L = labels();
@@ -5063,7 +5099,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     v30eq(inst.getContent(), v30TOC + '<p>上文</p><p>下文</p>', 'v1.10.4 目录块 T6.7b: 顺序');
     ok(I.moveTopBlock(ed, 0, 3) === true, 'v1.10.4 目录块 T6.7c: 目录块移到文末');
     v30eq(inst.getContent(), '<p>上文</p><p>下文</p>' + v30TOC, 'v1.10.4 目录块 T6.7d: 顺序');
-    ed.commands.setNodeSelection(v30posOf(ed, 'lryToc').pos);
+    ed.commands.setNodeSelection(v30posOf(ed, 'ryToc').pos);
     v30eq(I.topBlockIndexAt(ed.state.selection.$from), 2, 'v1.10.4 目录块 T6.8: 目录块整块选中时 topBlockIndexAt 认得它(Alt+↑↓ 有反应)');
     inst.destroy();
   }
@@ -5077,10 +5113,10 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     const MD = '甲\n\n[TOC]\n\n## 乙\n\n丙\n';
     v30eq(I.htmlToMarkdown(I.markdownToHtml(MD)), MD, 'v1.10.4 目录块 T7.3: Markdown 导入再导出不变');
     /* 此前见类名就把整段输出成 [TOC],段里的字在导出的 Markdown 里就没了 */
-    v30eq(I.htmlToMarkdown('<p class="lry-toc">dffdfd f</p>'), 'dffdfd f\n', 'v1.10.4 目录块 T7.5: 类名还在、文字是别的:当正文导出(此前:输出成 "[TOC]",字丢了)');
-    ok(!/\[TOC\]/.test(I.htmlToMarkdown('<p class="lry-toc"></p>')), 'v1.10.4 目录块 T7.5b: 空的目录段落:不会导出成 [TOC]');
+    v30eq(I.htmlToMarkdown('<p class="ry-toc">dffdfd f</p>'), 'dffdfd f\n', 'v1.10.4 目录块 T7.5: 类名还在、文字是别的:当正文导出(此前:输出成 "[TOC]",字丢了)');
+    ok(!/\[TOC\]/.test(I.htmlToMarkdown('<p class="ry-toc"></p>')), 'v1.10.4 目录块 T7.5b: 空的目录段落:不会导出成 [TOC]');
     const code = I.markdownToHtml('```\n[TOC]\n```');
-    ok(!/lry-toc/.test(code) && /\[TOC\]/.test(code), 'v1.10.4 目录块 T7.6: 代码块里的 [TOC] 不是目录: ' + code.slice(0, 80));
+    ok(!/ry-toc/.test(code) && /\[TOC\]/.test(code), 'v1.10.4 目录块 T7.6: 代码块里的 [TOC] 不是目录: ' + code.slice(0, 80));
     /* 编辑器层面:存库内容 → Markdown → 再载入,结果一致(分栏模式 / 导出 .md 走的就是这条路) */
     const SRC = '<p>甲</p>' + v30TOC + '<h2>乙</h2><p>丙</p>';
     const inst = await v30make('t7rt', SRC);
@@ -5094,7 +5130,7 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
     ok(!!sm.mdApi && typeof sm.mdApi.toggle === 'function', 'v1.10.4 目录块 T7.8: (前提)有分栏模式');
     await sm.mdApi.toggle();
     await tick(120);
-    const src = sm.wrapper.querySelector('textarea.lry-md-src');
+    const src = sm.wrapper.querySelector('textarea.ry-md-src');
     v30eq(src && src.value, '[TOC]\n\n## 甲\n\n正文\n', 'v1.10.4 目录块 T7.8a: 源码栏里目录是独占一行的 [TOC]');
     if (src) {
       src.value = '[TOC]\n\n## 乙\n\n## 丙\n\n改过的正文\n';
@@ -5111,9 +5147,9 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
 
   /* ---------------- T8. 载入归一化 ---------------- */
   {
-    const LI = '<ul><li><p class="lry-toc">[TOC]</p><p>ab</p></li></ul>';
-    const norm = w.LRYEditor.normalize(LI);
-    ok(/<li><p><\/p><p class="lry-toc">\[TOC\]<\/p>/.test(norm), 'v1.10.4 目录块 T8.1: 列表项以目录打头:前面补一个空段落占住首位(目录已是独立块节点,同公式块 / 分页符)' + norm);
+    const LI = '<ul><li><p class="ry-toc">[TOC]</p><p>ab</p></li></ul>';
+    const norm = w.RyEditor.normalize(LI);
+    ok(/<li><p><\/p><p class="ry-toc">\[TOC\]<\/p>/.test(norm), 'v1.10.4 目录块 T8.1: 列表项以目录打头:前面补一个空段落占住首位(目录已是独立块节点,同公式块 / 分页符)' + norm);
     const r = await v30load('t8li', LI);
     v30eq(r.html, LI, 'v1.10.4 目录块 T8.2: 存库形态与载入前一致(占位的空段落输出时摘掉)');
     v30eq(r.n, 1, 'v1.10.4 目录块 T8.3: 列表项里的目录也是目录节点');
@@ -5121,9 +5157,9 @@ ok(!/onclick/.test(expMd) && !/javascript:/.test(expMd), 'v1.9.0 Markdown:原样
 
   /* ---------------- T9. 契约文本(开源包只查自己的产物) ---------------- */
   {
-    const code = fs.readFileSync(new URL('../dist/lry-editor.js', import.meta.url), 'utf8');
-    ok(/lryToc/.test(code), 'v1.10.4 目录块 T9.1: 产物里有 lryToc 节点');
-    ok(/lry-toc-mark/.test(code) && /data-toc-index/.test(code), 'v1.10.4 目录块 T9.2: 产物里是节点视图(不再是装饰控件)');
+    const code = fs.readFileSync(new URL('../dist/ry-editor.js', import.meta.url), 'utf8');
+    ok(/ryToc/.test(code), 'v1.10.4 目录块 T9.1: 产物里有 ryToc 节点');
+    ok(/ry-toc-mark/.test(code) && /data-toc-index/.test(code), 'v1.10.4 目录块 T9.2: 产物里是节点视图(不再是装饰控件)');
   }
 }
 

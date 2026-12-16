@@ -1,9 +1,13 @@
 /**
- * lry-editor md-core —— 2026-11-15 自 ueditor.all.js:31815-33780 平移(逻辑零改动)。
+ * ry-editor md-core —— 2026-11-15 自 ueditor.all.js:31815-33780 平移(逻辑零改动)。
  * 平移方式:原段为 UE.* 全局函数赋值 + 浅依赖(utils.each/domUtils.remove),
  * 此处以局部 UE 命名空间包壳并导出,showdown 懒加载路径改指本包 third-party/。
  * 供 markdown 分栏模式 / markdownPaste / contentimport / exportmd 共用。
  */
+/* 2.0(2026-12-14):下面这几条规则原先在这里各有一份本地实现,与编辑器、前台渲染器、PHP 服务端是四份——
+   现在统一取自契约(brush / theme 的解析、地址协议白名单、行内公式判定、目录块的认定) */
+import { brushParts, isSafeUrl, looksLikeInlineMath as _contractLooksLikeInlineMath, isTocMarkerEl } from '../contract/rules.js';
+import { hasLegacyContract, normalizeLegacyEditorDom } from '../contract/legacy.js';
 
 /* ---- 平移垫片:原段仅有的两个外部依赖 ---- */
 var utils = {
@@ -88,16 +92,8 @@ UE.mdBrushToLang = function (brush) {
     return map[b] !== undefined ? map[b] : b;
 };
 
-/* pre class 解析：{ brush, theme }（class 形如 "brush:js;toolbar:false;theme:monokai;"） */
-UE.mdBrushInfo = function (cls) {
-    var s = String(cls || "");
-    var bm = s.match(/brush:\s*([^;\s]+)/i);
-    var tm = s.match(/theme:\s*([^;\s]+)/i);
-    return {
-        brush: bm ? bm[1] : "",
-        theme: tm ? tm[1] : ""
-    };
-};
+/* pre class 解析：{ brush, theme }（class 形如 "brush:js;toolbar:false;theme:monokai;"）——与前台渲染器同一个函数 */
+UE.mdBrushInfo = brushParts;
 
 /* 裸域名链接补协议：Markdown 里 [x](oss.lrybk.com/path) 这类无协议目标，showdown 原样
    输出 href="oss.lrybk.com/path"，浏览器按相对路径解析致链接失效，论坛 handle_url 外链
@@ -281,25 +277,7 @@ UE.sanitizeCssStyle = (function () {
 
 /* URL 协议校验（白名单）：放行 http(s)/mailto/tel/ftp、相对路径/锚点/协议相对、
    data:image（栅格图）；其余协议（javascript/vbscript/blob/filesystem/search-ms 等）一律拒绝 */
-UE.markdownSafeUrl = function (url) {
-    var clean = String(url == null ? "" : url).replace(/[\x00-\x20\x7f\s]+/g, "");
-    if (!clean) {
-        return true;
-    }
-    var scheme = clean.match(/^([a-z][a-z0-9+.-]*):/i);
-    if (!scheme) {
-        return true;
-    }
-    var proto = scheme[1].toLowerCase();
-    if (proto === "http" || proto === "https" || proto === "mailto" ||
-        proto === "tel" || proto === "ftp") {
-        return true;
-    }
-    if (proto === "data") {
-        return /^data:image\/(png|jpe?g|gif|webp|bmp)[;,]/i.test(clean);
-    }
-    return false;
-};
+UE.markdownSafeUrl = isSafeUrl;
 
 /* 导入 Markdown 的 HTML 消毒（2026-11-09 改为惰性文档 DOM 遍历）：
    showdown 会原样放行 HTML 片段，这里先剔除危险元素/事件属性/危险协议，
@@ -488,7 +466,7 @@ UE.mdAlertTypes = {
 
 /* 语雀高亮块（2026-11 语雀语法对齐）：:::info / :::success / :::warning / :::danger 容器，
    亦认 GitHub 提示块类型与中文别名（note→info、tip→success、important→warning、caution→danger）。
-   呈现为 lry-card 彩色卡片（区别于 GitHub 式 lry-alert 左边条），导出还原为 ::: 容器语法。
+   呈现为 ry-card 彩色卡片（区别于 GitHub 式 ry-alert 左边条），导出还原为 ::: 容器语法。
    alias 查找顺序：原样 → 大写 → 小写（info/INFO/Info 均可）。 */
 UE.mdCardTypes = {
     order: ["info", "success", "warning", "danger"],
@@ -591,7 +569,7 @@ UE._mdPipeline = (function () {
     }
 
     function newState() {
-        // 每次转换随机 nonce：占位符带 nonce，用户文本恰为 LRYPH0PH 之类也不会被误还原
+        // 每次转换随机 nonce：占位符带 nonce，用户文本恰为 RYPH0PH 之类也不会被误还原
         return { store: [], fnDefs: [], fnSeen: {}, depth: 0,
             nonce: (Math.random().toString(36).slice(2) + "abcdefgh").slice(0, 8) };
     }
@@ -599,7 +577,7 @@ UE._mdPipeline = (function () {
     // 存入最终 HTML，返回占位符；块级占位符独占一段（保留原缩进，列表内的块不打断列表）
     function hold(state, html, block, indent) {
         state.store.push({ html: html, block: !!block });
-        var token = "LRYPH" + state.nonce + "x" + (state.store.length - 1) + "PH";
+        var token = "RYPH" + state.nonce + "x" + (state.store.length - 1) + "PH";
         if (!block) {
             return token;
         }
@@ -653,10 +631,10 @@ UE._mdPipeline = (function () {
         // 这里补一个,同一段代码每往返一次内容就变一次(只进 Markdown 分栏再退出,所有代码块都被改写);
         // 空围栏的占位符同理(2026-12-08 审计)
         var content = code ? escHtml(code) : "<br/>";
-        // 换行开关(lry-code-wrap)与文件名(title)是编辑器契约的一部分,导出成围栏参数,往返不丢;
+        // 换行开关(ry-code-wrap)与文件名(title)是编辑器契约的一部分,导出成围栏参数,往返不丢;
         // 双引号必须转成 &quot;,否则含引号的文件名会劈断 HTML 属性
         return '<pre class="brush:' + brush + ";toolbar:false;" + (fi.theme ? "theme:" + fi.theme + ";" : "") +
-            (fi.wrap ? "lry-code-wrap" : "") + '"' + (fi.title ? ' title="' + escHtml(fi.title).replace(/"/g, "&quot;") + '"' : "") + '>' +
+            (fi.wrap ? "ry-code-wrap" : "") + '"' + (fi.title ? ' title="' + escHtml(fi.title).replace(/"/g, "&quot;") + '"' : "") + '>' +
             content + "</pre>";
     }
 
@@ -727,7 +705,7 @@ UE._mdPipeline = (function () {
        · 之前的非空行属于顶层列表项时,先扣掉列表项的内容缩进,剩余缩进满 4 格才算列表项里的代码块
          (占位行保留列表缩进,代码块仍留在该列表项里);不满 4 格是列表项的续段,原样交给 showdown;
        · 摘出的行去掉(列表缩进 + 最多 4 格),其余缩进原样保留;末尾的空行不属于代码块,照常放回 */
-    var BLOCK_PH_LINE = /^\s*LRYPH[a-z0-9]+x\d+PH\s*$/;
+    var BLOCK_PH_LINE = /^\s*RYPH[a-z0-9]+x\d+PH\s*$/;
 
     function indentWidth(line, startCol) {
         var w = startCol || 0;
@@ -922,7 +900,7 @@ UE._mdPipeline = (function () {
             if (css) {
                 c.setAttribute("style", UE.sanitizeCssStyle(css + ";" + own));
             }
-            /* 外层 class 并回内层块(2026-12-09 审计):去重追加,自定义 lry- 与 theme- 前缀 类往返不丢 */
+            /* 外层 class 并回内层块(2026-12-09 审计):去重追加,自定义 ry- 与 theme- 前缀 类往返不丢 */
             if (cls) {
                 var have = (c.getAttribute("class") || "").split(/\s+/).filter(Boolean);
                 cls.split(/\s+/).forEach(function (k) {
@@ -943,10 +921,10 @@ UE._mdPipeline = (function () {
                 }
                 var sm = attrs.match(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
                 var css = UE.sanitizeCssStyle(sm ? (sm[1] != null ? sm[1] : sm[2]) : "");
-                /* class 包裹(2026-12-09 审计):只放行 lry- 与 theme- 前缀 前缀,与编辑器 cls 白名单同口径 */
+                /* class 包裹(2026-12-09 审计):只放行 ry- 与 theme- 前缀 前缀,与编辑器 cls 白名单同口径 */
                 var cm = attrs.match(/\bclass\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
                 var ccls = (cm ? (cm[1] != null ? cm[1] : cm[2]) : "").split(/\s+/).filter(function (k) {
-                    return /^(?:lry-|theme-)/.test(k);
+                    return /^(?:ry-|theme-)/.test(k);
                 }).join(" ");
                 var html = convertInner(inner);
                 if (css || ccls) {
@@ -1014,13 +992,13 @@ UE._mdPipeline = (function () {
         var out = "", loose = "", count = 0;
         var flush = function () {
             if (loose.replace(/\s|<p><br\/><\/p>|<p><\/p>/g, "")) {
-                out += '<div class="lry-col">' + loose + "</div>";
+                out += '<div class="ry-col">' + loose + "</div>";
                 count++;
             }
             loose = "";
         };
         for (var c = box.firstChild; c; c = c.nextSibling) {
-            if (c.nodeType === 1 && c.tagName.toLowerCase() === "div" && /\blry-col\b/.test(c.getAttribute("class") || "")) {
+            if (c.nodeType === 1 && c.tagName.toLowerCase() === "div" && /\bry-col\b/.test(c.getAttribute("class") || "")) {
                 flush();
                 out += c.outerHTML;
                 count++;
@@ -1030,11 +1008,11 @@ UE._mdPipeline = (function () {
         }
         flush();
         if (!count) {
-            out = '<div class="lry-col">' + (inner || "<p></p>") + "</div>";
+            out = '<div class="ry-col">' + (inner || "<p></p>") + "</div>";
             count = 1;
         }
         var n = argN === 3 || (argN !== 2 && count >= 3) ? 3 : 2;
-        return { html: '<div class="lry-cols lry-cols-' + n + '">' + out + "</div>", cols: n };
+        return { html: '<div class="ry-cols ry-cols-' + n + '">' + out + "</div>", cols: n };
     }
 
     /* 选项卡内容整理：每个 :::tab 收集为页签标题 + 对应面板 */
@@ -1050,9 +1028,9 @@ UE._mdPipeline = (function () {
         };
         var titles = [], panes = [];
         for (var c = box.firstChild; c; c = c.nextSibling) {
-            if (c.nodeType === 1 && c.tagName.toLowerCase() === "div" && /\blry-tab-tmp\b/.test(c.getAttribute("class") || "")) {
-                var tEl = findChild(c, "lry-tab-tmp-t");
-                var bEl = findChild(c, "lry-tab-tmp-b");
+            if (c.nodeType === 1 && c.tagName.toLowerCase() === "div" && /\bry-tab-tmp\b/.test(c.getAttribute("class") || "")) {
+                var tEl = findChild(c, "ry-tab-tmp-t");
+                var bEl = findChild(c, "ry-tab-tmp-b");
                 titles.push((tEl ? tEl.textContent : "") || ("标签 " + (titles.length + 1)));
                 panes.push((bEl ? bEl.innerHTML : "") || "<p></p>");
             }
@@ -1062,12 +1040,12 @@ UE._mdPipeline = (function () {
             panes.push(inner || "<p></p>");
         }
         var nav = titles.map(function (t, i) {
-            return '<span class="lry-tab' + (i === 0 ? " lry-tab-on" : "") + '">' + escHtml(t) + "</span>";
+            return '<span class="ry-tab' + (i === 0 ? " ry-tab-on" : "") + '">' + escHtml(t) + "</span>";
         }).join("");
         var body = panes.map(function (p) {
-            return '<div class="lry-tabpane">' + p + "</div>";
+            return '<div class="ry-tabpane">' + p + "</div>";
         }).join("");
-        return '<div class="lry-tabs"><div class="lry-tabs-nav">' + nav + "</div>" + body + "</div>";
+        return '<div class="ry-tabs"><div class="ry-tabs-nav">' + nav + "</div>" + body + "</div>";
     }
 
     function renderContainer(c, parent, state, convertInner) {
@@ -1076,16 +1054,16 @@ UE._mdPipeline = (function () {
             /* 类型后面还跟着文字(:::info 重要提示)时,此前这段文字被整段丢掉(2026-12-08 审计)。
                现在作为卡片的加粗首行留下;导出侧照常当成卡片里的一个段落,往返稳定 */
             var lead = String(c.arg || "").replace(/\s/g, "") ? "<p><strong>" + inlineArgHtml(c.arg, convertInner) + "</strong></p>" : "";
-            return '<blockquote class="lry-card lry-card-' + c.type + '">' + ((lead + inner) || "<p><br/></p>") + "</blockquote>";
+            return '<blockquote class="ry-card ry-card-' + c.type + '">' + ((lead + inner) || "<p><br/></p>") + "</blockquote>";
         }
         if (c.kind === "fold") {
             /* 空正文给一个空段落(不是 <p><br/></p>:那个会变成一个硬换行,收起的折叠块展开后多出一行空白) */
-            return '<div class="lry-fold' + (c.open ? "" : " lry-fold-close") + '"><div class="lry-fold-head">' +
-                inlineArgHtml(c.arg, convertInner) + '</div><div class="lry-fold-body">' + (inner || "<p></p>") + "</div></div>";
+            return '<div class="ry-fold' + (c.open ? "" : " ry-fold-close") + '"><div class="ry-fold-head">' +
+                inlineArgHtml(c.arg, convertInner) + '</div><div class="ry-fold-body">' + (inner || "<p></p>") + "</div></div>";
         }
         if (c.kind === "col") {
             /* 栏只能住在分栏里:散落在外的 :::col 不包外壳,内容原样落地 */
-            return parent && parent.kind === "cols" ? '<div class="lry-col">' + (inner || "<p></p>") + "</div>" : inner;
+            return parent && parent.kind === "cols" ? '<div class="ry-col">' + (inner || "<p></p>") + "</div>" : inner;
         }
         if (c.kind === "tab") {
             /* 页签只能住在 :::tabs 里:暂存标题与正文,由外层 tabsInner 组装为 nav + tabpane */
@@ -1093,14 +1071,14 @@ UE._mdPipeline = (function () {
                 return inner;
             }
             var tTitle = String(c.arg || "").trimEnd();
-            return '<div class="lry-tab-tmp"><div class="lry-tab-tmp-t">' + escHtml(tTitle) +
-                '</div><div class="lry-tab-tmp-b">' + (inner || "<p></p>") + "</div></div>";
+            return '<div class="ry-tab-tmp"><div class="ry-tab-tmp-t">' + escHtml(tTitle) +
+                '</div><div class="ry-tab-tmp-b">' + (inner || "<p></p>") + "</div></div>";
         }
         if (c.kind === "tabs") {
             return tabsInner(restore(inner, state));
         }
         var am = /^\s*(\d)/.exec(c.arg || "");
-        /* 各栏此刻还是占位符:先就地还原成 <div class="lry-col">,才分得清"栏"与"栏外的零散内容"
+        /* 各栏此刻还是占位符:先就地还原成 <div class="ry-col">,才分得清"栏"与"栏外的零散内容"
            (restore 是幂等的,最外层统一还原时这些占位符已经不在了) */
         return colsInner(restore(inner, state), am ? parseInt(am[1], 10) : 0).html;
     }
@@ -1194,7 +1172,7 @@ UE._mdPipeline = (function () {
             }
             i = j - 1;
             var inner = convertInner(body.join("\n"));
-            out.push(hold(state, '<blockquote class="lry-alert lry-alert-' + type.toLowerCase() + '">' +
+            out.push(hold(state, '<blockquote class="ry-alert ry-alert-' + type.toLowerCase() + '">' +
                 (inner || "<p><br/></p>") + "</blockquote>", true, m[1] + outerPrefix));
         }
         return out.join("\n");
@@ -1236,31 +1214,23 @@ UE._mdPipeline = (function () {
 
     function extractToc(md, state) {
         return md.replace(/(^|\n)[ \t]{0,3}\[(?:TOC|toc|Toc)\][ \t]*(?=\n|$)/g, function (all, lead) {
-            return lead + hold(state, '<p class="lry-toc">[TOC]</p>', true);
+            return lead + hold(state, '<p class="ry-toc">[TOC]</p>', true);
         });
     }
 
     /* ---- 5. 公式 ---- */
     function mathInlineHtml(tex, display) {
         tex = String(tex).trim();
-        return '<span class="lry-math">' + (display ? "\\[" : "\\(") + escHtml(tex) + (display ? "\\]" : "\\)") + "</span>";
+        return '<span class="ry-math">' + (display ? "\\[" : "\\(") + escHtml(tex) + (display ? "\\]" : "\\)") + "</span>";
     }
 
     function mathBlockHtml(tex) {
         tex = String(tex).trim();
-        return '<p class="lry-math lry-math-block">\\[' + escHtml(tex) + "\\]</p>";
+        return '<p class="ry-math ry-math-block">\\[' + escHtml(tex) + "\\]</p>";
     }
 
     // 行内 $…$ 判定：首尾不能是空白、闭合 $ 后不能紧跟数字；不含中文且要像公式（防 "$5 和 $6" 误判）
-    function looksLikeInlineMath(content, next) {
-        if (!content || /^\s|\s$/.test(content) || /\d/.test(next || "")) {
-            return false;
-        }
-        if (/[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/.test(content) && !/[\\^_{}]/.test(content)) {
-            return false;
-        }
-        return /[\\^_{}]/.test(content) || /[A-Za-z\u0370-\u03ff]/.test(content);
-    }
+    var looksLikeInlineMath = _contractLooksLikeInlineMath;
 
     // 位置 i 处的字符是否被奇数个反斜杠转义
     function isEscaped(text, i) {
@@ -1583,11 +1553,11 @@ UE._mdPipeline = (function () {
     function protect(text, list, state) {
         var put = function (s) {
             list.push(s);
-            return "LRYPT" + state.nonce + "x" + (list.length - 1) + "PT";
+            return "RYPT" + state.nonce + "x" + (list.length - 1) + "PT";
         };
         text = protectCodeSpans(text, put, hold, state);
-        // 行内公式 <span class="lry-math">…</span> 整段存进占位表、等 showdown 转换完再还原(2026-12-09 晚复审)。
-        // 不能用下面的 LRYPT 保护:那只挡本内核自己的行内语法,unprotect 之后内容照旧交给 showdown——
+        // 行内公式 <span class="ry-math">…</span> 整段存进占位表、等 showdown 转换完再还原(2026-12-09 晚复审)。
+        // 不能用下面的 RYPT 保护:那只挡本内核自己的行内语法,unprotect 之后内容照旧交给 showdown——
         // 展示形态 \[a+b\] 与回退形态 \(…\) 里的反斜杠被当成 Markdown 转义吃掉,行内公式每往返一次变一次样子
         text = holdMathSpans(text, state);
         // 尖括号自动链接与 HTML 标签（属性值里可能含 $ = : 等字符）
@@ -1623,22 +1593,25 @@ UE._mdPipeline = (function () {
         return isLetter(k) || (k >= 48 && k <= 57) || k === 43 || k === 45 || k === 46;
     }
 
-    /* 行内公式 <span class="lry-math">…</span>,手写扫描(2026-12-12 第 6 轮审计)。原正则
-       <span\b[^>]*\blry-math\b[^>]*>[\s\S]*?<\/span> 从每个带 lry-math 的 <span 起懒匹配到文末找 </span>:
-       全文没有闭合(或闭合在很后面)时每个起始标签都要把余下的全文扫一遍,'<span class="lry-math">' 重复
+    /* 行内公式 <span class="ry-math">…</span>,手写扫描(2026-12-12 第 6 轮审计)。原正则
+       <span\b[^>]*\bry-math\b[^>]*>[\s\S]*?<\/span> 从每个带 ry-math 的 <span 起懒匹配到文末找 </span>:
+       全文没有闭合(或闭合在很后面)时每个起始标签都要把余下的全文扫一遍,'<span class="ry-math">' 重复
        8700 次(20 万字符,正文上限)要跑十几秒。结果与原正则逐字符相同:
         - 标签头到第一个 > 为止;> 之后到第一个 </span>;找不到 > 或 </span> 说明后面不会再有匹配,直接停;
-        - 头里没有 lry-math 的,夹在它属性里(同一个 > 之前)的 <span 同样没有,一并跳过 */
+        - 头里没有 ry-math 的,夹在它属性里(同一个 > 之前)的 <span 同样没有,一并跳过 */
     function holdMathSpans(text, state) {
         var re = /<span\b/g, out = "", copied = 0, m;
         while ((m = re.exec(text))) {
             var gt = text.indexOf(">", m.index);
             if (gt < 0) break;
-            if (!/\blry-math\b/.test(text.slice(m.index, gt))) { re.lastIndex = gt + 1; continue; }
+            /* 旧版类名 lry-math(2026-12-15 更名前的导出 / 存量形态)同样认:不认的话,公式里的反斜杠与下划线会被当
+               Markdown 转义 / 强调吃掉;存进占位表时顺手换成新名字 */
+            if (!/\b(?:lry|ry)-math\b/.test(text.slice(m.index, gt))) { re.lastIndex = gt + 1; continue; }
             var close = text.indexOf("</span>", gt);
             if (close < 0) break;
             var end = close + 7;
-            out += text.slice(copied, m.index) + hold(state, text.slice(m.index, end), false);
+            var frag = text.slice(m.index, end);
+            out += text.slice(copied, m.index) + hold(state, frag.indexOf("lry-math") === -1 ? frag : frag.replace(/\blry-math/g, "ry-math"), false);
             copied = end;
             re.lastIndex = end;
         }
@@ -1740,7 +1713,7 @@ UE._mdPipeline = (function () {
     }
 
     function unprotect(text, list, state) {
-        var re = new RegExp("LRYPT" + state.nonce + "x(\\d+)PT", "g");
+        var re = new RegExp("RYPT" + state.nonce + "x(\\d+)PT", "g");
         for (var n = 0; n < 4 && re.test(text); n++) {
             re.lastIndex = 0;
             text = text.replace(re, function (all, idx) {
@@ -1836,7 +1809,7 @@ UE._mdPipeline = (function () {
             return isEscaped(s, offset) ? all : "&#" + ch.charCodeAt(0) + ";";
         });
         // ==高亮==:只把开闭定界符换成占位符,正文留在主串里,这样 unprotect 能正常还原里面的行内代码 / 链接 / 裸URL,
-        // showdown 也能正常解析里面的加粗、转义与内联 HTML(2026-12-08 审计:此前整段 hold 进 store 致 LRYPT…PT 永久泄漏)
+        // showdown 也能正常解析里面的加粗、转义与内联 HTML(2026-12-08 审计:此前整段 hold 进 store 致 RYPT…PT 永久泄漏)
         text = text.replace(/(^|[^=\\])==(?=[^\s=])([^=\n]*[^\s=\\])==(?!=)/g, function (all, lead, inner) {
             return lead + hold(state, "<mark>", false) + inner + hold(state, "</mark>", false);
         });
@@ -1849,7 +1822,7 @@ UE._mdPipeline = (function () {
             if (offset > 0 && str.charAt(offset - 1) === "\\") {
                 return all;
             }
-            return hold(state, '<sup class="lry-fn">' + fnLabelText(label, state) + "</sup>", false);
+            return hold(state, '<sup class="ry-fn">' + fnLabelText(label, state) + "</sup>", false);
         });
         return text;
     }
@@ -1857,21 +1830,21 @@ UE._mdPipeline = (function () {
     /* 脚注标签:数字的原样保留;非数字的先落一个待编号记号,全部转换完由 renumberFnLabels 统一编成数字
        (编辑器的脚注节点只存数字——插入 / 互跳 / 删除重排都按编号) */
     function fnLabelText(label, state) {
-        return /^\d{1,3}$/.test(label) ? label : "LRYFN" + state.nonce + ":" + label;
+        return /^\d{1,3}$/.test(label) ? label : "RYFN" + state.nonce + ":" + label;
     }
 
     /* 非数字脚注标签([^note] [^tip])按出现顺序编号(2026-12-08 审计)。此前编辑器一侧 parseInt 失败一律记成 1,
        几条脚注并成一条、定义互相覆盖。从"已有最大编号 + 1"往下编,同一标签的引用处与定义处编成同一个号 */
     function renumberFnLabels(html, nonce) {
-        if (html.indexOf("LRYFN" + nonce + ":") === -1) {
+        if (html.indexOf("RYFN" + nonce + ":") === -1) {
             return html;
         }
         var max = 0;
-        html.replace(/<sup class="lry-fn(?:-label)?">(\d{1,4})<\/sup>/g, function (all, n) {
+        html.replace(/<sup class="ry-fn(?:-label)?">(\d{1,4})<\/sup>/g, function (all, n) {
             max = Math.max(max, parseInt(n, 10));
         });
         var map = {};
-        return html.replace(/(<sup class="lry-fn(?:-label)?">)LRYFN([a-z0-9]+):([^<]*)(<\/sup>)/g, function (all, open, n, label, close) {
+        return html.replace(/(<sup class="ry-fn(?:-label)?">)RYFN([a-z0-9]+):([^<]*)(<\/sup>)/g, function (all, open, n, label, close) {
             if (n !== nonce) {
                 return all;
             }
@@ -1941,7 +1914,7 @@ UE._mdPipeline = (function () {
 
     // 占位符还原：块级占位符所在的 <p> 整体替换，其余就地替换；已存 HTML 里可能还有占位符，反复还原
     function restore(html, state) {
-        var ph = "LRYPH" + state.nonce + "x";
+        var ph = "RYPH" + state.nonce + "x";
         var blockRe = new RegExp("<p\\b[^>]*>\\s*" + ph + "(\\d+)PH\\s*</p>", "g");
         var inlineRe = new RegExp(ph + "(\\d+)PH", "g");
         for (var n = 0; n < MAX_DEPTH + 2; n++) {
@@ -1984,9 +1957,9 @@ UE._mdPipeline = (function () {
             if (single && single[1].indexOf("<p") === -1) {
                 inner = single[1];
             }
-            parts.push('<p class="lry-fn-def"><sup class="lry-fn-label">' + fnLabelText(def.label, state) + "</sup> " + inner + "</p>");
+            parts.push('<p class="ry-fn-def"><sup class="ry-fn-label">' + fnLabelText(def.label, state) + "</sup> " + inner + "</p>");
         }
-        return '<div class="lry-footnotes">' + parts.join("") + "</div>";
+        return '<div class="ry-footnotes">' + parts.join("") + "</div>";
     }
 
     /* ---------- showdown:本包自带维护版 ----------
@@ -1995,15 +1968,15 @@ UE._mdPipeline = (function () {
        超线性(行内标签 hashHTMLSpans、递归配对 matchRecursiveRegExp)当时是在这里用 showdown 的注册接口做运行时替换,
        2026-12-13 起都在库里;之后又做了三轮:性能(标题 / 代码跨度 / 表格 / 自动链接 / 深嵌套等全部线性化)、
        安全(链接与图片地址里的引号、会执行脚本的协议、代码块语言串、原型键)、现代化(ES 模块源码树)。
-       正常内容的输出与官方原版相同,只有危险或畸形的输入才不同(见 docs/lry-editor/test/run-v29-tests.js)。
+       正常内容的输出与官方原版相同,只有危险或畸形的输入才不同(见 docs/ry-editor/test/run-v29-tests.js)。
        宿主页面自己先载了一份别的 showdown 时,本包用的是那一份:正常内容结果一样,只是没有这些保护——提示一句 */
     var foreignShowdownWarned = false;
     function noteShowdownBuild() {
         if (foreignShowdownWarned || typeof showdown === "undefined" || !showdown.Converter) return;
-        if (showdown.lryBuild) return;
+        if (showdown.ryBuild) return;
         foreignShowdownWarned = true;
         if (typeof console !== "undefined" && console.warn) {
-            console.warn("[lry-editor] 本页加载的 showdown 不是本包的维护版:没有性能保护(极端输入会卡住),也没有安全修复(链接地址里的引号、会执行脚本的协议会原样进 HTML);请确认 third-party/showdown.js 是本包的文件");
+            console.warn("[ry-editor] 本页加载的 showdown 不是本包的维护版:没有性能保护(极端输入会卡住),也没有安全修复(链接地址里的引号、会执行脚本的协议会原样进 HTML);请确认 third-party/showdown.js 是本包的文件");
         }
     }
 
@@ -2142,7 +2115,7 @@ UE.htmlToMarkdown = (function () {
 
     /* 契约标记 [hide] [login] [points=N] 及其闭合标签是纯文本约定,不转义。
        此前一并转成 \[hide\]:标签独占一行时(很常见的写法),回灌被当成块级公式,
-       [hide] 整段变成 <p class="lry-math-block">(2026-12-08 审计) */
+       [hide] 整段变成 <p class="ry-math-block">(2026-12-08 审计) */
     var CONTRACT_TAG = /(\[\/?(?:hide|login|points(?:=\d{1,6})?)\])/gi;
 
     function escText(text, ctx) {
@@ -2253,7 +2226,7 @@ UE.htmlToMarkdown = (function () {
         if (align === "center" || align === "right" || align === "left" || align === "justify") {
             st["text-align"] = st["text-align"] || align;
         }
-        /* dir 属性 → direction(2026-12-09 审计):LryParagraph 把方向输出为 dir 属性,
+        /* dir 属性 → direction(2026-12-09 审计):RyParagraph 把方向输出为 dir 属性,
            此前只读 align 属性,RTL 段落/标题往返后方向消失 */
         var dir = (node.getAttribute("dir") || "").toLowerCase();
         if ((dir === "rtl" || dir === "ltr") && !st["direction"]) {
@@ -2261,7 +2234,7 @@ UE.htmlToMarkdown = (function () {
         }
         /* 全量收集白名单内样式(2026-12-09 审计):此前只读固定几个键,
            padding-left(indentLeftPad)与 miscStyle 承载的其余属性(border/padding 等)往返全丢。
-           解析侧 LryParagraph 的 miscStyle 本就收未建模属性,这里补齐导出侧 */
+           解析侧 RyParagraph 的 miscStyle 本就收未建模属性,这里补齐导出侧 */
         var parts = [];
         for (var k in st) {
             if (st.hasOwnProperty(k)) {
@@ -2271,13 +2244,13 @@ UE.htmlToMarkdown = (function () {
         return UE.sanitizeCssStyle(parts.join(";"));
     }
 
-    /* p/h/blockquote 上的自定义 lry- 与 theme- 前缀 class(2026-12-09 审计):契约类由专门分支认领,
+    /* p/h/blockquote 上的自定义 ry- 与 theme- 前缀 class(2026-12-09 审计):契约类由专门分支认领,
        其余自定义类此前往返丢失。导出为 div[class][markdown=1] 包裹,回灌并回内层块(见 extractMdDivs) */
     function blockCustomCls(node) {
         var cls = node.getAttribute("class") || "";
         return cls.split(/\s+/).filter(function (c) {
-            return /^(?:lry-|theme-)/.test(c) &&
-                !/^lry-(?:toc|math|card-|alert-|footnotes|fn-)/.test(c);
+            return /^(?:ry-|theme-)/.test(c) &&
+                !/^ry-(?:toc|math|card-|alert-|footnotes|fn-)/.test(c);
         }).join(" ");
     }
 
@@ -2343,7 +2316,7 @@ UE.htmlToMarkdown = (function () {
                 return codeSpan(node.textContent);
             case "sup":
                 // 脚注引用 → [^label]
-                if (/\blry-fn\b/.test((node.getAttribute("class") || ""))) {
+                if (/\bry-fn\b/.test((node.getAttribute("class") || ""))) {
                     return "[^" + (node.textContent || "").replace(/\s/g, "") + "]";
                 }
                 return ctx.rich ? "<sup>" + inner() + "</sup>" : inner();
@@ -2385,13 +2358,13 @@ UE.htmlToMarkdown = (function () {
                    进出一次分栏,全文的锚点全没了,目录与"返回顶部"跳转失效(2026-12-08 审计)。
                    允许数字与中文锚点名(如 <a name="1">、<a name="sec_一">) */
                 var anchorName = href ? "" : (node.getAttribute("name") || node.getAttribute("id") || "");
-                /* 锚点名放宽(2026-12-09 审计):LryAnchor 解析任意名字,导出正则此前拒绝 - 开头
+                /* 锚点名放宽(2026-12-09 审计):RyAnchor 解析任意名字,导出正则此前拒绝 - 开头
                    与超过 65 字符的名字,这类锚点往返丢失。只禁空白/引号/尖括号,长度放到 200 */
                 if (anchorName && /^[^\s"'<>]{1,200}$/.test(anchorName)) {
                     return '<a ' + htmlAttr("name", anchorName) + '></a>';
                 }
-                if (ctx.rich && /\blry-filecard-link\b/.test(node.getAttribute("class") || "") && href && UE.markdownSafeUrl(href)) {
-                    return '<a class="lry-filecard-link" ' + htmlAttr("href", href) + '>' + inner().replace(/\u0001/g, "<br>") + '</a>';
+                if (ctx.rich && /\bry-filecard-link\b/.test(node.getAttribute("class") || "") && href && UE.markdownSafeUrl(href)) {
+                    return '<a class="ry-filecard-link" ' + htmlAttr("href", href) + '>' + inner().replace(/\u0001/g, "<br>") + '</a>';
                 }
                 text = inner().replace(/\u0001/g, "<br>").replace(/\s+/g, " ").replace(/^ | $/g, "");
                 if (!text) {
@@ -2471,32 +2444,32 @@ UE.htmlToMarkdown = (function () {
                 var altSafe = alt.replace(/\\/g, "\\\\").replace(/([\[\]])/g, "\\$1").replace(/[\r\n]+/g, " ");
                 return "![" + altSafe + "](" + safeUrl(src) + size + titlePart + ")";
             case "span":
-                if (/\blry-math\b/.test((node.getAttribute("class") || "")) &&
-                    !/lry-math-block/.test(node.getAttribute("class") || "")) {
+                if (/\bry-math\b/.test((node.getAttribute("class") || "")) &&
+                    !/ry-math-block/.test(node.getAttribute("class") || "")) {
                     var mRaw = (node.textContent || "").trim();
                     var mTex = mathTextOf(node);
                     var mEsc = function (s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
                     /* 行内展示形态 \[x\](2026-12-09 审计):导出成 $x$ 回灌变行内形态,displayMode 丢失;
                        按内联 HTML 原样保留 */
                     if (/^\\\[/.test(mRaw)) {
-                        return ctx.rich ? '<span class="lry-math">' + mEsc(mRaw) + "</span>" : "$" + mTex + "$";
+                        return ctx.rich ? '<span class="ry-math">' + mEsc(mRaw) + "</span>" : "$" + mTex + "$";
                     }
                     /* 启发式认不出的公式(纯数字 / 无命令中文 / 闭合 $ 后紧跟数字,2026-12-09 审计):
                        导出 $…$ 回灌退化成字面文本。富模式回退内联 HTML 的 \(…\) 存储形态 */
                     var mNext = node.nextSibling ? String(node.nextSibling.textContent || "").charAt(0) : "";
                     if (ctx.rich && !UE._mdPipeline.looksLikeInlineMath(mTex, mNext)) {
-                        return '<span class="lry-math">' + mEsc("\\(" + mTex + "\\)") + "</span>";
+                        return '<span class="ry-math">' + mEsc("\\(" + mTex + "\\)") + "</span>";
                     }
                     return "$" + mTex + "$";
                 }
                 // 状态卡片（行内胶囊，2026-11-24）：没有对应的 Markdown 标记，此前只剩里面的文字。
                 // 导出为内联 HTML（同彩色高亮的做法），导入时 showdown 原样放行
-                if (/\blry-status\b/.test(node.getAttribute("class") || "")) {
+                if (/\bry-status\b/.test(node.getAttribute("class") || "")) {
                     if (!ctx.rich) {
                         return inner();
                     }
                     var statusCls = (node.getAttribute("class") || "").split(/\s+/).filter(function (sc) {
-                        return /^lry-status(?:-[a-z]+)?$/.test(sc);
+                        return /^ry-status(?:-[a-z]+)?$/.test(sc);
                     }).join(" ");
                     return "<span " + htmlAttr("class", statusCls) + ">" + inner() + "</span>";
                 }
@@ -2751,7 +2724,7 @@ UE.htmlToMarkdown = (function () {
             h1: 1, h2: 1, h3: 1, h4: 1, h5: 1, h6: 1 };
         var CELL_INLINE = { a: 1, strong: 1, b: 1, em: 1, i: 1, u: 1, s: 1, strike: 1, del: 1, code: 1,
             kbd: 1, sub: 1, sup: 1, mark: 1, span: 1, font: 1, br: 1, img: 1 };
-        var KEEP_CLASS = /^(?:lry-math(?:-block)?|lry-status(?:-[a-z]+)?|lry-card(?:-[a-z]+)?|lry-alert(?:-[a-z]+)?|lry-fn(?:-label|-def)?|lry-footnotes|lry-list-[a-z]+|lry-task(?:-item|-done|-check|-body)?|lry-filecard-link)$/;
+        var KEEP_CLASS = /^(?:ry-math(?:-block)?|ry-status(?:-[a-z]+)?|ry-card(?:-[a-z]+)?|ry-alert(?:-[a-z]+)?|ry-fn(?:-label|-def)?|ry-footnotes|ry-list-[a-z]+|ry-task(?:-item|-done|-check|-body)?|ry-filecard-link)$/;
         function escTxt(s) {
             return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
         }
@@ -2843,10 +2816,10 @@ UE.htmlToMarkdown = (function () {
                             var preCls = c.getAttribute("class") || "";
                             var bi = UE.mdBrushInfo(preCls);
                             var brush = /^[a-z0-9#+._-]*$/i.test(bi.brush) && bi.brush ? bi.brush : "plain";
-                            var preWrap = /(?:^|[;\s])lry-code-wrap(?=[;\s]|$)/i.test(preCls);
+                            var preWrap = /(?:^|[;\s])ry-code-wrap(?=[;\s]|$)/i.test(preCls);
                             open += ' class="brush:' + brush + ";toolbar:false;" +
                                 (/^[a-z0-9_-]{1,32}$/i.test(bi.theme) ? "theme:" + bi.theme.toLowerCase() + ";" : "") +
-                                (preWrap ? "lry-code-wrap" : "") + '"';
+                                (preWrap ? "ry-code-wrap" : "") + '"';
                         }
                         out += open + ">" + cellChildren(c, ctx) + "</" + t + ">";
                     } else {
@@ -2885,12 +2858,12 @@ UE.htmlToMarkdown = (function () {
 
     // 折叠块 → :::fold 标题 / :::fold-closed 标题 + 容器内的 Markdown 正文
     function foldToMd(node, ctx) {
-        var head = childWithClass(node, "lry-fold-head");
-        var body = childWithClass(node, "lry-fold-body");
+        var head = childWithClass(node, "ry-fold-head");
+        var body = childWithClass(node, "ry-fold-body");
         if (!head || !body) {
             return blocksToMd(node, "", ctx);
         }
-        var closed = /\blry-fold-close\b/.test(node.getAttribute("class") || "");
+        var closed = /\bry-fold-close\b/.test(node.getAttribute("class") || "");
         // 标题只能占一行：段内换行折成空格
         var title = inlineNodes(head, ctx).replace(/[\u0001\n]+/g, " ").trimEnd();
         return ":::" + (closed ? "fold-closed" : "fold") + (title ? " " + title : "") + "\n" +
@@ -2899,13 +2872,13 @@ UE.htmlToMarkdown = (function () {
 
     // 分栏 → :::cols 2|3，每栏一个 :::col 子容器
     function colsToMd(node, ctx) {
-        var cm = /(?:^|\s)lry-cols-(\d)(?:\s|$)/.exec(node.getAttribute("class") || "");
+        var cm = /(?:^|\s)ry-cols-(\d)(?:\s|$)/.exec(node.getAttribute("class") || "");
         var parts = [];
         for (var c = node.firstChild; c; c = c.nextSibling) {
             if (c.nodeType !== 1) {
                 continue;
             }
-            var isCol = c.tagName.toLowerCase() === "div" && /\blry-col\b/.test(c.getAttribute("class") || "");
+            var isCol = c.tagName.toLowerCase() === "div" && /\bry-col\b/.test(c.getAttribute("class") || "");
             parts.push(":::col\n" + (isCol ? blocksToMd(c, "", ctx) : blockToMd(c, ctx)).replace(/\n+$/, "") + "\n:::");
         }
         if (!parts.length) {
@@ -2916,18 +2889,18 @@ UE.htmlToMarkdown = (function () {
 
     // 选项卡 → :::tabs + 每个页签 :::tab 标题
     function tabsToMd(node, ctx) {
-        var nav = childWithClass(node, "lry-tabs-nav");
+        var nav = childWithClass(node, "ry-tabs-nav");
         var titles = [];
         if (nav) {
             for (var t = nav.firstChild; t; t = t.nextSibling) {
-                if (t.nodeType === 1 && /\blry-tab\b/.test(t.getAttribute("class") || "")) {
+                if (t.nodeType === 1 && /\bry-tab\b/.test(t.getAttribute("class") || "")) {
                     titles.push((t.textContent || "").replace(/[\r\n]+/g, " ").trim());
                 }
             }
         }
         var panes = [];
         for (var c = node.firstChild; c; c = c.nextSibling) {
-            if (c.nodeType === 1 && c.tagName.toLowerCase() === "div" && /\blry-tabpane\b/.test(c.getAttribute("class") || "")) {
+            if (c.nodeType === 1 && c.tagName.toLowerCase() === "div" && /\bry-tabpane\b/.test(c.getAttribute("class") || "")) {
                 panes.push(c);
             }
         }
@@ -2944,7 +2917,7 @@ UE.htmlToMarkdown = (function () {
         return ":::tabs\n" + parts.join("\n") + "\n:::\n\n";
     }
 
-    /* 列表是否带样式契约属性(含嵌套子列表):type / list-style-type / lry-list-* 类。
+    /* 列表是否带样式契约属性(含嵌套子列表):type / list-style-type / ry-list-* 类。
        2026-12-12 审计(导出方向的耗时护栏):以前对每个列表 querySelectorAll 整棵子树再递归,导出时又对每一个 ul / ol
        各调一次——嵌套 d 层的链是 O(d³) 的节点访问,20 层 3 秒、40 层 200 秒以上,进分栏 / 导出 .md 直接卡死主线程
        (导入方向的 8 处护栏管不到这里)。现在结果按元素缓存、只看直接子列表:每个列表只算一次 */
@@ -2954,7 +2927,7 @@ UE.htmlToMarkdown = (function () {
         var tag = listEl.tagName.toLowerCase();
         var type = (listEl.getAttribute("type") || "").toLowerCase();
         var res = (tag === "ol" && !!type && type !== "1") || (tag === "ul" && !!type) ||
-            /\blry-list-/.test(listEl.getAttribute("class") || "") ||
+            /\bry-list-/.test(listEl.getAttribute("class") || "") ||
             !!parseStyle(listEl)["list-style-type"];
         if (!res && listEl.children) {
             /* 直接子列表 = 各个 li 直接包含的 ul / ol */
@@ -2987,13 +2960,13 @@ UE.htmlToMarkdown = (function () {
             index++;
             // 任务列表勾选态（input 形态或历史导入的 ☑/☐ 前缀）
             var task = null;
-            /* 契约形态的任务项:ul.lry-task > li.lry-task-item[.lry-task-done] > span.lry-task-check + div.lry-task-body。
+            /* 契约形态的任务项:ul.ry-task > li.ry-task-item[.ry-task-done] > span.ry-task-check + div.ry-task-body。
                此前不认识这套结构:勾选框字符被留在正文前面、正文另起一行——导出成 "- [x] ⏎ ☑ 已完成",
                回灌后勾选态全丢、正文里多出 ☑ 和空行(2026-12-08 审计) */
             var liCls = li.getAttribute("class") || "";
-            var isTaskItem = /\blry-task-item\b/.test(liCls);
+            var isTaskItem = /\bry-task-item\b/.test(liCls);
             if (isTaskItem) {
-                task = /\blry-task-done\b/.test(liCls);
+                task = /\bry-task-done\b/.test(liCls);
             }
             var checkbox = li.getElementsByTagName("input")[0];
             if (!isTaskItem && checkbox && /checkbox/i.test(checkbox.getAttribute("type") || "")) {
@@ -3010,7 +2983,7 @@ UE.htmlToMarkdown = (function () {
                     liInline += tv;
                 } else if (c.nodeType === 1) {
                     var ct = c.tagName.toLowerCase();
-                    if (isTaskItem && ct === "span" && /\blry-task-check\b/.test(c.getAttribute("class") || "")) {
+                    if (isTaskItem && ct === "span" && /\bry-task-check\b/.test(c.getAttribute("class") || "")) {
                         continue;
                     }
                     if (ct === "ul" || ct === "ol") {
@@ -3019,7 +2992,7 @@ UE.htmlToMarkdown = (function () {
                         // UEditor 的 li 内容通常包一层 <p>，首段展开为行内文本保持 "- 文字" 单行形态；
                         // 后续段落(第 2 个及以后的 <p>)或含块级子元素时按缩进块展开,避免多段粘成一行
                         if (hasBlockChild(c)) {
-                            if (isTaskItem && ct === "div" && /\blry-task-body\b/.test(c.getAttribute("class") || "")) {
+                            if (isTaskItem && ct === "div" && /\bry-task-body\b/.test(c.getAttribute("class") || "")) {
                                 // 任务项正文有多段:第一段跟着标记走("- [x] 第一段"),其余块按缩进块展开
                                 var first = true;
                                 for (var k = c.firstChild; k; k = k.nextSibling) {
@@ -3042,7 +3015,7 @@ UE.htmlToMarkdown = (function () {
                                 /* div 外壳可能是折叠块/分栏/选项卡/文件卡/书签(2026-12-09 审计):
                                    blocksToMd 拆子节点,外壳全丢。契约类走 blockToMd(::: 容器 / HTML 块),
                                    深缩进由 extractContainers / extractHtmlBlocks 承接 */
-                                if (/\blry-(?:fold|cols|tabs|filecard|bookmark)\b/.test(c.getAttribute("class") || "")) {
+                                if (/\bry-(?:fold|cols|tabs|filecard|bookmark)\b/.test(c.getAttribute("class") || "")) {
                                     liBlocks += "\n\n" + indentBlock(blockToMd(c, ctx).replace(/\n+$/, ""), childIndent);
                                 } else {
                                     liBlocks += "\n" + blocksToMd(c, childIndent, ctx);
@@ -3120,7 +3093,7 @@ UE.htmlToMarkdown = (function () {
 
     /* 段落里没有任何可见内容:只有 <br>、空白,和包在外面的格式标签(加粗的空行、带颜色的空行)。
        图片 / 公式 / 脚注 / 锚点这些"没有文字但有意义"的不算 */
-    var ATOM_SEL = "img,video,audio,iframe,embed,object,kbd,a[href],a[name],sup,span.lry-math,span[class*='lry-status'],input";
+    var ATOM_SEL = "img,video,audio,iframe,embed,object,kbd,a[href],a[name],sup,span.ry-math,span[class*='ry-status'],input";
     function paraLooksEmpty(node) {
         if ((node.textContent || "").replace(/\s/g, "")) return false;
         for (var i = 0; i < node.childNodes.length; i++) {
@@ -3291,19 +3264,20 @@ UE.htmlToMarkdown = (function () {
                     headMd.replace(/\n+$/, "") + "</div>\n\n" : headMd;
             case "p":
                 // 目录:内容正好是 [TOC] 的才算(2026-12-13 审计)。目录在编辑器里曾是一个带类名的普通段落,回车分段会继承类名,
-                // 打进去的字都成了"目录段落"——此前见类名就把整段输出成 [TOC],这些字在导出的 Markdown 里就没了
-                if (/\blry-toc\b/.test(cls) && /^\[toc\]$/i.test((node.textContent || "").replace(/[\u00a0\u200b\ufeff]/g, " ").trim())) {
+                // 打进去的字都成了"目录段落"——此前见类名就把整段输出成 [TOC],这些字在导出的 Markdown 里就没了。
+                // 认定与编辑器节点解析、前台渲染器、服务端摘要同一个函数(契约;类名也要是独立的 ry-toc 整词)
+                if (isTocMarkerEl(node)) {
                     return "[TOC]\n\n";
                 }
                 // 块级公式
-                if (/\blry-math-block\b/.test(cls)) {
+                if (/\bry-math-block\b/.test(cls)) {
                     /* 含空行的公式(2026-12-09 审计):extractDisplayMath 拒绝含空行的 $ 块,
                        回灌被撕成两个普通段落;按存储形态 HTML 块保留 */
                     var mbRaw = (node.textContent || "").trim();
                     /* 公式里连着两个 $ 的(a$$b,2026-12-12 第 6 轮审计):写成 $$ … $$ 之后,导入时第一对 $$ 在 a 之后就闭合了,
-                       b 被甩成普通文字、末尾的 $$ 成了字面量,回灌成 "<span class=\"lry-math\">\[a\]</span>b<br>$$",再导一次又是另一个样子 */
+                       b 被甩成普通文字、末尾的 $$ 成了字面量,回灌成 "<span class=\"ry-math\">\[a\]</span>b<br>$$",再导一次又是另一个样子 */
                     if (ctx.rich && (/\n\n/.test(mbRaw) || /\$\$/.test(mathTextOf(node)))) {
-                        return '<p class="lry-math-block">' + mbRaw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") + "</p>\n\n";
+                        return '<p class="ry-math-block">' + mbRaw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") + "</p>\n\n";
                     }
                     /* 导出成 $$ … $$(2026-12-09 晚复审):此前写成单美元 "$\\ntex\\n$",而导入只认独占行的
                        $$ 块或首尾不带空白的行内 $…$——"\nx^2\n" 两头是换行,行内判定不收,于是公式节点被拆成
@@ -3327,23 +3301,23 @@ UE.htmlToMarkdown = (function () {
                 return paraToMd(node, ctx);
             case "div":
                 // 脚注区
-                if (/\blry-footnotes\b/.test(cls)) {
+                if (/\bry-footnotes\b/.test(cls)) {
                     return footnoteDivToMd(node, ctx);
                 }
                 // 结构块（2026-11-24）：折叠块 / 分栏没有对应的 Markdown 标记，此前被当普通容器拆散成几个段落，
                 // Markdown 分栏里一编辑、或导出再导入，外壳就没了。现在导出为 ::: 容器（见 _mdPipeline 的 extractContainers），
                 // 容器里的正文照常是 Markdown——代码块、画板、列表、表格在里面都能正常往返。
                 // 文件卡只有一行、内部没有块级内容，原样保留为单行 HTML 块即可。
-                if (/\blry-fold\b/.test(cls)) {
+                if (/\bry-fold\b/.test(cls)) {
                     return foldToMd(node, ctx);
                 }
-                if (/\blry-cols\b/.test(cls)) {
+                if (/\bry-cols\b/.test(cls)) {
                     return colsToMd(node, ctx);
                 }
-                if (/\blry-tabs\b/.test(cls)) {
+                if (/\bry-tabs\b/.test(cls)) {
                     return tabsToMd(node, ctx);
                 }
-                if (/\blry-filecard\b|\blry-bookmark\b/.test(cls)) {
+                if (/\bry-filecard\b|\bry-bookmark\b/.test(cls)) {
                     return safeOuterHtml(node) + "\n\n";
                 }
                 if (hasBlockChild(node)) {
@@ -3351,14 +3325,14 @@ UE.htmlToMarkdown = (function () {
                 }
                 return paraToMd(node, ctx);
             case "blockquote":
-                // 语雀高亮块：lry-card-xxx → :::xxx 容器（内部内容不加 > 前缀）
-                var cardM = cls.match(/\blry-card-([a-z]+)/);
+                // 语雀高亮块：ry-card-xxx → :::xxx 容器（内部内容不加 > 前缀）
+                var cardM = cls.match(/\bry-card-([a-z]+)/);
                 if (cardM && UE.mdCardTypes.alias[cardM[1]]) {
                     var cardBody = blocksToMd(node, "", ctx).replace(/\n+$/, "");
                     return ":::" + UE.mdCardTypes.alias[cardM[1]] + "\n" + cardBody + "\n:::\n\n";
                 }
                 // 提示块：class 命中取捕获组，否则取 data-alert 字符串（不能对字符串用 am[1]）
-                var am = cls.match(/\blry-alert-([a-z]+)/);
+                var am = cls.match(/\bry-alert-([a-z]+)/);
                 var atype = (am ? am[1] : (node.getAttribute("data-alert") || "")).toUpperCase();
                 if (atype && UE.mdAlertTypes.alias[atype]) {
                     var alertType = UE.mdAlertTypes.alias[atype];
@@ -3370,7 +3344,7 @@ UE.htmlToMarkdown = (function () {
                 }
                 /* 引用块里的容器/带参数围栏(2026-12-09 审计):> 前缀的 ::: 与围栏参数
                    不被提取管线识别,整块降级为 HTML 块原样保留 */
-                if (ctx.rich && node.querySelector && node.querySelector("div.lry-fold,div.lry-cols,div.lry-tabs,blockquote.lry-card,blockquote[data-alert],pre.lry-mermaid,pre[title],pre.lry-code-wrap,pre[class*='theme:']")) {
+                if (ctx.rich && node.querySelector && node.querySelector("div.ry-fold,div.ry-cols,div.ry-tabs,blockquote.ry-card,blockquote[data-alert],pre.ry-mermaid,pre[title],pre.ry-code-wrap,pre[class*='theme:']")) {
                     return safeOuterHtml(node) + "\n\n";
                 }
                 var bq = blocksToMd(node, "", ctx).trimEnd();
@@ -3380,14 +3354,14 @@ UE.htmlToMarkdown = (function () {
                 var bqMd = bq.split("\n").map(function (l) {
                     return l ? "> " + l : ">";
                 }).join("\n") + "\n\n";
-                /* 自定义 class(2026-12-09 审计):blockquote 的 lry-* 透传类此前往返丢失 */
+                /* 自定义 class(2026-12-09 审计):blockquote 的 ry-* 透传类此前往返丢失 */
                 var bqCls = ctx.rich ? blockCustomCls(node) : "";
                 return bqCls ? '<div ' + htmlAttr("class", bqCls) + ' markdown="1">' + bqMd.replace(/\n+$/, "") + "</div>\n\n" : bqMd;
             case "pre":
-                // 画板(2026-11-24):pre.lry-mermaid 里是 Mermaid 源码,导出为 ```mermaid 围栏。
+                // 画板(2026-11-24):pre.ry-mermaid 里是 Mermaid 源码,导出为 ```mermaid 围栏。
                 // 此前走下面的通用分支,输出不带语言标记的裸围栏——在 Markdown 分栏里一编辑、
                 // 或导出 Markdown 再导入,所有画板都会退化成普通代码块
-                if (/\blry-mermaid\b/.test(node.getAttribute("class") || "")) {
+                if (/\bry-mermaid\b/.test(node.getAttribute("class") || "")) {
                     var mmText = node.textContent.replace(/\u00a0/g, " ").replace(/\n+$/, "");
                     var mmFence = fenceFor(mmText);
                     return mmFence + "mermaid\n" + mmText + "\n" + mmFence + "\n\n";
@@ -3401,7 +3375,7 @@ UE.htmlToMarkdown = (function () {
                 // 文件名里的 " 写成 &quot;(围栏参数按引号取,见 parseFenceInfo)
                 var infoExtra = UE.mdBrushInfo(node.getAttribute("class"));
                 var title = String(node.getAttribute("title") || "").replace(/[\r\n]+/g, " ").trim();
-                var wrap = /(?:^|[;\s])lry-code-wrap(?=[;\s]|$)/i.test(node.getAttribute("class") || "");
+                var wrap = /(?:^|[;\s])ry-code-wrap(?=[;\s]|$)/i.test(node.getAttribute("class") || "");
                 return fence + lang + (infoExtra.theme ? " theme=" + infoExtra.theme : "") + (wrap ? " wrap" : "") +
                     (title ? ' title="' + title.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '"' : "") +
                     "\n" + codeText + "\n" + fence + "\n\n";
@@ -3410,7 +3384,7 @@ UE.htmlToMarkdown = (function () {
                     (ctx.rich ? tableToHtmlMd(node, ctx) : tableToMd(node, ctx));
             case "ul":
             case "ol":
-                /* 列表样式属性(2026-12-09 审计):ol type / list-style-type / ul.lry-list-* 是
+                /* 列表样式属性(2026-12-09 审计):ol type / list-style-type / ul.ry-list-* 是
                    v1.6.1 存储契约,GFM 没有对应语法,带样式的列表按 HTML 块原样保留 */
                 if (ctx.rich && listHasStyle(node)) {
                     return safeOuterHtml(node) + "\n\n";
@@ -3466,7 +3440,7 @@ UE.htmlToMarkdown = (function () {
                 continue;
             }
             var cc = (c.getAttribute("class") || "").toLowerCase();
-            if (!/\blry-fn-def\b/.test(cc)) {
+            if (!/\bry-fn-def\b/.test(cc)) {
                 continue;
             }
             // 剥掉开头的标签 sup，取剩余内容
@@ -3512,6 +3486,9 @@ UE.htmlToMarkdown = (function () {
         }
         var div = (inert && inert.body) ? inert.createElement("div") : document.createElement("div");
         div.innerHTML = String(html == null ? "" : html);
+        /* 旧契约名(lry-*,2026-12-15 更名前的存库 / 导出形态):调用方若直接给库里原样取出的正文(不经编辑器那道升级),
+           下面的遍历认不出公式 / 折叠 / 选项卡这些块,公式 span 会被整段丢掉。先换成新名字再走 */
+        if (hasLegacyContract(div.innerHTML)) normalizeLegacyEditorDom(div, { includeRoot: true });
         var md = blocksToMd(div, "", ctx).replace(/\u0001/g, "<br>");
         // 压缩 3+ 连续空行为 2 个，收尾整洁。不换行空格不在这个范围里:它是空段落与段首缩进的占位
         md = md.replace(/\n{3,}/g, "\n\n").replace(/^[ \t\n]+/, "");
@@ -3528,8 +3505,8 @@ UE.htmlToMarkdown = (function () {
 
 
 
-/* 语雀风格行内高亮命令（lrymark，2026-11）：
-   execCommand("lrymark", value)：
+/* 语雀风格行内高亮命令（rymark，2026-11）：
+   execCommand("rymark", value)：
      - ""            套默认黄 → <mark>（无 style，Markdown 往返 ==高亮==）
      - "#RRGGBB"     套彩色 → <mark style="background-color:…">（导出保留内联 HTML）
      - "default"/"clear" 清除选中区高亮（跨段部分选中亦正确拆解）

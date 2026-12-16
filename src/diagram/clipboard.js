@@ -14,14 +14,14 @@
 import { jsonText } from './layout-core.js';
 import { sanitizeItem, itemIsSound } from './items.js';
 
-export const COPY_MARK = '%% lry-copy v1';
+export const COPY_MARK = '%% ry-copy v1';
 const KIND_LABEL = { flow: '流程图', mind: '思维导图', class: '类图' };
 let memory = null;
 
 /** 剪贴板内容 → 写进系统剪贴板的文本 */
 export function encodeClipboard(payload) {
   const kind = KIND_LABEL[payload && payload.kind] || '画板';
-  return 'lry-editor 画板剪贴板(' + kind + ',可粘贴回 ' + kind + '画板)\n' + COPY_MARK + '\n%% ' + jsonText(Object.assign({ v: 1 }, payload));
+  return 'ry-editor 画板剪贴板(' + kind + ',可粘贴回 ' + kind + '画板)\n' + COPY_MARK + '\n%% ' + jsonText(Object.assign({ v: 1 }, payload));
 }
 
 /** 系统剪贴板里的文本 → 剪贴板内容;不是我们写的(或者坏了)返回 null,不抛异常 */

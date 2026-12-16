@@ -8,12 +8,13 @@
  */
 import { Node, mergeAttributes } from '@tiptap/core';
 import Image from '@tiptap/extension-image';
+/* 地址里不能出现的字符、栅格图 data: 地址的形态、锚点名的约束——与服务端同一口径,唯一事实源在 contract/rules.js */
+import { BAD_URL_CHARS, DATA_IMAGE_RE, ANCHOR_NAME_RE } from '../contract/rules.js';
+import { T, setText, setAttr } from '../i18n/index.js';
 
-/* 地址里不能出现的字符:控制字符(含制表与换行——浏览器解析地址时会直接剥掉它们,
-   java\tscript: 因此等于 javascript:)与引号、尖括号。空格不在内(2026-12-09 晚复审):上一轮拒 C0 时用了 \s,
-   把空格也一并拒了——文件名带空格的老图(https://x.com/my pic.png,浏览器自动做百分号编码、能正常显示)
-   载入即整张静默消失。与 ui/url.js 的 normalizeHref 同口径 */
-const BAD_URL_CHARS = /[\t\n\r\f\v\x00-\x1F\x7F<>"']/;
+/* 地址里不能出现的字符(含制表与换行——浏览器解析地址时会直接剥掉它们,java\tscript: 因此等于 javascript:)。
+   空格不在内(2026-12-09 晚复审):上一轮拒 C0 时用了 \s,把空格也一并拒了——文件名带空格的老图
+   (https://x.com/my pic.png,浏览器自动做百分号编码、能正常显示)载入即整张静默消失。与 ui/url.js 的 normalizeHref 同口径 */
 
 /* 解析入口的协议白名单(2026-12-08 审计):对话框入口一直有校验,粘贴 / setContent / 恢复草稿这条解析路径没有——
    从网页复制来的 <iframe src="javascript:…"> 会原样渲染进编辑区(javascript: 的 iframe 在本页同源执行)。
@@ -35,7 +36,7 @@ function mediaSrcOf(el, httpOnly) {
 
 function safeMediaValue(v, httpOnly) {
   if (!v) return false;
-  if (/^data:/i.test(v)) return !httpOnly && /^data:image\/(?:png|jpe?g|gif|webp|bmp)[;,]/i.test(v) ? null : false;
+  if (/^data:/i.test(v)) return !httpOnly && DATA_IMAGE_RE.test(v) ? null : false;
   /* C0 控制字符一并拒绝(2026-12-09 审计):前导 C0 + javascript: 的地址协议正则失配后曾被当相对路径放行,
      浏览器按 URL 规范剥掉前导 C0 后 javascript: 复活。与服务端 remove_xss 同口径 */
   if (BAD_URL_CHARS.test(v)) return false;
@@ -76,7 +77,7 @@ function pxLength(el, prop) {
   return m ? m[1] : null;
 }
 
-export const LryImage = Image.extend({
+export const RyImage = Image.extend({
   name: 'image',
   /* 旧 UEditor 的图片总是段落内 inline 形态(<p><img></p>),
      保持一致避免 [points=10]<img>[/points] 这类文本标记被拆块 */
@@ -151,12 +152,12 @@ export const LryImage = Image.extend({
     return ({ node, editor, getPos }) => {
       let curNode = node;
       const wrap = document.createElement('span');
-      wrap.className = 'lry-imgwrap';
+      wrap.className = 'ry-imgwrap';
       const img = document.createElement('img');
       const handle = document.createElement('span');
-      handle.className = 'lry-img-resize';
-      handle.title = '拖拽调整大小';
-      handle.setAttribute('aria-label', '拖拽等比缩放图片');
+      handle.className = 'ry-img-resize';
+      setText(handle, 'title', T('拖拽调整大小'));
+      setAttr(handle, 'aria-label', T('拖拽等比缩放图片'));
 
       const sync = (n) => {
         curNode = n;
@@ -172,9 +173,9 @@ export const LryImage = Image.extend({
         if (n.attrs.float === 'left' || n.attrs.float === 'right') st.push('float:' + n.attrs.float);
         if (n.attrs.center) st.push('display:block', 'margin-left:auto', 'margin-right:auto');
         if (st.length) img.setAttribute('style', st.join(';')); else img.removeAttribute('style');
-        wrap.classList.toggle('lry-imgwrap-left', n.attrs.float === 'left');
-        wrap.classList.toggle('lry-imgwrap-right', n.attrs.float === 'right');
-        wrap.classList.toggle('lry-imgwrap-center', !!n.attrs.center);
+        wrap.classList.toggle('ry-imgwrap-left', n.attrs.float === 'left');
+        wrap.classList.toggle('ry-imgwrap-right', n.attrs.float === 'right');
+        wrap.classList.toggle('ry-imgwrap-center', !!n.attrs.center);
       };
       sync(node);
 
@@ -197,17 +198,17 @@ export const LryImage = Image.extend({
           ? (img.naturalHeight / img.naturalWidth)
           : (startH / startW);
         const startX = e.clientX;
-        const container = wrap.closest('.lry-editor-content') || wrap.parentElement;
+        const container = wrap.closest('.ry-editor-content') || wrap.parentElement;
         const maxW = container && container.clientWidth ? container.clientWidth : 1200;
 
         /* 拖动中显示实时像素尺寸浮标(松手销毁,不入 DOM 契约) */
         const badge = document.createElement('span');
-        badge.className = 'lry-img-dim';
+        badge.className = 'ry-img-dim';
         let curW = Math.round(startW);
         let curH = Math.round(curW * ratio);
         badge.textContent = curW + ' × ' + curH + ' px';
         wrap.appendChild(badge);
-        wrap.classList.add('lry-img-resizing');
+        wrap.classList.add('ry-img-resizing');
 
         const move = (ev) => {
           curW = Math.max(40, Math.min(Math.round(startW + (ev.clientX - startX)), Math.max(40, maxW)));
@@ -224,7 +225,7 @@ export const LryImage = Image.extend({
           document.removeEventListener('pointercancel', up);
           document.removeEventListener('mousemove', move);
           document.removeEventListener('mouseup', up);
-          wrap.classList.remove('lry-img-resizing');
+          wrap.classList.remove('ry-img-resizing');
           if (badge.parentNode) badge.parentNode.removeChild(badge);
           editor.chain().focus().command(({ tr }) => {
             const pos = typeof getPos === 'function' ? getPos() : getPos;
@@ -269,8 +270,8 @@ export const LryImage = Image.extend({
   }
 });
 
-export const LryVideo = Node.create({
-  name: 'lryVideo',
+export const RyVideo = Node.create({
+  name: 'ryVideo',
   group: 'block',
   atom: true,
   draggable: true,
@@ -331,8 +332,8 @@ export const LryVideo = Node.create({
   }
 });
 
-export const LryAudio = Node.create({
-  name: 'lryAudio',
+export const RyAudio = Node.create({
+  name: 'ryAudio',
   inline: true,
   group: 'inline',
   atom: true,
@@ -356,8 +357,8 @@ export const LryAudio = Node.create({
   }
 });
 
-export const LryIframe = Node.create({
-  name: 'lryIframe',
+export const RyIframe = Node.create({
+  name: 'ryIframe',
   group: 'block',
   atom: true,
   addAttributes() {
@@ -399,10 +400,10 @@ export const LryIframe = Node.create({
   }
 });
 
-/* 附件:<a class="lry-filecard-link" href="/uploads/...">文件名</a>
-   (lry- 前缀过服务端 class 白名单;旧 insertfile 形态仅作解析兼容) */
-export const LryAttachment = Node.create({
-  name: 'lryAttachment',
+/* 附件:<a class="ry-filecard-link" href="/uploads/...">文件名</a>
+   (ry- 前缀过服务端 class 白名单;旧 insertfile 形态仅作解析兼容) */
+export const RyAttachment = Node.create({
+  name: 'ryAttachment',
   group: 'inline',
   inline: true,
   atom: true,
@@ -423,12 +424,12 @@ export const LryAttachment = Node.create({
       return { href, title: (el.textContent || '').trim() || el.getAttribute('title') || null };
     };
     return [
-      { tag: 'a.lry-filecard-link', priority: 300, getAttrs: take },
+      { tag: 'a.ry-filecard-link', priority: 300, getAttrs: take },
       { tag: 'a.insertfile', priority: 290, getAttrs: take }
     ];
   },
   renderHTML({ node }) {
-    return ['a', { class: 'lry-filecard-link', href: node.attrs.href }, node.attrs.title || '附件'];
+    return ['a', { class: 'ry-filecard-link', href: node.attrs.href }, node.attrs.title || '附件'];
   },
   addCommands() {
     return {
@@ -443,12 +444,12 @@ export const LryAttachment = Node.create({
 /* 锚点名的口径(与服务端白名单同一约束):字母开头,其后字母数字 _ -,总长不超过 64。
    解析、命令、对话框三处共用(2026-12-12 第 6 轮审计:此前对话框只查"字母开头 + [\w-]*",不限长度,
    `insertAnchor('1bad')` 这类命令调用更是什么都不查——编辑器里写出 <a name="1bad">,存库 / 重新载入时
-   服务端与解析入口都不认这个锚点,它悄悄没了) */
-export const ANCHOR_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+   服务端与解析入口都不认这个锚点,它悄悄没了)。规则本身在 contract/rules.js,这里保持原导出路径 */
+export { ANCHOR_NAME_RE };
 
 /* 锚点:序列化 <a name="x"></a>(inputRule 同旧 UEditor:a[name] 无 href 即锚点) */
-export const LryAnchor = Node.create({
-  name: 'lryAnchor',
+export const RyAnchor = Node.create({
+  name: 'ryAnchor',
   group: 'inline',
   inline: true,
   atom: true,

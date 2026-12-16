@@ -11,46 +11,58 @@
  * 滚动/resize 随动重定位;destroy 返回清理函数由宿主实例销毁时调用。
  */
 import { h, fixedTopInset } from './dom.js';
+import { asT, resolve, setText } from '../i18n/index.js';
 import { ICONS } from './icons.js';
+import { paintTheme } from './theme.js';
 
 /**
- * @param {object} inst  LRYEditor/LRYEditorLite 实例
- * @param {Array}  tools 按钮定义:{icon,title,run(ed,inst,btnEl),active?}
+ * @param {object} inst  RyEditor/RyEditorLite 实例
+ * @param {Array}  tools 按钮定义:{icon,title,run(ed,inst,btnEl),active?,when?}
  *                       active 为编辑器 mark/node 名,用于高亮回显;
- *                       '|' 为分隔符
+ *                       when(inst) 返回 false 的按钮这个实例不出;'|' 为分隔符
  * @param {{suppress?: () => boolean}} [opts]
  *                       suppress 返回 true 时强制隐藏(2026-11-23:选中图片时让位给
  *                       上下文工具条,避免两条浮层叠加)
  * @returns {function}   destroy 清理函数
  */
 export function mountBubbleMenu(inst, tools, opts) {
-  if (!tools || !tools.length) return () => {};
+  tools = tools || [];
+  if (!tools.length) return () => {};
   const ed = inst.editor;
 
-  const bar = h('div', { class: 'lry-bubble' });
+  const bar = h('div', { class: 'ry-bubble' });
   /* mousedown 阻止默认:防止点按钮先触发编辑器 blur 丢选区 */
   bar.addEventListener('mousedown', (e) => e.preventDefault());
   const actives = [];
   const labelUpdaters = [];
+  const conditional = [];
+  let prevSep = null;
   tools.forEach((t) => {
-    if (t === '|') { bar.appendChild(h('span', { class: 'lry-bubble-sep' })); return; }
-    const labelSpan = t.label ? h('span', { class: 'lry-bubble-label' }, typeof t.label === 'function' ? t.label(ed) : t.label) : null;
+    if (t === '|') { prevSep = h('span', { class: 'ry-bubble-sep' }); bar.appendChild(prevSep); return; }
+    prevSep = null;
+    /* 界面语言:按钮表里的 title / label 是中文原文,显示时才取文案(循环变量叫 t,所以这里不用同名的取文案函数,只用 asT / setText) */
+    const labelSpan = t.label ? h('span', { class: 'ry-bubble-label' }, asT(typeof t.label === 'function' ? t.label(ed) : t.label)) : null;
     const btn = h('button', {
       type: 'button',
-      class: 'lry-bubble-btn' + (t.label ? ' lry-bubble-txt' : ''),
-      title: t.title, 'aria-label': t.title,
+      class: 'ry-bubble-btn' + (t.label ? ' ry-bubble-txt' : ''),
+      title: asT(t.title), 'aria-label': asT(t.title),
       onclick: (e) => {
         e.preventDefault();
-        try { t.run(ed, inst, btn); } catch (err) { console.error('[lry-editor] bubble 命令异常', err); }
+        try { t.run(ed, inst, btn); } catch (err) { console.error('[ry-editor] bubble 命令异常', err); }
         /* 命令后主动同步高亮(部分命令不触发 selectionUpdate) */
         syncActive();
       }
-    }, t.icon ? h('span', { class: 'lry-bubble-icon', html: ICONS[t.icon] || '' }) : null, labelSpan);
+    }, t.icon ? h('span', { class: 'ry-bubble-icon', html: ICONS[t.icon] || '' }) : null, labelSpan);
     if (t.active) actives.push({ btn, active: t.active });
+    /* when(inst):这个按钮在这个实例上出不出(比如「批注」只在开着审阅的实例上)。每次显示时现算——划词条比审阅插件先装配,
+       建的时候问还问不到 reviewApi;它前面那条分隔线跟着它一起藏 */
+    conditional.push({ btn, gate: typeof t.when === 'function' ? t.when : null, sep: prevSep });
     if (typeof t.label === 'function' && labelSpan) labelUpdaters.push({ span: labelSpan, fn: t.label });
     bar.appendChild(btn);
   });
   bar.style.display = 'none';
+  syncConditional();   /* 这个实例不出的按钮(when 说了算)一开始就藏好 */
+  paintTheme(bar, inst);   /* 主题(2026-12-15) */
   (inst.options.doc || document).body.appendChild(bar);
 
   function place() {
@@ -66,7 +78,7 @@ export function mountBubbleMenu(inst, tools, opts) {
        下方也放不下 → 贴上边界 */
     const above = r.top - (bar.offsetHeight || 32) - 8;
     const below = r.bottom + 8;
-    const content = inst.wrapper.querySelector('.lry-editor-content, .lry-lite-content');
+    const content = inst.wrapper.querySelector('.ry-editor-content, .ry-lite-content');
     const minTop = Math.max(8, fixedTopInset() + 4, content ? content.getBoundingClientRect().top + 4 : 8);
     bar.style.top = (above >= minTop ? above : (below + (bar.offsetHeight || 32) <= window.innerHeight - 8 ? below : minTop)) + 'px';
   }
@@ -74,18 +86,28 @@ export function mountBubbleMenu(inst, tools, opts) {
   function syncActive() {
     actives.forEach(({ btn, active }) => {
       const on = typeof active === 'function' ? !!active(ed) : ed.isActive(active);
-      btn.classList.toggle('lry-bubble-on', on);
+      btn.classList.toggle('ry-bubble-on', on);
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     labelUpdaters.forEach(({ span, fn }) => {
-      const txt = fn(ed);
-      if (span.textContent !== txt) span.textContent = txt;
+      const tag = asT(fn(ed));
+      const txt = String(resolve(tag));
+      if (span.textContent !== txt) setText(span, 'textContent', tag);
     });
   }
 
+  function syncConditional() {
+    conditional.forEach(({ btn, gate, sep }) => {
+      let on = true;
+      try { on = !gate || !!gate(inst); } catch (e) { on = true; }
+      btn.hidden = !on;
+      if (sep) sep.hidden = !on;
+    });
+  }
   function update() {
     const { empty } = ed.state.selection;
     const suppressed = opts && typeof opts.suppress === 'function' && opts.suppress();
+    syncConditional();   /* 每笔事务都先对一遍:划词条比审阅插件先装配,"这个实例出不出了"要到 reviewApi 有了才问得到 */
     if (empty || !ed.isFocused || suppressed) { bar.style.display = 'none'; return; }
     syncActive();
     bar.style.display = 'flex';

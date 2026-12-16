@@ -5,10 +5,11 @@
 import { h, dialog, toast } from './dom.js';
 import { leaveCodeBlock } from './insert-slot.js';
 import { uploadFile } from '../upload.js';
+import { t, T } from '../i18n/index.js';
 
 export function openScrawlDialog(inst) {
   const W = 560, H = 300;
-  const cv = h('canvas', { width: W, height: H, class: 'lry-scrawl-canvas' });
+  const cv = h('canvas', { width: W, height: H, class: 'ry-scrawl-canvas' });
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, H);
@@ -45,23 +46,23 @@ export function openScrawlDialog(inst) {
   cv.addEventListener('touchmove', move, { passive: false });
   cv.addEventListener('touchend', end);
 
-  const penBtn = h('button', { type: 'button', class: 'lry-btn lry-btn-active', onclick: () => { tool = 'pen'; penBtn.classList.add('lry-btn-active'); eraserBtn.classList.remove('lry-btn-active'); } }, '画笔');
-  const eraserBtn = h('button', { type: 'button', class: 'lry-btn', onclick: () => { tool = 'eraser'; eraserBtn.classList.add('lry-btn-active'); penBtn.classList.remove('lry-btn-active'); } }, '橡皮');
-  const sizeSel = h('select', { class: 'lry-input' },
+  const penBtn = h('button', { type: 'button', class: 'ry-btn ry-btn-active', onclick: () => { tool = 'pen'; penBtn.classList.add('ry-btn-active'); eraserBtn.classList.remove('ry-btn-active'); } }, T('画笔'));
+  const eraserBtn = h('button', { type: 'button', class: 'ry-btn', onclick: () => { tool = 'eraser'; eraserBtn.classList.add('ry-btn-active'); penBtn.classList.remove('ry-btn-active'); } }, T('橡皮'));
+  const sizeSel = h('select', { class: 'ry-input' },
     [1, 3, 5, 8, 14].map((s) => h('option', { value: s }, s + 'px')));
   sizeSel.value = '3';
   sizeSel.addEventListener('change', () => { size = +sizeSel.value; });
-  const colorIn = h('input', { type: 'color', class: 'lry-color-native', value: '#333333' });
+  const colorIn = h('input', { type: 'color', class: 'ry-color-native', value: '#333333' });
   colorIn.addEventListener('input', () => { color = colorIn.value; });
 
-  dialog({ owner: inst, title: '涂鸦', width: '620px', okText: '保存并插入',
+  dialog({ owner: inst, title: T('涂鸦'), width: '620px', okText: T('保存并插入'),
     body: h('div', null,
-      h('div', { class: 'lry-btn-row', style: { marginBottom: 8 } },
+      h('div', { class: 'ry-btn-row', style: { marginBottom: 8 } },
         penBtn, eraserBtn, sizeSel, colorIn,
-        h('button', { type: 'button', class: 'lry-btn', onclick: undo }, '撤销'),
-        h('button', { type: 'button', class: 'lry-btn', onclick: () => { snapshot(); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); } }, '清空')),
+        h('button', { type: 'button', class: 'ry-btn', onclick: undo }, T('撤销')),
+        h('button', { type: 'button', class: 'ry-btn', onclick: () => { snapshot(); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); } }, T('清空'))),
       cv,
-      h('div', { class: 'lry-tip' }, '手机可用手指直接绘制')),
+      h('div', { class: 'ry-tip' }, T('手机可用手指直接绘制'))),
     onClose() {
       window.removeEventListener('mouseup', end);
     },
@@ -72,7 +73,7 @@ export function openScrawlDialog(inst) {
         const f = new File([blob], 'scrawl-' + Date.now() + '.png', { type: 'image/png' });
         const r = await uploadFile(f, { filetype: 1, module: inst.options.module }, inst);
         inst.editor.chain().focus().command(leaveCodeBlock).setImage({ src: r.url, title: '涂鸦' }).run();
-        toast('涂鸦已插入', 'success');
+        toast(t('涂鸦已插入'), 'success');
       } catch (e) { toast(e.message, 'error'); return false; }
     } });
 }

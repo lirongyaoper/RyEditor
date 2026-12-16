@@ -3,17 +3,19 @@
  * 洗成标准形态。这一层保证官方扩展(Color/FontSize/FontFamily/Strike 等)
  * 无需魔改 parse 规则即可吃下旧格式;roundtrip 语义零丢失的关键一环。
  *
- * 处理清单(与 docs/lry-editor/test/corpus 特征统计一一对应):
+ * 处理清单(与 docs/ry-editor/test/corpus 特征统计一一对应):
  * - <font color|face|size>          → span 行内样式(size 1-7 → px 映射)
  * - <img anchorname>                → <a name>(锚点序列化形态)
  * - <img _src=…>(src 为占位)      → src ← _src,弃 _src(旧输出规则同款行为)
  * - <img class="edui-*">(非视频)  → 弃装饰类
  * - <u>/<strike>/<s>/<del>          → 官方扩展原生支持,不动
  * - 空 class 清理
- * - 裸定界符公式 \(…\) / 整段的 \[…\] → lry-math 契约节点(healBareMath)
- * 注意:<video class="edui-faked-video"> 的类是**输出契约**,由 LryVideo 节点
+ * - 裸定界符公式 \(…\) / 整段的 \[…\] → ry-math 契约节点(healBareMath)
+ * 注意:<video class="edui-faked-video"> 的类是**输出契约**,由 RyVideo 节点
  * 自行解析/渲染,归一化不得触碰。
  */
+import { isPlainParagraph } from '../contract/rules.js';
+import { normalizeLegacyEditorDom } from '../contract/legacy.js';
 
 const FONT_SIZE_MAP = { 1: '12px', 2: '13px', 3: '16px', 4: '18px', 5: '24px', 6: '32px', 7: '48px' };
 
@@ -51,13 +53,16 @@ export function normalizeLegacyHtml(html, doc) {
   /* 画板图源保护:mermaid 图源里的 <xxx> 是图形语法不是 HTML 标签,
      先整段转义防止 DOMParser 吃掉(如 A[含<b>标签]) */
   /* 全文没有一处 </pre> 就不必走这条正则(2026-12-12 第 6 轮审计):它的 [\s\S]*? 要一路找到闭合标签,
-     3200 个没闭合的 <pre class="lry-mermaid"> 每一个都要吃到文末,耗时是二次方 */
+     3200 个没闭合的 <pre class="ry-mermaid"> 每一个都要吃到文末,耗时是二次方 */
   if (/<\/pre[\s>]/i.test(html)) {
-    html = html.replace(/(<pre class="lry-mermaid"[^>]*>)([\s\S]*?)(<\/pre>)/gi, (m, open, body, close) =>
+    html = html.replace(/(<pre class="(?:lry|ry)-mermaid"[^>]*>)([\s\S]*?)(<\/pre>)/gi, (m, open, body, close) =>
       open + body.replace(/</g, '&lt;').replace(/>/g, '&gt;') + close);
   }
   const dom = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
   const root = dom.body;
+
+  /* 旧版 lry-* 内容契约类名 / 属性 → 新名字(2026-12-15 更名兼容) */
+  normalizeLegacyEditorDom(root, { broad: true });
 
   /* <font> → span */
   root.querySelectorAll('font').forEach(function (font) {
@@ -183,14 +188,9 @@ export function normalizeLegacyHtml(html, doc) {
 
 /* 能当块、但不能给列表项打头的元素(列表项必须以段落开头) */
 const LEAD_BLOCK = /^(?:TABLE|THEAD|TBODY|TFOOT|TR|PRE|BLOCKQUOTE|HR|H[1-6]|UL|OL|DIV|SECTION|ARTICLE|FIGURE|FIGCAPTION|DETAILS|SUMMARY|HEADER|FOOTER|NAV|ASIDE|DL|FORM|FIELDSET|ADDRESS|P)$/;
-/* 在 HTML 里写作 <p>、在编辑器里却是独立块节点的:块级公式(p.lry-math-block)、分页符(p.lry-pagebreak 或整段只有
-   分页标记文本)、目录(p.lry-toc,2026-12-13 起是原子块)。它们同样不能给列表项打头 */
-function isPlainParagraph(el) {
-  if (!el || el.tagName !== 'P') return false;
-  const cls = el.getAttribute('class') || '';
-  if (/\blry-math-block\b|\blry-pagebreak\b|\blry-toc\b/.test(cls) || el.hasAttribute('data-lry-pagebreak')) return false;
-  return (el.textContent || '').trim() !== '_lry_content_page_';
-}
+/* 在 HTML 里写作 <p>、在编辑器里却是独立块节点的:块级公式(p.ry-math-block)、分页符(p.ry-pagebreak 或整段只有
+   分页标记文本)、目录(p.ry-toc,2026-12-13 起是原子块)。它们同样不能给列表项打头——判定在 contract/rules.js 的
+   isPlainParagraph,与输出侧 legacy/serialize.js 共用同一份 */
 /* 对一段 HTML 做列表项占位(粘贴 / 分栏同步这些不经 normalizeLegacyHtml 的入口用)。没有 <li 就原样返回 */
 export function padListLeadHtml(html) {
   const s = String(html == null ? '' : html);
@@ -203,14 +203,14 @@ export function padListLeadHtml(html) {
 /* 列表项里第一个"算内容"的子元素(任务项的勾选标记不算) */
 function listLead(box) {
   let n = box.firstElementChild;
-  while (n && (n.tagName === 'INPUT' || (n.tagName === 'SPAN' && n.classList.contains('lry-task-check')))) n = n.nextElementSibling;
+  while (n && (n.tagName === 'INPUT' || (n.tagName === 'SPAN' && n.classList.contains('ry-task-check')))) n = n.nextElementSibling;
   return n || null;
 }
 /* 标记前面是否已有文字 / 行内内容(有则 ProseMirror 会包成段落,放得下) */
 function leadHasInline(box, lead) {
   for (let n = lead.previousSibling; n; n = n.previousSibling) {
     if (n.nodeType === 3) { if (n.nodeValue.trim()) return true; }
-    else if (n.tagName === 'INPUT' || (n.tagName === 'SPAN' && n.classList.contains('lry-task-check'))) continue;
+    else if (n.tagName === 'INPUT' || (n.tagName === 'SPAN' && n.classList.contains('ry-task-check'))) continue;
     else if (n.tagName === 'BR' && !n.nextElementSibling) continue;
     else return true;
   }
@@ -221,7 +221,7 @@ function leadHasInline(box, lead) {
    分栏里带表格 / 代码块的列表回到富文本侧,这些块全部逃出列表项,再保存结构就变了)。
    载入时在它前面补一个空段落占住首位;输出时 serialize.js 再把这个空段落摘掉,存库形态与载入前一致 */
 export function padListLead(root, dom) {
-  root.querySelectorAll('li, div.lry-task-body').forEach(function (box) {
+  root.querySelectorAll('li, div.ry-task-body').forEach(function (box) {
     const lead = listLead(box);
     /* 以嵌套列表打头的同样放不下:UL / OL 不在 LEAD_BLOCK 里,单独认 */
     if (!lead || isPlainParagraph(lead) || (!LEAD_BLOCK.test(lead.tagName) && lead.tagName !== 'UL' && lead.tagName !== 'OL')) return;
@@ -231,7 +231,7 @@ export function padListLead(root, dom) {
 }
 
 /**
- * 裸定界符公式 → 契约节点(2026-11-24)。与前台 lry-content-render.js 的裸定界符扫描同口径:
+ * 裸定界符公式 → 契约节点(2026-11-24)。与前台 ry-content-render.js 的裸定界符扫描同口径:
  * \(…\) \[…\] 必转。来源:早期版本把块级公式存成 <p>\[…\]</p>(载入时 class 被段落规则吃掉)、
  * 外部粘贴的 LaTeX 源码。不归一的话编辑器里只见源码、无法编辑,而前台却当公式渲染,两边不一致。
  * 代码块内、已是公式节点的、KaTeX 渲染结果内不动。
@@ -241,7 +241,7 @@ function healBareMath(root, dom) {
     for (let p = start; p && p !== root; p = p.parentNode) {
       const t = p.tagName;
       if (t === 'PRE' || t === 'CODE' || t === 'SCRIPT' || t === 'STYLE') return true;
-      if (/\b(?:katex|lry-math)/.test(' ' + (p.getAttribute('class') || ''))) return true;
+      if (/\b(?:katex|ry-math)/.test(' ' + (p.getAttribute('class') || ''))) return true;
     }
     return false;
   };
@@ -251,10 +251,10 @@ function healBareMath(root, dom) {
     if (!/^\\\[[\s\S]+\\\]$/.test(el.textContent.trim())) return;
     /* 结构容器(折叠块标题、分栏栏位、选项卡面板…)里整段是 \[…\] 的文字不是公式(2026-12-08 审计):
        折叠块标题写成 \[a+b\],标题被当成块公式节点抢走,整个折叠块散架 */
-    if (/\blry-(?!math\b)/.test(' ' + (el.getAttribute('class') || '') + ' ')) return;
+    if (/\bry-(?!math\b)/.test(' ' + (el.getAttribute('class') || '') + ' ')) return;
     const cls = (el.getAttribute('class') || '').split(/\s+/).filter(Boolean);
-    if (!cls.includes('lry-math')) cls.push('lry-math');
-    if (!cls.includes('lry-math-block')) cls.push('lry-math-block');
+    if (!cls.includes('ry-math')) cls.push('ry-math');
+    if (!cls.includes('ry-math-block')) cls.push('ry-math-block');
     el.setAttribute('class', cls.join(' '));
   });
   /* 行内:文本节点里的 \(…\) */
@@ -270,7 +270,7 @@ function healBareMath(root, dom) {
     while ((m = re.exec(node.nodeValue))) {
       if (m.index > last) frag.appendChild(dom.createTextNode(node.nodeValue.slice(last, m.index)));
       const span = dom.createElement('span');
-      span.setAttribute('class', 'lry-math');
+      span.setAttribute('class', 'ry-math');
       span.textContent = m[0];
       frag.appendChild(span);
       last = m.index + m[0].length;

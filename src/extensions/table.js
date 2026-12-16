@@ -2,11 +2,12 @@
  * 表格扩展:官方 TableKit 之上加存量属性透传(width/border/cellspacing/
  * cellpadding/style 于 table;width/style 于 td/th)。
  * 这些是真 HTML 属性(非 style 组合),attr 名即属性名,自动 parse/render。
- * LryTableResize(2026-11-23):列宽拖拽,写 td/th 的 width 属性(实现见 ui/table-resize.js)。
+ * RyTableResize(2026-11-23):列宽拖拽,写 td/th 的 width 属性(实现见 ui/table-resize.js)。
  */
 import { Extension, mergeAttributes } from '@tiptap/core';
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
 import { tableResizePlugin } from '../ui/table-resize.js';
+import { tableToolsPlugin } from '../ui/table-tools.js';
 
 /* 枚举型属性(只收白名单里的值,其余丢弃;值统一小写):td/th 的 valign,table / tr 的 align、tr 的 valign。
    服务端白名单一直放行这几项,编辑器此前没有建模——老表格载入即丢(2026-12-12 审计) */
@@ -28,14 +29,21 @@ const passthrough = (attrs) => {
   return spec;
 };
 
-export const LryTableResize = Extension.create({
-  name: 'lryTableResize',
+export const RyTableResize = Extension.create({
+  name: 'ryTableResize',
   addProseMirrorPlugins() {
     return [tableResizePlugin()];
   }
 });
 
-export const LryTable = Table.extend({
+export const RyTableTools = Extension.create({
+  name: 'ryTableTools',
+  addProseMirrorPlugins() {
+    return [tableToolsPlugin()];
+  }
+});
+
+export const RyTable = Table.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
@@ -65,19 +73,19 @@ export const LryTable = Table.extend({
   }
 });
 
-export const LryTableRow = TableRow.extend({
+export const RyTableRow = TableRow.extend({
   addAttributes() {
     return { ...this.parent?.(), align: enumAttr('align', ALIGN), valign: enumAttr('valign', VALIGN) };
   }
 });
 
-export const LryTableCell = TableCell.extend({
+export const RyTableCell = TableCell.extend({
   addAttributes() {
     return { ...this.parent?.(), ...passthrough(['width', 'style', 'bgcolor']), valign: enumAttr('valign', VALIGN) };
   }
 });
 
-export const LryTableHeader = TableHeader.extend({
+export const RyTableHeader = TableHeader.extend({
   addAttributes() {
     return { ...this.parent?.(), ...passthrough(['width', 'style', 'bgcolor']), valign: enumAttr('valign', VALIGN) };
   }

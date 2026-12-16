@@ -7,15 +7,17 @@
 import { CODE_LANGS } from '../config.js';
 import { h, popover, closePopover, copyText } from './dom.js';
 import { parseBrushClass, buildBrushClass } from '../extensions/brush.js';
-import { themeClass, defaultThemeClass, themeList, themePalette } from './code-highlight.js';
+import { themeClass, defaultThemeClass, darkDefaultThemeClass, darkDefaultThemeId, themeList, themePalette } from './code-highlight.js';
+import { t, T, setText, setAttr, asT } from '../i18n/index.js';
+import { onThemeChange, themeOwner } from './theme.js';
 
-const langName = (brush) => CODE_LANGS[brush] || (brush && brush !== 'plain' ? brush : '纯文本');
+const langName = (brush) => t(CODE_LANGS[brush] || (brush && brush !== 'plain' ? brush : '纯文本'));   /* 语言名跟界面语言 */
 
 /* 主题按钮上显示的名字:未指定主题时说明"站点默认" */
 const themeName = (theme) => {
-  if (!theme) return '主题·站点默认';
+  if (!theme) return t('主题·站点默认');
   const hit = themeList().find((t) => t.id === theme);
-  return hit ? '主题·' + hit.name : '主题·' + theme;
+  return hit ? t('主题·{name}', { name: hit.name }) : t('主题·{theme}', { theme: theme });
 };
 
 export function codeBlockNodeView() {
@@ -40,11 +42,11 @@ export function codeBlockNodeView() {
 
     const box = document.createElement('div');
     const bar = document.createElement('div');
-    bar.className = 'lry-codebar';
-    const langBtn = h('button', { type: 'button', class: 'lry-codebar-lang', title: '点击切换语言', 'aria-label': '切换代码语言' });
+    bar.className = 'ry-codebar';
+    const langBtn = h('button', { type: 'button', class: 'ry-codebar-lang', title: T('点击切换语言'), 'aria-label': T('切换代码语言') });
     const titleIn = h('input', {
-      type: 'text', class: 'lry-codebar-title', placeholder: '文件名(可选)', title: '代码块标题/文件名',
-      'aria-label': '代码块文件名', spellcheck: 'false', maxlength: '80'
+      type: 'text', class: 'ry-codebar-title', placeholder: T('文件名(可选)'), title: T('代码块标题/文件名'),
+      'aria-label': T('代码块文件名'), spellcheck: 'false', maxlength: '80'
     });
     const commitTitle = () => {
       const p = nodePos(view.state.doc);
@@ -60,7 +62,7 @@ export function codeBlockNodeView() {
     });
     titleIn.addEventListener('mousedown', (e) => e.stopPropagation());
 
-    const wrapBtn = h('button', { type: 'button', class: 'lry-codebar-btn', title: '自动换行开关', 'aria-label': '自动换行' }, '换行');
+    const wrapBtn = h('button', { type: 'button', class: 'ry-codebar-btn', title: T('自动换行开关'), 'aria-label': T('自动换行') }, T('换行'));
     wrapBtn.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
     wrapBtn.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation();
@@ -71,7 +73,7 @@ export function codeBlockNodeView() {
 
     /* 主题按钮(2026-12-12):十套配色此前只有存量数据能用,编辑器里没有任何切换入口。
        选中的主题写进 brush class 的 theme:xxx(契约里早就有这一段),前台渲染器按它配色——所见即所得 */
-    const themeBtn = h('button', { type: 'button', class: 'lry-codebar-btn lry-codebar-theme', title: '代码配色主题', 'aria-label': '切换代码主题', 'aria-haspopup': 'true' });
+    const themeBtn = h('button', { type: 'button', class: 'ry-codebar-btn ry-codebar-theme', title: T('代码配色主题'), 'aria-label': T('切换代码主题'), 'aria-haspopup': 'true' });
     themeBtn.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
     let themeOpen = false;
     themeBtn.addEventListener('click', (e) => {
@@ -89,36 +91,36 @@ export function codeBlockNodeView() {
       };
       const swatch = (id) => {
         const sw = document.createElement('span');
-        sw.className = 'lry-code-theme-sw';
+        sw.className = 'ry-code-theme-sw';
         const pal = themePalette(id);
         if (pal) { sw.style.background = pal.bg; sw.style.borderColor = pal.border || pal.bg; }
         return sw;
       };
-      const list = h('div', { class: 'lry-menu lry-menu-scroll lry-codetheme-list' },
+      const list = h('div', { class: 'ry-menu ry-menu-scroll ry-codetheme-list' },
         h('button', {
-          type: 'button', class: 'lry-menu-item' + (cur ? '' : ' lry-menu-active'),
+          type: 'button', class: 'ry-menu-item' + (cur ? '' : ' ry-menu-active'),
           onmousedown: (ev) => ev.preventDefault(), onclick: () => pick('')
-        }, h('span', { class: 'lry-menu-text' }, '站点默认'), h('span', { class: 'lry-menu-hint' }, '跟随前台')));
+        }, h('span', { class: 'ry-menu-text' }, T('站点默认')), h('span', { class: 'ry-menu-hint' }, T('跟随前台'))));
       themeList().forEach((t) => {
         list.appendChild(h('button', {
-          type: 'button', class: 'lry-menu-item' + (cur === t.id ? ' lry-menu-active' : ''),
+          type: 'button', class: 'ry-menu-item' + (cur === t.id ? ' ry-menu-active' : ''),
           onmousedown: (ev) => ev.preventDefault(), onclick: () => pick(t.id)
-        }, swatch(t.id), h('span', { class: 'lry-menu-text' }, t.name), h('span', { class: 'lry-menu-hint' }, t.id)));
+        }, swatch(t.id), h('span', { class: 'ry-menu-text' }, t.name), h('span', { class: 'ry-menu-hint' }, t.id)));
       });
       themeOpen = true;
-      popover(themeBtn, list, { className: 'lry-codetheme-pop', onClose: () => { themeOpen = false; } });
+      popover(themeBtn, list, { className: 'ry-codetheme-pop', onClose: () => { themeOpen = false; } });
     });
 
-    const copy = h('button', { type: 'button', class: 'lry-codebar-copy', 'aria-label': '复制代码' }, '复制');
+    const copy = h('button', { type: 'button', class: 'ry-codebar-copy', 'aria-label': T('复制代码') }, T('复制'));
     copy.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
     copy.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation();
       copyText(node.textContent).then(() => {
-        copy.textContent = '已复制';
-        setTimeout(() => { copy.textContent = '复制'; }, 1200);
+        setText(copy, 'textContent', T('已复制'));
+        setTimeout(() => { setText(copy, 'textContent', T('复制')); }, 1200);
       }, () => {
-        copy.textContent = '复制失败';
-        setTimeout(() => { copy.textContent = '复制'; }, 1200);
+        setText(copy, 'textContent', T('复制失败'));
+        setTimeout(() => { setText(copy, 'textContent', T('复制')); }, 1200);
       });
     });
 
@@ -130,9 +132,9 @@ export function codeBlockNodeView() {
       if (pos === null) return;
       const cur = parseBrushClass(view.state.doc.nodeAt(pos).attrs.cls).brush;
       const input = h('input', {
-        type: 'text', class: 'lry-input lry-codelang-search', placeholder: '搜索语言(名称或标识)', spellcheck: 'false'
+        type: 'text', class: 'ry-input ry-codelang-search', placeholder: T('搜索语言(名称或标识)'), spellcheck: 'false'
       });
-      const list = h('div', { class: 'lry-menu lry-menu-scroll lry-codelang-list' });
+      const list = h('div', { class: 'ry-menu ry-menu-scroll ry-codelang-list' });
       const pick = (id) => {
         closePopover();
         const p = nodePos(view.state.doc);
@@ -146,16 +148,16 @@ export function codeBlockNodeView() {
         Object.keys(CODE_LANGS).forEach((id) => {
           if (f && !(CODE_LANGS[id].toLowerCase().includes(f) || id.includes(f))) return;
           list.appendChild(h('button', {
-            type: 'button', class: 'lry-menu-item' + (id === cur ? ' lry-menu-active' : ''),
+            type: 'button', class: 'ry-menu-item' + (id === cur ? ' ry-menu-active' : ''),
             onmousedown: (e) => e.preventDefault(), /* 保持搜索框焦点,点击仍生效 */
             onclick: () => pick(id)
-          }, h('span', { class: 'lry-menu-text' }, CODE_LANGS[id]), h('span', { class: 'lry-menu-hint' }, id)));
+          }, h('span', { class: 'ry-menu-text' }, asT(CODE_LANGS[id])), h('span', { class: 'ry-menu-hint' }, id)));
         });
-        if (!list.children.length) list.appendChild(h('div', { class: 'lry-menu-item lry-menu-disabled' }, '无匹配语言'));
+        if (!list.children.length) list.appendChild(h('div', { class: 'ry-menu-item ry-menu-disabled' }, T('无匹配语言')));
         /* 输了过滤词时首项预选,回车即中;鼠标悬停样式同一个类 */
-        else if (f) list.firstElementChild.classList.add('lry-menu-focus');
+        else if (f) list.firstElementChild.classList.add('ry-menu-focus');
       };
-      const pickable = () => [...list.querySelectorAll('.lry-menu-item:not(.lry-menu-disabled)')];
+      const pickable = () => [...list.querySelectorAll('.ry-menu-item:not(.ry-menu-disabled)')];
       input.addEventListener('input', () => draw(input.value));
       input.addEventListener('keydown', (e) => {
         if (e.isComposing || e.keyCode === 229) return;
@@ -166,21 +168,21 @@ export function codeBlockNodeView() {
         if (!all.length) return;
         /* 回车(2026-12-08 审计):有停住的高亮项取它,没输过滤词时取当前语言。此前一律取列表第一项——
            不输入直接回车,语言被改成 ActionScript */
-        const stopped = list.querySelector('.lry-menu-item.lry-menu-focus');
-        const cur2 = !String(input.value || '').trim() ? list.querySelector('.lry-menu-item.lry-menu-active') : null;
+        const stopped = list.querySelector('.ry-menu-item.ry-menu-focus');
+        const cur2 = !String(input.value || '').trim() ? list.querySelector('.ry-menu-item.ry-menu-active') : null;
         const target = stopped || cur2 || all[0];
         if (e.key === 'Enter') { target.click(); return; }
         /* ↑ ↓ 在候选里循环(与斜杠面板一致),列表随之滚动 */
         const idx = all.indexOf(target);
         const next = e.key === 'ArrowDown' ? (idx + 1) % all.length : (idx - 1 + all.length) % all.length;
-        all.forEach((b) => b.classList.remove('lry-menu-focus'));
-        all[next].classList.add('lry-menu-focus');
+        all.forEach((b) => b.classList.remove('ry-menu-focus'));
+        all[next].classList.add('ry-menu-focus');
         if (typeof all[next].scrollIntoView === 'function') all[next].scrollIntoView({ block: 'nearest' });
       });
       draw('');
       langOpen = true;
-      popover(langBtn, h('div', { class: 'lry-codelang' }, input, list), {
-        className: 'lry-codelang-pop', onClose: () => { langOpen = false; }
+      popover(langBtn, h('div', { class: 'ry-codelang' }, input, list), {
+        className: 'ry-codelang-pop', onClose: () => { langOpen = false; }
       });
       setTimeout(() => input.focus(), 30);
     };
@@ -193,7 +195,7 @@ export function codeBlockNodeView() {
     });
     bar.appendChild(langBtn);
     const spacer = document.createElement('span');
-    spacer.className = 'lry-codebar-spacer';
+    spacer.className = 'ry-codebar-spacer';
     bar.appendChild(spacer);
     bar.appendChild(copy);
     /* 按当下的只读状态决定编辑入口在不在顶栏里:只读就摘掉(页面上连节点都没有),恢复可编辑再按原位放回 */
@@ -206,9 +208,9 @@ export function codeBlockNodeView() {
       place(titleIn, spacer);
       place(themeBtn, copy);
       place(wrapBtn, copy);
-      langBtn.classList.toggle('lry-codebar-readonly', ro);
-      if (ro) { langBtn.removeAttribute('title'); langBtn.setAttribute('aria-label', '代码语言(只读)'); }
-      else { langBtn.title = '点击切换语言'; langBtn.setAttribute('aria-label', '切换代码语言'); }
+      langBtn.classList.toggle('ry-codebar-readonly', ro);
+      if (ro) { langBtn.removeAttribute('title'); setAttr(langBtn, 'aria-label', T('代码语言(只读)')); }
+      else { setText(langBtn, 'title', T('点击切换语言')); setAttr(langBtn, 'aria-label', T('切换代码语言')); }
       return ro;
     };
     syncReadonly();
@@ -227,7 +229,7 @@ export function codeBlockNodeView() {
     if (editor && typeof editor.on === 'function') editor.on('update', onEdUpdate);
 
     const gutter = document.createElement('div');
-    gutter.className = 'lry-codegutter';
+    gutter.className = 'ry-codegutter';
     /* contentDOM 与 schema 结构严格一致:pre 直接承载内容(契约无 code 子层) */
     const pre = document.createElement('pre');
 
@@ -240,15 +242,16 @@ export function codeBlockNodeView() {
       const { brush, theme } = parseBrushClass(n.attrs.cls);
       langBtn.textContent = langName(brush);
       /* 未指定主题:跟随宿主页面前台的默认主题(见 code-highlight.js 的 defaultThemeClass) */
-      const tc = themeClass(theme) || defaultThemeClass();
-      const cls = 'lry-codebox' + (tc ? ' ' + tc : '') + (n.attrs.wrap ? ' lry-code-wrap' : '');
+      const inst = themeOwner(editor);   /* 实例还没挂上时是编辑器自己(见 ui/theme.js) */
+      const tc = themeClass(theme) || defaultThemeClass() || darkDefaultThemeClass(inst);
+      const cls = 'ry-codebox' + (tc ? ' ' + tc : '') + (n.attrs.wrap ? ' ry-code-wrap' : '');
       if (box.className !== cls) box.className = cls;
-      const preCls = (n.attrs.cls || '') + (n.attrs.wrap ? ' lry-code-wrap' : '');
+      const preCls = (n.attrs.cls || '') + (n.attrs.wrap ? ' ry-code-wrap' : '');
       if (pre.className !== preCls.trim()) pre.className = preCls.trim();
       if (!readonly && document.activeElement !== titleIn) titleIn.value = n.attrs.title || '';
       if (!readonly) {
-        themeBtn.textContent = themeName(theme);
-        wrapBtn.classList.toggle('lry-codebar-btn-on', !!n.attrs.wrap);
+        themeBtn.textContent = themeName(theme || (!themeClass(theme) && !defaultThemeClass() ? darkDefaultThemeId(inst) : ''));   /* 深色界面下自动用了 one-dark:按钮上照实显示 */
+        wrapBtn.classList.toggle('ry-codebar-btn-on', !!n.attrs.wrap);
         wrapBtn.setAttribute('aria-pressed', n.attrs.wrap ? 'true' : 'false');
       }
       if (n.content === lastContent) return;
@@ -261,9 +264,18 @@ export function codeBlockNodeView() {
       gutter.textContent = g;
     };
     sync(node);
+    /* 实例换主题(2026-12-15):没指定配色的代码块跟着界面的深浅换配色(见 sync 里的 darkDefaultThemeClass)。
+       实例要到 view 建好之后才挂在 editor 上,所以延迟一拍再登记;这一拍里节点就没了的不登记 */
+    let gone = false;
+    let offTheme = null;
+    Promise.resolve().then(() => {
+      const inst = editor && editor.ryInst;
+      if (gone || !inst) return;
+      offTheme = onThemeChange(inst, () => { if (!editor.isDestroyed) sync(node); });
+    });
 
     const bodyWrap = document.createElement('div');
-    bodyWrap.className = 'lry-codebody';
+    bodyWrap.className = 'ry-codebody';
     bodyWrap.appendChild(gutter);
     bodyWrap.appendChild(pre);
     box.appendChild(bar);
@@ -291,6 +303,8 @@ export function codeBlockNodeView() {
       },
       /* 节点被删除/重建时收掉自己打开的语言下拉,并摘掉编辑器上的监听 */
       destroy() {
+        gone = true;
+        if (offTheme) offTheme();   /* 主题:不再跟着实例换配色 */
         if (editor && typeof editor.off === 'function') editor.off('update', onEdUpdate);
         if (langOpen || themeOpen) closePopover();
       }

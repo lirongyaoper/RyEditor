@@ -15,10 +15,11 @@ import { Plugin, PluginKey, TextSelection, NodeSelection, Selection } from '@tip
 import { Mapping } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { Extension } from '@tiptap/core';
-import { pageKey } from './dom.js';
+import { pageKey, lsGet, lsRemove } from './dom.js';
+import { t, T, setText, setAttr } from '../i18n/index.js';
 
-export const foldKey = new PluginKey('lryHeadingFold');
-const FOLD_STORE_PREFIX = 'lry-hfold-';
+export const foldKey = new PluginKey('ryHeadingFold');
+const FOLD_STORE_PREFIX = 'ry-hfold-';
 const FOLD_STORE_MAX = 300;
 const NO_SET = new Set();
 export const FOLD_SHORTCUT_LABEL = 'Ctrl+Alt+Shift+F';
@@ -143,7 +144,7 @@ const storeKeys = new WeakMap();
 const lastWritten = new Map();
 function storeKey(editor) {
   try {
-    const inst = editor && editor.lryInst;
+    const inst = editor && editor.ryInst;
     const ta = inst && inst.textarea;
     if (!ta || !ta.nodeType || editor.isEditable === false || typeof location === 'undefined') return null;
     let key = storeKeys.get(inst);
@@ -165,7 +166,7 @@ function readRecord(editor) {
   const key = storeKey(editor);
   if (!key) return null;
   try {
-    const raw = localStorage.getItem(key);
+    const raw = lsGet(key);
     if (!raw) return null;
     const rec = JSON.parse(raw);
     if (!rec || typeof rec.sig !== 'string' || !Array.isArray(rec.keys)) return null;
@@ -211,7 +212,7 @@ function writeRecord(doc, folded, key) {
   const keys = foldTextKeys(doc, folded).slice(0, FOLD_STORE_MAX);
   try {
     if (!keys.length) {
-      if (lastWritten.get(key) !== null) { localStorage.removeItem(key); lastWritten.set(key, null); }
+      if (lastWritten.get(key) !== null) { lsRemove(key); lastWritten.set(key, null); }
       return;
     }
     const raw = JSON.stringify({ v: 1, sig: outlineSig(doc), keys });
@@ -295,9 +296,9 @@ function buildPlan(doc, folded, editable) {
     blocks.forEach((b) => {
       /* 节点装饰必须不多不少正好盖住整个块:用 nodeSize(含首尾各 1);node.size 是内容长度,差 2,会被判无效丢掉 */
       starts.push(b.pos); ends.push(b.pos + b.node.nodeSize); heads.push(pos);
-      decos.push(Decoration.node(b.pos, b.pos + b.node.nodeSize, { class: 'lry-node-hidden' }));
+      decos.push(Decoration.node(b.pos, b.pos + b.node.nodeSize, { class: 'ry-node-hidden' }));
     });
-    decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'lry-heading-folded' }));
+    decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'ry-heading-folded' }));
     decos.push(Decoration.widget(pos + 1, arrowDom, ARROW_SPEC));
     decos.push(Decoration.widget(blocks[0].pos, barDom, BAR_SPEC));
   });
@@ -514,11 +515,11 @@ function lowerBound(arr, x) {
 const arrows = new Set();
 const bars = new Set();
 const stopAll = () => true;
-const ARROW_SPEC = { side: -1, ignoreSelection: true, key: 'lry-hfold', stopEvent: stopAll, destroy: (node) => arrows.delete(node) };
-const BAR_SPEC = { side: -3, ignoreSelection: true, key: 'lry-hfold-bar', stopEvent: stopAll, destroy: (node) => bars.delete(node) };
+const ARROW_SPEC = { side: -1, ignoreSelection: true, key: 'ry-hfold', stopEvent: stopAll, destroy: (node) => arrows.delete(node) };
+const BAR_SPEC = { side: -3, ignoreSelection: true, key: 'ry-hfold-bar', stopEvent: stopAll, destroy: (node) => bars.delete(node) };
 
 function livePos(el) {
-  try { return el._lryGetPos ? el._lryGetPos() : null; } catch (e) { return null; }
+  try { return el._ryGetPos ? el._ryGetPos() : null; } catch (e) { return null; }
 }
 function syncArrow(btn, view) {
   const pos = livePos(btn);
@@ -526,12 +527,12 @@ function syncArrow(btn, view) {
   const head = pos - 1;
   const st = foldKey.getState(view.state);
   const closed = !!(st && st.folded.has(head));
-  btn.classList.toggle('lry-hfold-closed', closed);
+  btn.classList.toggle('ry-hfold-closed', closed);
   /* 嵌套在容器里的标题(不在文档顶层):左侧是容器自己的项目符号 / 内边距,箭头改为行内占位 */
-  btn.classList.toggle('lry-hfold-inline', view.state.doc.resolve(head).depth >= 1);
+  btn.classList.toggle('ry-hfold-inline', view.state.doc.resolve(head).depth >= 1);
   btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
-  btn.setAttribute('aria-label', closed ? '展开本节' : '折叠本节');
-  btn.title = (closed ? '展开' : '折叠') + '本节(' + FOLD_SHORTCUT_LABEL + ')';
+  setAttr(btn, 'aria-label', closed ? T('展开本节') : T('折叠本节'));
+  setText(btn, 'title', t('{a}本节({key})', { a: closed ? t('展开') : t('折叠'), key: FOLD_SHORTCUT_LABEL }));
   btn.dataset.foldPos = String(head);
 }
 function syncBar(bar, view) {
@@ -540,22 +541,22 @@ function syncBar(bar, view) {
   const sec = headingFoldPlan(view.state, null).byBar.get(pos);
   if (!sec) return;
   bar.dataset.foldPos = String(sec.pos);
-  bar.title = '展开本节(' + FOLD_SHORTCUT_LABEL + ')';
-  bar.querySelector('.lry-hfold-bar-text').textContent = '已折叠 ' + sec.blocks.length + ' 段 · ' + sec.chars + ' 字';
+  bar.title = t('展开本节({FOLD_SHORTCUT_LABEL})', { FOLD_SHORTCUT_LABEL: FOLD_SHORTCUT_LABEL });
+  setText(bar.querySelector('.ry-hfold-bar-text'), 'textContent', t('已折叠 {length} 段 · {chars} 字', { length: sec.blocks.length, chars: sec.chars }));
 }
 /* 刷新某个编辑器里页面上的全部箭头与摘要条 */
 function syncWidgets(view) {
-  arrows.forEach((btn) => { if (btn._lryView === view) syncArrow(btn, view); });
-  bars.forEach((bar) => { if (bar._lryView === view) syncBar(bar, view); });
+  arrows.forEach((btn) => { if (btn._ryView === view) syncArrow(btn, view); });
+  bars.forEach((bar) => { if (bar._ryView === view) syncBar(bar, view); });
 }
 
 function arrowDom(view, getPos) {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'lry-hfold';
+  btn.className = 'ry-hfold';
   btn.contentEditable = 'false';
-  btn._lryGetPos = getPos;
-  btn._lryView = view;
+  btn._ryGetPos = getPos;
+  btn._ryView = view;
   arrows.add(btn);
   syncArrow(btn, view);
   /* mousedown 不交给编辑器:焦点与选区原地不动 */
@@ -572,28 +573,31 @@ function arrowDom(view, getPos) {
 }
 function barDom(view, getPos) {
   const bar = document.createElement('div');
-  bar.className = 'lry-hfold-bar';
+  bar.className = 'ry-hfold-bar';
   bar.contentEditable = 'false';
   bar.setAttribute('role', 'button');
-  bar.setAttribute('aria-label', '展开本节');
-  bar.innerHTML = '<span class="lry-hfold-bar-icon" aria-hidden="true"></span><span class="lry-hfold-bar-text"></span><span class="lry-hfold-bar-act">展开</span>';
-  bar._lryGetPos = getPos;
-  bar._lryView = view;
+  bar.tabIndex = 0;   /* 无障碍(2026-12-15):键盘够得着,回车 / 空格展开 */
+  setAttr(bar, 'aria-label', T('展开本节'));
+  setText(bar, 'innerHTML', T('<span class="ry-hfold-bar-icon" aria-hidden="true"></span><span class="ry-hfold-bar-text"></span><span class="ry-hfold-bar-act">展开</span>'));
+  bar._ryGetPos = getPos;
+  bar._ryView = view;
   bars.add(bar);
   syncBar(bar, view);
   bar.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
-  bar.addEventListener('click', (e) => {
+  const toggleBar = (e) => {
     e.preventDefault();
     e.stopPropagation();
     const p = livePos(bar);
     const sec = p == null ? null : headingFoldPlan(view.state, null).byBar.get(p);
     if (sec) foldToggle(view, sec.pos);
-  });
+  };
+  bar.addEventListener('click', toggleBar);
+  bar.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') toggleBar(e); });
   return bar;
 }
 
 export const OutlinePanel = Extension.create({
-  name: 'lryOutlinePanel',
+  name: 'ryOutlinePanel',
 
   addProseMirrorPlugins() {
     const editor = this.editor;
@@ -612,7 +616,7 @@ export const OutlinePanel = Extension.create({
     function syncPanel() {
       const panelEl = editor.storage.__outlinePanelEl;
       if (!panelEl) { lastSig = null; lastPanelDoc = null; return; }
-      const list = panelEl.querySelector('.lry-outline-list');
+      const list = panelEl.querySelector('.ry-outline-list');
       if (!list) return;
       const docNow = editor.state.doc;
       const activeNow = enclosingHeading(docNow, editor.state.selection.from);
@@ -641,24 +645,24 @@ export const OutlinePanel = Extension.create({
         list.innerHTML = '';
         rows.forEach((row) => {
           const el = document.createElement('div');
-          el.className = 'lry-outline-row lry-outline-l' + row.lv;
-          el._lryArrow = null;
+          el.className = 'ry-outline-row ry-outline-l' + row.lv;
+          el._ryArrow = null;
           if (row.hasBody) {
             /* 下面没有内容的标题没有可折叠的东西,不出箭头。点的时候读行上当时的位置(位置随编辑漂移) */
             const arrow = document.createElement('button');
             arrow.type = 'button';
-            arrow.className = 'lry-outline-arrow';
+            arrow.className = 'ry-outline-arrow';
             arrow.addEventListener('click', (e) => {
               e.preventDefault();
               e.stopPropagation();
               toggleHeadingFold(editor, Number(el.dataset.pos));
             });
             el.appendChild(arrow);
-            el._lryArrow = arrow;
+            el._ryArrow = arrow;
           }
           const item = document.createElement('button');
           item.type = 'button';
-          item.className = 'lry-outline-item';
+          item.className = 'ry-outline-item';
           item.textContent = row.txt;
           item.addEventListener('click', (e) => {
             e.preventDefault();
@@ -669,7 +673,7 @@ export const OutlinePanel = Extension.create({
           applyRow(el, row);
         });
         if (!rows.length) {
-          list.innerHTML = '<div class="lry-outline-empty">文档暂无标题(输入 # 空格 创建)</div>';
+          setText(list, 'innerHTML', T('<div class="ry-outline-empty">文档暂无标题(输入 # 空格 创建)</div>'));
         }
       }
       syncActiveHeading();
@@ -677,27 +681,27 @@ export const OutlinePanel = Extension.create({
     function applyRow(el, row) {
       if (!el || !el.dataset) return;
       el.dataset.pos = String(row.pos);
-      const arrow = el._lryArrow;
+      const arrow = el._ryArrow;
       if (!arrow) return;
-      arrow.className = 'lry-outline-arrow' + (row.isFolded ? ' lry-outline-arrow-folded' : '');
-      arrow.setAttribute('aria-label', row.isFolded ? '展开该节' : '折叠该节');
+      arrow.className = 'ry-outline-arrow' + (row.isFolded ? ' ry-outline-arrow-folded' : '');
+      setAttr(arrow, 'aria-label', row.isFolded ? T('展开该节') : T('折叠该节'));
       arrow.setAttribute('aria-expanded', row.isFolded ? 'false' : 'true');
       arrow.textContent = row.isFolded ? '▶' : '▼';
     }
     let lastActivePos = null;
     function syncActiveHeading() {
       if (!editor.storage.__outlinePanelEl) return;
-      const list = editor.storage.__outlinePanelEl.querySelector('.lry-outline-list');
+      const list = editor.storage.__outlinePanelEl.querySelector('.ry-outline-list');
       if (!list) return;
       /* 用 enclosingHeading 而不是 activeHeadingPos(2026-12-08 审计):后者按全文顺序取"最后一个在前面的标题",
          光标在引用块后面的正文里时,高亮的是引用块里的标题 */
       const hit = enclosingHeading(editor.state.doc, editor.state.selection.from);
-      if (hit === lastActivePos && list.querySelector('.lry-outline-active')) return;
+      if (hit === lastActivePos && list.querySelector('.ry-outline-active')) return;
       lastActivePos = hit;
       let activeRow = null;
-      list.querySelectorAll('.lry-outline-row').forEach((r) => {
+      list.querySelectorAll('.ry-outline-row').forEach((r) => {
         const on = hit >= 0 && Number(r.dataset.pos) === hit;
-        r.classList.toggle('lry-outline-active', on);
+        r.classList.toggle('ry-outline-active', on);
         if (on) { r.setAttribute('aria-current', 'location'); activeRow = r; }
         else r.removeAttribute('aria-current');
       });
@@ -1007,30 +1011,25 @@ export const OutlinePanel = Extension.create({
 /** 面板装配:create 后由 index.js 调;返回清理函数 */
 export function mountOutlinePanel(inst) {
   const wrap = inst.wrapper;
-  const st = wrap.querySelector('.lry-statusbar');
+  const st = wrap.querySelector('.ry-statusbar');
   if (!st) return () => {};
 
   const panel = document.createElement('div');
-  panel.className = 'lry-outline-panel';
+  panel.className = 'ry-outline-panel';
   const canFold = inst.editor.isEditable !== false;
-  panel.innerHTML = '<div class="lry-outline-head"><span class="lry-outline-title">大纲</span>'
-    + (canFold ? '<button type="button" class="lry-outline-act" data-fold="all" title="折叠所有标题板块">全部折叠</button>'
-      + '<button type="button" class="lry-outline-act" data-fold="none" title="展开所有标题板块">全部展开</button>' : '')
-    + '<button type="button" class="lry-outline-close" aria-label="关闭大纲" title="关闭大纲">×</button></div>'
-    + '<div class="lry-outline-tip">' + (canFold
-      ? '点击标题跳转 · 点箭头折叠 / 展开该节' + (TOUCH_DEVICE ? '' : ' · ' + FOLD_SHORTCUT_LABEL + ' 折叠光标所在节')
-      : '点击标题跳转') + '</div>'
-    + '<div class="lry-outline-list"></div>';
+  setText(panel, 'innerHTML', t('<div class="ry-outline-head"><span class="ry-outline-title">大纲</span>{p1}<button type="button" class="ry-outline-close" aria-label="关闭大纲" title="关闭大纲">×</button></div><div class="ry-outline-tip">{p4}</div><div class="ry-outline-list"></div>', { p1: (canFold ? t('<button type="button" class="ry-outline-act" data-fold="all" title="折叠所有标题板块">全部折叠</button><button type="button" class="ry-outline-act" data-fold="none" title="展开所有标题板块">全部展开</button>') : ''), p4: (canFold
+      ? t('点击标题跳转 · 点箭头折叠 / 展开该节{shortcut}', { shortcut: TOUCH_DEVICE ? '' : t(' · {key} 折叠光标所在节', { key: FOLD_SHORTCUT_LABEL }) })
+      : t('点击标题跳转')) }));
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'lry-status-btn';
-  btn.textContent = '大纲';
-  const KEY = 'lry-editor-outline-on';
+  btn.className = 'ry-status-btn';
+  setText(btn, 'textContent', T('大纲'));
+  const KEY = 'ry-editor-outline-on';
   let on = false;
-  try { on = localStorage.getItem(KEY) === '1'; } catch (e) { on = false; }
+  try { on = lsGet(KEY) === '1'; } catch (e) { on = false; }
   const apply = () => {
-    panel.classList.toggle('lry-outline-on', on);
-    btn.classList.toggle('lry-status-btn-active', on);
+    panel.classList.toggle('ry-outline-on', on);
+    btn.classList.toggle('ry-status-btn-active', on);
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     inst.editor.storage.__outlinePanelEl = on ? panel : null;
     if (on) inst.editor.view.dispatch(inst.editor.state.tr.setMeta('noop', 1)); /* 触发同步 */
@@ -1041,10 +1040,10 @@ export function mountOutlinePanel(inst) {
     apply();
   };
   btn.addEventListener('click', () => setOpen(!on));
-  const closeBtn = panel.querySelector('.lry-outline-close');
+  const closeBtn = panel.querySelector('.ry-outline-close');
   if (closeBtn) closeBtn.addEventListener('click', () => setOpen(false));
   /* 全部折叠 / 全部展开(只读实例没有折叠)。全部折叠后光标所在的那一节由守卫保持展开 */
-  panel.querySelectorAll('.lry-outline-act').forEach((act) => {
+  panel.querySelectorAll('.ry-outline-act').forEach((act) => {
     act.addEventListener('click', () => {
       const ed = inst.editor;
       if (ed.isDestroyed || ed.isEditable === false) return;

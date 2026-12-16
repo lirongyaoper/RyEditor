@@ -2,8 +2,8 @@
  * Typora 式 Markdown 输入规则(语雀式边写边转的富文本侧补齐):
  * - $x^2$ + 空格/回车 → 行内公式节点
  * - $$E=mc^2$$ + 回车 → 块级公式节点
- * - ==text== + 空格/回车 → lryMark 高亮(官方 Highlight 渲染 data-color,
- *   与站点契约不符,故用自定义规则驱动 LryMark)
+ * - ==text== + 空格/回车 → ryMark 高亮(官方 Highlight 渲染 data-color,
+ *   与站点契约不符,故用自定义规则驱动 RyMark)
  * 其余(# ** * ` ~ - 1. > ---)由 StarterKit/官方扩展自带。
  */
 import { Extension } from '@tiptap/core';
@@ -60,7 +60,7 @@ export function wrapSelectionWithPair(state, key) {
   return tr;
 }
 
-const wrapKey = new PluginKey('lrySmartWrap');
+const wrapKey = new PluginKey('rySmartWrap');
 
 function isSafeImgSrc(raw) {
   const s = String(raw || '').trim();
@@ -74,12 +74,12 @@ function isSafeImgSrc(raw) {
 }
 
 export const TyporaRules = Extension.create({
-  name: 'lryTyporaRules',
+  name: 'ryTyporaRules',
 
   addKeyboardShortcuts() {
     return {
       /* 高亮(2026-11-23,Notion/语雀同款 Ctrl/⌘+Shift+H;官方 Highlight 扩展无默认快捷键) */
-      'Mod-Shift-h': () => this.editor.commands.toggleMark('lryMark'),
+      'Mod-Shift-h': () => this.editor.commands.toggleMark('ryMark'),
       /* v1.5.0 标题/正文/清除格式快捷键 */
       'Mod-Alt-0': () => this.editor.commands.setParagraph(),
       'Mod-Alt-1': () => this.editor.commands.toggleHeading({ level: 1 }),
@@ -129,12 +129,12 @@ export const TyporaRules = Extension.create({
              一敲最后一个 $ 就抛 TypeError,这条规则从来没能用上(2026-12-08 审计) */
           if ($from.depth >= 1 && $from.parentOffset === 0 && range.to - range.from === para.content.size) {
             const at = $from.before($from.depth);
-            const node = state.schema.nodes.lryMathBlock.create({ tex });
+            const node = state.schema.nodes.ryMathBlock.create({ tex });
             tr.replaceWith(at, at + para.nodeSize, node);
             tr.setSelection(NodeSelection.create(tr.doc, at));
             return true;
           }
-          tr.replaceWith(range.from, range.to, state.schema.nodes.lryMathInline.create({ tex }));
+          tr.replaceWith(range.from, range.to, state.schema.nodes.ryMathInline.create({ tex }));
           return true;
         }
       },
@@ -156,12 +156,12 @@ export const TyporaRules = Extension.create({
           const spaces = /^\s/.test(match[0]) ? 1 : 0;
           const from = range.from + spaces;
           const to = range.to;
-          const node = state.schema.nodes.lryMathInline.create({ tex });
+          const node = state.schema.nodes.ryMathInline.create({ tex });
           tr.replaceWith(from, to, node);
           return true;
         }
       },
-      /* ==text== + 空格/回车 → lryMark 高亮 */
+      /* ==text== + 空格/回车 → ryMark 高亮 */
       {
         find: /(?:^|\s)==([^=\n]+)==$/,
         handler({ state, range, match }) {
@@ -173,10 +173,10 @@ export const TyporaRules = Extension.create({
           const to = range.to;
           const { tr } = state;
           tr.insertText(text, from, to); /* 定界符随整段替换消失 */
-          tr.addMark(from, from + text.length, state.schema.marks.lryMark.create({ color: '#ffff00' }));
+          tr.addMark(from, from + text.length, state.schema.marks.ryMark.create({ color: '#ffff00' }));
           /* 清掉"存储标记":定界符刚闭合时光标还带着高亮,接着打的字全被染黄(2026-12-12 审计)。
              官方 markInputRule 也是这么收尾的 */
-          tr.removeStoredMark(state.schema.marks.lryMark);
+          tr.removeStoredMark(state.schema.marks.ryMark);
           return true;
         }
       },
@@ -282,7 +282,7 @@ export const TyporaRules = Extension.create({
       {
         find: /^```mermaid$/,
         handler({ state, range }) {
-          const node = state.schema.nodes.lryMermaid.createAndFill({ src: STARTER.flow });
+          const node = state.schema.nodes.ryMermaid.createAndFill({ src: STARTER.flow });
           if (!node) return false;
           const { tr } = state;
           const $from = state.doc.resolve(range.from);
@@ -345,7 +345,7 @@ export const TyporaRules = Extension.create({
           const pType = state.schema.nodes.paragraph;
           if (!bqType || !pType) return false;
           const rest = restInline($from, range);
-          const card = bqType.create({ cls: 'lry-card lry-card-' + match[1] }, pType.create(null, rest.childCount ? rest : null));
+          const card = bqType.create({ cls: 'ry-card ry-card-' + match[1] }, pType.create(null, rest.childCount ? rest : null));
           const at = $from.before(1);
           const { tr } = state;
           tr.replaceWith(at, at + $from.parent.nodeSize, card);
@@ -359,13 +359,13 @@ export const TyporaRules = Extension.create({
         handler({ state, range }) {
           const $from = state.doc.resolve(range.from);
           if ($from.depth !== 1 || $from.parent.type.name !== 'paragraph' || $from.parentOffset !== 0) return false;
-          const { lryFold, lryFoldHead, lryFoldBody, paragraph } = state.schema.nodes;
-          if (!lryFold || !lryFoldHead || !lryFoldBody) return false;
+          const { ryFold, ryFoldHead, ryFoldBody, paragraph } = state.schema.nodes;
+          if (!ryFold || !ryFoldHead || !ryFoldBody) return false;
           const rest = restInline($from, range);
           /* 触发词后面的文字当折叠标题(":::fold 说明"→ 标题就是"说明");没有才用默认标题 */
-          const node = lryFold.create({ open: true }, [
-            lryFoldHead.create(null, rest.childCount ? rest : state.schema.text('折叠标题')),
-            lryFoldBody.create(null, paragraph.create())
+          const node = ryFold.create({ open: true }, [
+            ryFoldHead.create(null, rest.childCount ? rest : state.schema.text('折叠标题')),
+            ryFoldBody.create(null, paragraph.create())
           ]);
           const at = $from.before(1);
           const { tr } = state;
@@ -380,16 +380,16 @@ export const TyporaRules = Extension.create({
         handler({ state, range }) {
           const $from = state.doc.resolve(range.from);
           if ($from.depth !== 1 || $from.parent.type.name !== 'paragraph' || $from.parentOffset !== 0) return false;
-          const { lryTabs, lryTabsNav, lryTab, lryTabpane, paragraph } = state.schema.nodes;
-          if (!lryTabs || !lryTabsNav || !lryTab || !lryTabpane) return false;
+          const { ryTabs, ryTabsNav, ryTab, ryTabpane, paragraph } = state.schema.nodes;
+          if (!ryTabs || !ryTabsNav || !ryTab || !ryTabpane) return false;
           const rest = restInline($from, range);
-          const node = lryTabs.create(null, [
-            lryTabsNav.create(null, [
-              lryTab.create({ active: true }, state.schema.text('标签 1')),
-              lryTab.create({ active: false }, state.schema.text('标签 2'))
+          const node = ryTabs.create(null, [
+            ryTabsNav.create(null, [
+              ryTab.create({ active: true }, state.schema.text('标签 1')),
+              ryTab.create({ active: false }, state.schema.text('标签 2'))
             ]),
-            lryTabpane.create({ active: true }, paragraph.create(null, rest.childCount ? rest : null)),
-            lryTabpane.create({ active: false }, paragraph.create())
+            ryTabpane.create({ active: true }, paragraph.create(null, rest.childCount ? rest : null)),
+            ryTabpane.create({ active: false }, paragraph.create())
           ]);
           const at = $from.before(1);
           const { tr } = state;

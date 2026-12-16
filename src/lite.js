@@ -1,22 +1,22 @@
 /**
- * lry-editor-lite 主入口:留言/评论用简约编辑器(与 full 版同包独立构建)。
+ * ry-editor-lite 主入口:留言/评论用简约编辑器(与 full 版同包独立构建)。
  *
- * 页面接入(与 LRYEditor 同形,零学习成本):
- *   LRYEditorLite.create({ mount:'#msg_editor', textarea:'bookmsg',
+ * 页面接入(与 RyEditor 同形,零学习成本):
+ *   RyEditorLite.create({ mount:'#msg_editor', textarea:'bookmsg',
  *                          value:'', placeholder:'请输入留言内容…',
  *                          maximumWords:500, height:140,
  *                          images:true, module:'forum' })
- *   LRYEditorLite.get('bookmsg') → { getContent, getText, setContent, insertHtml,
+ *   RyEditorLite.get('bookmsg') → { getContent, getText, setContent, insertHtml,
  *                                    on('contentChange'), focus, sync, destroy }
  *
  * 简约边界:纯文字排版(bold/italic/underline/strike/行内code/链接/引用/列表/
  * 表情);可选 images:true 开启贴图(2026-11-21,工具栏出现图片按钮,上传走
- * 附件模块的 api,统一接线 src/upload.js——服务端地址由宿主页面注入 window.LRY_EDITOR_SERVER;
+ * 附件模块的 api,统一接线 src/upload.js——服务端地址由宿主页面注入 window.RY_EDITOR_SERVER;
  * 未开启时粘贴的图片按 schema 丢弃,
  * 与旧版行为一致)。无表格/代码块/标题/MD/AI;StarterKit 内置扩展按需关闭。
  * 同步策略与 full 版一致:transaction 防抖 200ms 写回 + form submit 捕获 flush。
  */
-import { Editor } from '@tiptap/core';
+import { Editor, getHTMLFromFragment } from '@tiptap/core';
 import { Slice } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
 import { normalizeTaskLists } from './legacy/task-list-html.js';
@@ -26,20 +26,30 @@ import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
 
 import { h, toast, popover, closePopover, closeDialogsOf, registerUiOwner, copyText } from './ui/dom.js';
+import { makeToolbarAccessible } from './ui/dom.js';
+/* 界面语言(2026-12-15,2.0,full 版同款):t / T 取文案,setInstanceLocale / setActive / forget 管实例的语言与归属 */
+import { t, T, resolve, setText, setAttr, asT, normalizeLocale, setInstanceLocale, claimBindings, setLocale as i18nSetLocale, registerLocale, locales, localeOf, getLocale, setActive, forget, setPackLoader, onPacksReady } from './i18n/index.js';
+import { editorBase, assetUrl, loadScript } from './md/base.js';
 import { normalizeHref, shouldAutoLinkUrl } from './ui/url.js';
 import { ICONS } from './ui/icons.js';
 import { openEmojiPicker } from './ui/emoji.js';
 import { postprocessOutput } from './legacy/serialize.js';
 import { uploadFile, isImageFile, replaceImageSrc } from './upload.js';
-import { LryTaskList, LryTaskItem } from './extensions/task-list.js';
+import { RyTaskList, RyTaskItem } from './extensions/task-list.js';
 import { mountBubbleMenu } from './ui/bubble.js';
 import { pickEl } from './ui/pick-el.js';
 import { htmlHasContent, docHasContent } from './ui/content.js';
 import { hookNativeSubmit, unhookNativeSubmit } from './ui/native-submit.js';
 import { setImageCompressOptions, imageCompressOptions } from './ui/image-compress.js';
-import './styles/lry-editor-lite.css';
+/* 版本号的唯一事实源(src/version.js);结构化读写(2.0)的文档校验与契约块统计 */
+import { VERSION } from './version.js';
+import { normalizeDocJson, extractContractMeta } from './contract/schema-version.js';
+import './styles/ry-editor-lite.css';
+import { normalizeTheme, themeOf, setInstanceTheme, forgetTheme, watchSystemTheme } from './ui/theme.js';
 
-export const VERSION = '1.10.4';
+export { VERSION };
+/* ESM 的具名导出(2026-12-14,2.0):import { create } from 'ry-editor/lite' */
+export { create, setGlobalLocale as setLocale, getLocale, registerLocale, locales, t, T };
 
 /* 剪贴板里除了文件没有别的(没有文字、没有富文本) */
 function onlyFiles(cd) {
@@ -69,7 +79,7 @@ function openLinkPopover(anchor, inst) {
   const ed = inst.editor;
   const existing = ed.getAttributes('link');
   const input = h('input', {
-    type: 'text', class: 'lry-input lry-lite-link-input',
+    type: 'text', class: 'ry-input ry-lite-link-input',
     placeholder: 'https://…', value: existing.href || ''
   });
   const apply = () => {
@@ -90,22 +100,22 @@ function openLinkPopover(anchor, inst) {
     closePopover();
   };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
-  popover(anchor, h('div', { class: 'lry-lite-link' },
+  popover(anchor, h('div', { class: 'ry-lite-link' },
     input,
-    h('button', { type: 'button', class: 'lry-btn lry-btn-primary', onclick: apply }, '确定'),
+    h('button', { type: 'button', class: 'ry-btn ry-btn-primary', onclick: apply }, T('确定')),
     existing.href
-      ? h('button', { type: 'button', class: 'lry-btn', onclick: () => {
+      ? h('button', { type: 'button', class: 'ry-btn', onclick: () => {
           ed.chain().focus().extendMarkRange('link').unsetLink().run();
           closePopover();
-        } }, '移除')
+        } }, T('移除'))
       : null
-  ), { className: 'lry-lite-link-pop' });
+  ), { className: 'ry-lite-link-pop' });
   setTimeout(() => input.focus(), 60);
 }
 
 /* ---------- 贴图(可选):本地点选 → 附件模块 api 上传 → 插入 <img> ---------- */
 function openImagePicker(anchor, inst) {
-  if (anchor && anchor.dataset && anchor.dataset.lryUploading === '1') return;
+  if (anchor && anchor.dataset && anchor.dataset.ryUploading === '1') return;
   const input = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
   let done = false;
   const clean = () => { if (!done) { done = true; input.remove(); } };
@@ -114,18 +124,18 @@ function openImagePicker(anchor, inst) {
     clean();
     if (!file) return;
     if (!/\.(png|jpe?g|gif|bmp|webp|avif)$/i.test(file.name)) {
-      toast('仅支持图片文件(png/jpg/gif/webp 等)', 'error');
+      toast(t('仅支持图片文件(png/jpg/gif/webp 等)'), 'error');
       return;
     }
-    if (anchor && anchor.dataset) anchor.dataset.lryUploading = '1';
+    if (anchor && anchor.dataset) anchor.dataset.ryUploading = '1';
     try {
       const r = await uploadFile(file, { filetype: 1, module: inst.options.module || '' }, inst);
       inst.insertHtml('<img src="' + String(r.url).replace(/"/g, '%22') + '" alt="图片">');
       inst.editor.commands.focus();
     } catch (e) {
-      toast((e && e.message) || '图片上传失败', 'error');
+      toast((e && e.message) || t('图片上传失败'), 'error');
     } finally {
-      if (anchor && anchor.dataset) delete anchor.dataset.lryUploading;
+      if (anchor && anchor.dataset) delete anchor.dataset.ryUploading;
     }
   });
   const onFocus = () => setTimeout(() => { clean(); window.removeEventListener('focus', onFocus); }, 600);
@@ -161,7 +171,7 @@ const TOOLS = [
 const IMAGE_TOOL = { icon: 'image', title: '插入图片', open: openImagePicker };
 
 function mountToolbar(inst) {
-  const bar = inst.wrapper.querySelector('.lry-lite-toolbar');
+  const bar = inst.wrapper.querySelector('.ry-lite-toolbar');
   if (!bar) return;
   const ed = inst.editor;
   const buttons = [];
@@ -171,36 +181,41 @@ function mountToolbar(inst) {
     ? TOOLS.slice(0, emoIdx).concat([IMAGE_TOOL], TOOLS.slice(emoIdx))
     : TOOLS;
   tools.forEach((tool) => {
-    if (tool === '|') { bar.appendChild(h('span', { class: 'lry-toolbar-sep' })); return; }
+    if (tool === '|') { bar.appendChild(h('span', { class: 'ry-toolbar-sep', role: 'separator' })); return; }
     const btn = h('button', {
-      type: 'button', class: 'lry-tool-btn', title: tool.title, 'aria-label': tool.title,
+      type: 'button', class: 'ry-tool-btn', 'data-cmd': tool.cmd || tool.icon, title: asT(tool.title), 'aria-label': asT(tool.title),
       onclick: (e) => {
         if (tool.open) { tool.open(e.currentTarget, inst); return; }
         ed.chain().focus()[tool.cmd]().run();
       }
-    }, h('span', { class: 'lry-tool-icon', html: ICONS[tool.icon] || '' }));
+    }, h('span', { class: 'ry-tool-icon', html: ICONS[tool.icon] || '' }));
     if (tool.active) buttons.push({ btn, name: tool.active });
     bar.appendChild(btn);
   });
   const sync = () => buttons.forEach(({ btn, name }) => {
     const on = ed.isActive(name);
-    btn.classList.toggle('lry-btn-tool-active', on);
+    btn.classList.toggle('ry-btn-tool-active', on);
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
   ed.on('selectionUpdate', sync);
   ed.on('transaction', sync);
   sync();
+  /* 无障碍(2026-12-15,full 版同款):整条工具栏一个 Tab 序位,左右方向键在按钮间移动 */
+  makeToolbarAccessible(bar, T('快捷工具栏'));
 }
 
 /* ---------- 字数计数 ---------- */
 function wireCounter(inst) {
-  const el = inst.wrapper.querySelector('.lry-lite-count');
+  const el = inst.wrapper.querySelector('.ry-lite-count');
   if (!el) return;
   const limit = inst.options.maximumWords;
   const sync = () => {
     const n = inst.editor.storage.characterCount ? inst.editor.storage.characterCount.characters() : 0;
-    el.textContent = limit ? (n + ' / ' + limit) : (n + ' 字');
-    el.classList.toggle('lry-wc-over', !!limit && n > limit);
+    setText(el, 'textContent', T(() => {
+      const cur = inst.editor.storage.characterCount ? inst.editor.storage.characterCount.characters() : 0;
+      return limit ? (cur + ' / ' + limit) : t('{n} 字', { n: cur });
+    }), inst);
+    el.classList.toggle('ry-wc-over', !!limit && n > limit);
   };
   inst.editor.on('update', sync);
   sync();
@@ -210,29 +225,65 @@ const instances = new Map();
 /* 正文域 → { display, required, users }(full 版同款,见那里的说明) */
 const fieldStates = new WeakMap();
 
+
+/* 语言包按需加载(2026-12-15):界面默认中文,英文这类语言包不随主包下发——第一次用到才去取,到货后界面自动换语言。
+   <script> 构建:取随包的 dist/locales/en-US.js(执行后自己登记);ESM 构建:打包器切出来的按需块。
+   目前随包的只有英文;别的语言由接入方 registerLocale。两种格式靠编译期常量各留一支(另一支构建时被去掉) */
+const IS_ESM = typeof __RY_FORMAT__ === 'undefined';
+setPackLoader((lang) => {
+  if (IS_ESM) return import('./i18n/en-US.js').then((m) => { registerLocale('en-US', m.default); });
+  return loadScript(assetUrl(editorBase() + 'dist/locales/en-US.js'), 30000);
+});
+/* 语言包到货:已画出来的界面原位换一遍(语言包模块自己做),各实例再发一个空事务让随重绘更新的文字跟着换 */
+onPacksReady(() => { instances.forEach((inst) => { if (!inst._destroyed) refreshLocale(inst, inst.editor); }); });
+
+/* 切换语言后让"随重绘更新"的文字自己换一遍(占位提示…):发一个空事务(full 版同款) */
+function refreshLocale(inst, ed) {
+  if (!inst || inst._destroyed || !ed || ed.isDestroyed || !ed.view || ed.view.isDestroyed) return;
+  try { ed.view.dispatch(ed.state.tr.setMeta('ryLocale', localeOf(inst) || getLocale())); } catch (e) { /* 视图正在销毁 */ }
+}
+
+/* 编辑区的无障碍名字(2026-12-15,full 版同款):空文档 = 占位提示那句话(占位提示是画出来的,读屏软件读不到,借名字带出来);
+   有内容 = "正文编辑区";只读实例 = "正文(只读)"。按这个实例的语言取 */
+function syncAriaLabel(inst) {
+  const ed = inst && inst.editor;
+  if (!ed || ed.isDestroyed || !ed.view || !ed.view.dom) return;
+  const o = inst.options || {};
+  const loc = localeOf(inst) || getLocale();
+  const text = o.readonly === true ? t('正文(只读)', null, loc)
+    : ed.isEmpty ? t(o.placeholder || '请输入内容…', null, loc) : t('正文编辑区', null, loc);
+  ed.view.dom.setAttribute('aria-label', text);
+}
+
+/* 留言版的界面(工具栏 / 气泡条)都在实例对象建好之后才画,不需要 full 版那层 withLocale(那边块上的控件在 instance 出现之前就建好了)。
+   变异验证:给留言版也包上 withLocale 再去掉,没有任何断言变红——所以这里不包,免得留一段没有用处的代码 */
 function create(options) {
-  if (!options || typeof options !== 'object') throw new Error('[lry-editor-lite] create 需要传入配置对象');
+  if (!options || typeof options !== 'object') throw new Error('[ry-editor-lite] create 需要传入配置对象');
   /* 配置对象拷一份再用(2026-12-12 第 6 轮审计,full 版同款):此前 create(5) 这类入参在这里挂 _compressCfg 时
      抛的是一句看不懂的 TypeError;并且就地往调用方的 options 上加字段 */
   options = Object.assign({}, options);
+  /* 这个实例的界面语言(2026-12-15):create({ locale }) 说了算;页面默认项里写了 locale 也认;都没有跟 RyEditorLite.setLocale */
+  const instLocale = normalizeLocale(options.locale || (typeof window !== 'undefined' && window.RY_EDITOR_DEFAULTS && window.RY_EDITOR_DEFAULTS.locale));
   /* 上传前图片压缩的阈值按实例配置刷新(full 版同款) */
   setImageCompressOptions(options.compressImage);
   /* 上传时按实例取(各实例各用各的 create 配置) */
   options._compressCfg = imageCompressOptions();
   const doc = options.doc || document;
   const mount = pickEl(options.mount || options.element, doc);
-  if (!mount) throw new Error('[lry-editor-lite] mount 元素不存在');
+  if (!mount) throw new Error('[ry-editor-lite] mount 元素不存在');
 
   /* 隐藏表单域:优先复用页面既有的,否则自建(逻辑与 full 版一致;pickEl 同款,字段名不再误中系统标签) */
   let textarea = pickEl(options.textarea, doc, true);
   const readonly = options.readonly === true;
   const wrapper = doc.createElement('div');
-  wrapper.className = 'lry-lite' + (readonly ? ' lry-lite-readonly' : '') + (options.className ? ' ' + options.className : '');
+  wrapper.className = 'ry-lite' + (readonly ? ' ry-lite-readonly' : '') + (options.className ? ' ' + options.className : '');
+  /* 主题(2026-12-15):浅色 / 暗色 / 跟随系统,写在外框上;样式表里的设计令牌按它换值(见 ui/theme.js) */
+  wrapper.setAttribute('data-ry-theme', normalizeTheme(options.theme));
   const height = parseInt(options.height, 10) || 140;
   wrapper.innerHTML = [
-    (readonly ? '' : '<div class="lry-lite-toolbar"></div>'),
-    '<div class="lry-lite-content" style="min-height:' + height + 'px"></div>',
-    (options.wordCount === false ? '' : '<div class="lry-lite-status"><span class="lry-lite-count"></span></div>')
+    (readonly ? '' : '<div class="ry-lite-toolbar"></div>'),
+    '<div class="ry-lite-content" style="min-height:' + height + 'px"></div>',
+    (options.wordCount === false ? '' : '<div class="ry-lite-status"><span class="ry-lite-count"></span></div>')
   ].join('');
   if (mount.tagName === 'TEXTAREA') {
     textarea = textarea || mount;
@@ -248,7 +299,7 @@ function create(options) {
   }
   /* 隐藏域带 required 会阻断原生表单提交(不可聚焦校验),编辑器自身负责空值提示;
      data 标记供页面校验器识别该字段已由编辑器接管。
-     动过的三样(内联 display / lry-editor-field / required)destroy() 时原样撤回(2026-12-09 审计):
+     动过的三样(内联 display / ry-editor-field / required)destroy() 时原样撤回(2026-12-09 审计):
      此前销毁后表单域仍是隐藏的,宿主退回普通 textarea 时用户看不到它 */
   /* 原样记在正文域自己身上(2026-12-12 第 6 轮审计,full 版同款):同一个正文域先后挂两个实例时,第二个看到的
      "原本的 display"已经是第一个加上的 none,它销毁时把正文域永久隐藏;最后一个实例销毁时才还原 */
@@ -261,16 +312,16 @@ function create(options) {
   const taDisplay = taState.display;
   const taRequired = taState.required;
   textarea.style.display = 'none';
-  textarea.classList.add('lry-editor-field');
+  textarea.classList.add('ry-editor-field');
   textarea.removeAttribute('required');
-  textarea.setAttribute('data-lry-lite', '1');
+  textarea.setAttribute('data-ry-lite', '1');
   /* 正文域还原:还有别的实例在用它就不动 */
   const releaseField = () => {
     if (--taState.users > 0) return;
     fieldStates.delete(textarea);
     textarea.style.display = taDisplay || '';
-    textarea.classList.remove('lry-editor-field');
-    textarea.removeAttribute('data-lry-lite');
+    textarea.classList.remove('ry-editor-field');
+    textarea.removeAttribute('data-ry-lite');
     if (taRequired) textarea.setAttribute('required', '');
   };
 
@@ -288,7 +339,7 @@ function create(options) {
     /* 收尾函数还没建起来(编辑器本体构造就失败了)时手动还原;否则交给它——表单的 submit 监听、
        原生 form.submit() 的包装层都是在 assemble 内部登记的,只删外框是撤不掉它们的(2026-12-10 复审) */
     if (teardown) {
-      try { teardown(true); } catch (e2) { console.error('[lry-editor-lite] 装配失败回滚时出错', e2); }
+      try { teardown(true); } catch (e2) { console.error('[ry-editor-lite] 装配失败回滚时出错', e2); }
     } else {
       try { if (editor && !editor.isDestroyed) editor.destroy(); } catch (e2) { /* ignore */ }
       if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
@@ -299,7 +350,7 @@ function create(options) {
 
   function assemble() {
   editor = new Editor({
-    element: wrapper.querySelector('.lry-lite-content'),
+    element: wrapper.querySelector('.ry-lite-content'),
     extensions: [
       StarterKit.configure({
         heading: false,          /* 留言不需要标题:粘贴标题降为段落 */
@@ -313,23 +364,25 @@ function create(options) {
         shouldAutoLink: shouldAutoLinkUrl,
         HTMLAttributes: { rel: null, target: null }
       }),
-      /* 待办清单(2026-11-21):契约序列化同 full 版(ul.lry-task + ☑/☐ 字符),
+      /* 待办清单(2026-11-21):契约序列化同 full 版(ul.ry-task + ☑/☐ 字符),
          评论/留言侧服务端剥 class 后字符仍在,语义不损 */
-      LryTaskList,
-      LryTaskItem,
+      RyTaskList,
+      RyTaskItem,
       /* 贴图(2026-11-21):仅 images:true 时注册;未注册时粘贴图片按 schema 丢弃(与旧版一致)。
          开了贴图就放行 data: 地址的栅格图(2026-12-08 审计):聊天工具 / 截图应用复制出来的图文混排里,
          图片是 data: 地址——以前直接被丢掉,图整张消失、也没有任何提示;现在先让它进文档,粘贴后延迟转存 */
       options.images ? Image.configure({ inline: false, allowBase64: true }) : null,
       CharacterCount.configure({ limit: options.maximumWords || null }),
-      Placeholder.configure({ placeholder: options.placeholder || '请输入内容…' })
+      /* 占位提示跟这个实例的界面语言走;用函数形式是为了切换语言后随装饰重算(实例的当前语言从 editor.ryInst 取,与 full 版同口径) */
+      Placeholder.configure({ placeholder: ({ editor: ed }) => t(options.placeholder || '请输入内容…', null, localeOf(ed.ryInst) || instLocale || getLocale()) })
     ].filter(Boolean),
     /* 初值:传了 value 就用它(数字 0 也是内容),不传或传空串才取正文域(full 版同款,2026-12-12 审计) */
     content: sanitizeInput(String(options.value === undefined || options.value === '' ? (textarea.value || '') : options.value)),
     editable: !readonly,
     editorProps: {
       /* 基础样式内联防 iOS 聚焦缩放(同 full 版) */
-      attributes: { class: 'lry-lite-prose', style: 'font-size:16px' },
+      /* 无障碍(2026-12-15):编辑区是可多行的文本框,名字随空不空变(见 syncAriaLabel) */
+      attributes: { class: 'ry-lite-prose', style: 'font-size:16px', role: 'textbox', 'aria-multiline': 'true', 'aria-label': t(options.placeholder || '请输入内容…', null, instLocale) },
       /* 任务清单粘贴两条(与 full 版同,2026-12-08 审计):
          ① 别处复制的 li.task-list-item + 勾选框先归一成契约形态(否则勾选态全丢);
          ② 片段第一个块是列表时不让开头敞开(否则第一项的文字被并进光标所在段落、这一项消失) */
@@ -371,7 +424,7 @@ function create(options) {
         if (readonly || moved) return true;
         const imgs = files.filter((f) => isImageFile(f));
         if (!options.images || !imgs.length) {
-          if (options.images) toast('留言框仅支持拖入图片文件(png/jpg/gif/webp 等)', 'error');
+          if (options.images) toast(t('留言框仅支持拖入图片文件(png/jpg/gif/webp 等)'), 'error');
           return true;
         }
         /* 落点即插入点;取不到坐标时用当前选区。拖到两个块之间时落点是块边界上的位置,文字选区的端点
@@ -419,7 +472,7 @@ function create(options) {
           const r = await uploadFile(f, { filetype: 1, module: options.module || '', signal: instance._uploadCtrl.signal }, instance);
           if (editor.isDestroyed) return;
           replaceImageSrc(editor, new Map([[dataSrc, r.url]]));
-        } catch (err) { console.warn('[lry-editor] 粘贴图转存失败', err); }
+        } catch (err) { console.warn('[ry-editor] 粘贴图转存失败', err); }
         finally { dataInflight.delete(dataSrc); }
       })();
     });
@@ -430,14 +483,14 @@ function create(options) {
     for (const f of files) {
       if (editor.isDestroyed) return;
       try {
-        toast('图片上传中…');
+        toast(t('图片上传中…'));
         const r = await uploadFile(f, { filetype: 1, module: options.module || '', signal: instance._uploadCtrl.signal }, instance);
         /* 上传期间实例被销毁(2026-12-09 审计):不得再插内容,也不把取消报成「上传失败」 */
         if (editor.isDestroyed) return;
         editor.chain().focus().setImage({ src: r.url, alt: '图片' }).run();
       } catch (e) {
         if (editor.isDestroyed) return;
-        toast((e && e.message) || '图片上传失败', 'error');
+        toast((e && e.message) || t('图片上传失败'), 'error');
       }
     }
   }
@@ -448,6 +501,7 @@ function create(options) {
   let syncTimer = null;
   const flush = () => {
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    if (!editor || editor.isDestroyed) return textarea.value;
     textarea.value = postprocessOutput(editor.getHTML(), doc);
     return textarea.value;
   };
@@ -470,7 +524,7 @@ function create(options) {
      从这往后任何一步抛错,回滚都拿得到它 */
   teardown = (rollback) => {
     const I = instance || {};
-    const step = (fn) => { try { fn(); } catch (e) { console.error('[lry-editor-lite] 销毁时清理异常', e); } };
+    const step = (fn) => { try { fn(); } catch (e) { console.error('[ry-editor-lite] 销毁时清理异常', e); } };
     if (I._uploadCtrl) step(() => I._uploadCtrl.abort());
     if (submitHandler && form) step(() => {
       form.removeEventListener('submit', submitHandler, true);
@@ -481,20 +535,22 @@ function create(options) {
     step(() => closePopover(instance));
     step(() => closeDialogsOf(instance));
     step(() => I._unregUiOwner && I._unregUiOwner());
+    step(() => forget(instance)); /* 界面语言:摘掉它登记的可切换文案,不再当"最近操作的实例" */
+    step(() => forgetTheme(instance)); /* 主题:摘掉它登记的浮层 */
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     /* 回滚时正文域不能动:里面是页面原有的内容。只读实例也不写回(full 版同款,2026-12-12 审计) */
     /* 往下每一项各自兜异常(2026-12-12 第 6 轮审计,full 版同款):销毁途中抛错不留半拆除 */
     if (!rollback && !(I.options && I.options.readonly === true)) step(flush);
     step(() => { if (editor && !editor.isDestroyed) editor.destroy(); });
     step(() => { if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper); });
-    /* 正文域还原:页面原本就隐藏的保持隐藏,原本可见的重新可见;required 与 data-lry-lite 撤回 */
+    /* 正文域还原:页面原本就隐藏的保持隐藏,原本可见的重新可见;required 与 data-ry-lite 撤回 */
     step(releaseField);
   };
 
   /* ---------- 事件桥:contentChange(与 full 版兼容事件名) ---------- */
   const changeHandlers = [];
   editor.on('update', () => changeHandlers.forEach((cb) => {
-    try { cb(); } catch (e) { console.error('[lry-editor-lite] contentChange 回调异常', e); }
+    try { cb(); } catch (e) { console.error('[ry-editor-lite] contentChange 回调异常', e); }
   }));
 
   instance = {
@@ -532,6 +588,33 @@ function create(options) {
       return this;
     },
     sync() { this.getContent(); return this; },
+    /* 结构化读写(2.0,full 版同款):文档 JSON,与 getHTML / setContent 对称。写的时候先转成 HTML 再走 setContent——
+       留言版 setContent 里的输入清洗(sanitizeInput:剔脚本、事件属性、危险协议)对 JSON 进来的内容同样生效 */
+    getJSON() { return instance._destroyed ? null : editor.getJSON(); },
+    setJSON(json, emitUpdate) {
+      if (instance._destroyed) return false;
+      const html = getHTMLFromFragment(editor.schema.nodeFromJSON(normalizeDocJson(json)).content, editor.schema);
+      editor.commands.setContent(sanitizeInput(html), emitUpdate === false ? { emitUpdate: false } : undefined);
+      flush();
+      return true;
+    },
+    getContractMeta() {
+      return instance._destroyed ? null : Object.assign(extractContractMeta(editor.getJSON()), { editorVersion: VERSION });
+    },
+    /* 界面语言(2026-12-15,full 版同款):实例自己带的语言,没带就是页面默认 */
+    get locale() { return localeOf(instance) || getLocale(); },
+    /* 主题(2026-12-15):实例自己带的主题,没带就是浅色 */
+    get theme() { return themeOf(instance); },
+    /** 换主题:'light' / 'dark' / 'auto'(跟随系统)。返回实际生效的那个。浮层跟着换 */
+    setTheme(t) { return setInstanceTheme(instance, t); },
+    /** 换这个实例的界面语言;传空串回到跟页面默认走。返回实际生效的语言 */
+    setLocale(lang) {
+      const eff = setInstanceLocale(instance, lang);
+      refreshLocale(instance, editor);
+      return eff;
+    },
+    /** 按这个实例的语言取一句文案 */
+    t(key, params) { return t(key, params, localeOf(instance) || undefined); },
     destroy() {
       if (instance._destroyed) return; /* 重复销毁是空操作 */
       instance._destroyed = true;
@@ -546,6 +629,20 @@ function create(options) {
   };
 
   instance._unregUiOwner = registerUiOwner(instance); /* 弹层 / 对话框按归属关闭用(ui/dom.js) */
+  /* 节点视图 / 占位提示等只拿得到 Tiptap 的 editor:留一个引用让它找得回实例(full 版同款) */
+  Object.defineProperty(editor, 'ryInst', { value: instance, configurable: true });
+  instance._locale = instLocale;   /* 语言先定,下面 syncAriaLabel 与节点视图文案按它取 */
+  claimBindings(instance);   /* 建立编辑器视图期间登记的文案记号归到这个实例名下 */
+  syncAriaLabel(instance);   /* 无障碍(2026-12-15):编辑区的名字跟着空不空 / 只读 / 语言变 */
+  instance._theme = normalizeTheme(options.theme);   /* 主题:浮层按它写(data-ry-theme 已写在外框上) */
+  watchSystemTheme(instance);   /* "跟随系统"的实例:系统的深浅切换时跟着换 */
+  editor.on('transaction', () => syncAriaLabel(instance));
+  /* 界面语言(full 版同款):在实例外框里点、按键、聚焦,它就是"最近操作的实例" */
+  {
+    const wake = () => setActive(instance);
+    ['pointerdown', 'keydown', 'focusin'].forEach((ev) => instance.wrapper.addEventListener(ev, wake, true));
+    wake();
+  }
 
   if (!readonly) {
     mountToolbar(instance);
@@ -557,7 +654,7 @@ function create(options) {
       if (!t || t.nodeType !== 1 || !editor.view.dom.contains(t)) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        openLinkPopover(wrapper.querySelector('[title^="链接"]') || wrapper, instance);
+        openLinkPopover(wrapper.querySelector('[data-cmd=link]') || wrapper, instance);   /* 按标识找链接钮,不按提示文字(界面语言可能不是中文) */
       }
     });
     /* 划词迷你气泡条(2026-11-21 现代编辑器增强):选中文本浮现常用格式 */
@@ -572,7 +669,7 @@ function create(options) {
         icon: 'copy', title: '复制选中内容',
         run: (ed) => {
           const { from, to } = ed.state.selection;
-          copyText(ed.state.doc.textBetween(from, to, '\n')).then(() => toast('已复制'), () => toast('复制失败,请长按选择「复制」', 'error'));
+          copyText(ed.state.doc.textBetween(from, to, '\n')).then(() => toast(t('已复制')), () => toast(t('复制失败,请长按选择「复制」'), 'error'));
         }
       },
       '|',
@@ -586,22 +683,38 @@ function create(options) {
   } /* assemble */
 }
 
-export const LRYEditorLiteAPI = {
+/* 页面默认语言(full 版同款) */
+function setGlobalLocale(lang) {
+  const eff = i18nSetLocale(lang);
+  instances.forEach((inst) => { if (!inst._locale) refreshLocale(inst, inst.editor); });
+  return eff;
+}
+
+export const RyEditorLiteAPI = {
   VERSION,
   create,
-  get(name) { return instances.get(name) || null; }
+  get(name) { return instances.get(name) || null; },
+  /* 界面语言(2026-12-15,2.0) */
+  setLocale: setGlobalLocale, getLocale, registerLocale, locales, t, T
 };
 
 /* IIFE 直挂全局(页面 script 标签引入场景) */
 if (typeof window !== 'undefined') {
-  window.LRYEditorLite = window.LRYEditorLite || {};
+  window.RyEditorLite = window.RyEditorLite || {};
   /* 脚本被引两次时不再重复定义门面:第二份闭包的空注册表会把第一份里创建的实例挡在 get() 之外(full 版同款,2026-12-12 审计) */
-  if (!Object.prototype.hasOwnProperty.call(window.LRYEditorLite, 'create')) {
-    window.LRYEditorLite.VERSION = VERSION;
-    window.LRYEditorLite.create = create;
-    window.LRYEditorLite.get = (name) => instances.get(name) || null;
-    window.LRYEditorLite.instances = instances;
+  if (!Object.prototype.hasOwnProperty.call(window.RyEditorLite, 'create')) {
+    window.RyEditorLite.VERSION = VERSION;
+    window.RyEditorLite.create = create;
+    window.RyEditorLite.get = (name) => instances.get(name) || null;
+    window.RyEditorLite.instances = instances;
+    /* 界面语言(2026-12-15,2.0,full 版同款) */
+    window.RyEditorLite.setLocale = setGlobalLocale;
+    window.RyEditorLite.getLocale = getLocale;
+    window.RyEditorLite.registerLocale = registerLocale;
+    window.RyEditorLite.locales = locales;
+    window.RyEditorLite.t = t;
+    window.RyEditorLite.T = T;
   }
   /* form.class.php 的内联初始化脚本可能先于本 bundle 执行,靠本事件解锁 */
-  try { window.dispatchEvent(new Event('lry-editor-lite-ready')); } catch (e) { /* IE 兜底忽略 */ }
+  try { window.dispatchEvent(new Event('ry-editor-lite-ready')); } catch (e) { /* 监听器里出了错不能打断初始化 */ }
 }

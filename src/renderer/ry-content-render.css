@@ -1,0 +1,535 @@
+/* ry-content-render.css — 前台内容渲染样式（2026-11-09 UEditor Markdown 三轮升级）
+ * 配套 ry-content-render.js：代码块（头部/复制/主题）、公式、
+ * 提示块、脚注、目录、高亮 mark、kbd、任务列表。
+ * 主题调色由 JS 注入（RyCodeThemes.css），这里只管结构与观感。
+ *
+ * 2026-12-14（编辑器 2.0）起源码在编辑器包里（这里就是源码），构建后由 scripts/build-renderer.mjs
+ * 同步到 rybase/resources/css/ry-content-render.css——站内那个文件是生成物，要改样式改这里。 */
+
+/* 设计令牌(2026-12-15,2.0):本文件里的颜色一律写 var(--rye-c-…),调色板与语义令牌在 styles/tokens.css(编辑器包的生成物,不要手改,
+   改法见 scripts/build-tokens.mjs)。主题看 <html> 上的 data-ry-theme="light|dark|auto":页面自己标,或由 RyContentRenderOptions.theme /
+   RyContentRender.setTheme 写。渲染器不设正文的文字颜色——沿用站点的;深色站点自己给 <body> 定文字色。
+   深色界面下没指定配色的代码块、画板由渲染器换成暗色配色(见 index.js 的 defaultCodeTheme / configureMermaid) */
+
+/* ---------- 代码块容器 ---------- */
+@import '../styles/tokens.css';
+.ry-code {
+    position: relative;
+    margin: 14px 0;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--rye-c-7f7f7f-200);
+}
+
+.ry-code-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 12px;
+    font-size: 12px;
+    background: var(--rye-c-7f7f7f-080);
+    user-select: none;
+}
+
+.ry-code-dark .ry-code-head {
+    background: var(--rye-c-ffffff-060);
+    border-bottom: 1px solid var(--rye-c-ffffff-080);
+}
+
+.ry-code:not(.ry-code-dark) .ry-code-head {
+    border-bottom: 1px solid var(--rye-c-7f7f7f-150);
+}
+
+.ry-code-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ry-code-lang {
+    font-family: Consolas, Monaco, "Courier New", monospace;
+    letter-spacing: .3px;
+    opacity: .75;
+    flex: none;
+}
+
+.ry-code-title {
+    font-family: Consolas, Monaco, "Courier New", monospace;
+    font-size: 12px;
+    opacity: .9;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: var(--rye-c-7f7f7f-140);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ry-code-acts {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+}
+
+.ry-code-wrapbtn,
+.ry-code-copy {
+    border: 1px solid var(--rye-c-7f7f7f-300);
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    line-height: 1.5;
+    padding: 2px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    opacity: .85;
+}
+
+.ry-code-wrapbtn:hover,
+.ry-code-copy:hover {
+    opacity: 1;
+}
+
+.ry-code-wrapbtn.active {
+    background: var(--rye-c-1a66d6-180);
+    border-color: var(--rye-c-1a66d6-500);
+    opacity: 1;
+}
+
+.ry-code-copy.copied {
+    background: var(--rye-c-10b981);
+    border-color: var(--rye-c-10b981);
+    color: var(--rye-c-ffffff);
+    opacity: 1;
+}
+
+.ry-code pre.ry-code-hl {
+    margin: 0;
+    padding: 14px 16px;
+    overflow-x: auto;
+    font-family: Consolas, Monaco, "Courier New", monospace;
+    font-size: 13px;
+    line-height: 1.65;
+    white-space: pre;
+    tab-size: 4;
+}
+
+.ry-code.ry-code-wrap pre.ry-code-hl {
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-x: hidden;
+}
+
+.ry-code.ry-code-collapsed pre.ry-code-hl {
+    max-height: 440px;
+    overflow-y: hidden;
+}
+
+.ry-code-expand {
+    display: block;
+    width: 100%;
+    border: 0;
+    border-top: 1px solid var(--rye-c-7f7f7f-200);
+    background: var(--rye-c-7f7f7f-080);
+    color: inherit;
+    font-size: 12px;
+    padding: 7px 12px;
+    cursor: pointer;
+    text-align: center;
+    opacity: .88;
+}
+
+.ry-code-expand:hover {
+    opacity: 1;
+    background: var(--rye-c-7f7f7f-140);
+}
+
+.ry-code pre.ry-code-hl code {
+    font-family: inherit;
+    background: none;
+    padding: 0;
+    color: inherit;
+}
+
+/* 行内 code 由主题各自的全局规则负责，这里仅兜底 */
+.ry-rendered code {
+    font-family: Consolas, Monaco, "Courier New", monospace;
+}
+
+/* 段落内由裸定界符生成的块级公式 span */
+span.ry-math.ry-math-block {
+    display: block;
+    text-align: center;
+    margin: 12px auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 0;
+}
+
+/* ---------- 公式 ---------- */
+.ry-math {
+    padding: 0 2px;
+}
+
+p.ry-math.ry-math-block,
+div.ry-math.ry-math-block {
+    display: block;
+    text-align: center;
+    margin: 12px auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 0;
+}
+
+.katex {
+    font-size: 1.05em;
+}
+
+/* ---------- 提示块 ---------- */
+blockquote.ry-alert {
+    position: relative;
+    padding: 26px 14px 6px;
+    margin: 14px 0;
+    border-left: 4px solid var(--rye-c-cccccc);
+    border-radius: 0 6px 6px 0;
+}
+
+blockquote.ry-alert::before {
+    position: absolute;
+    left: 14px;
+    top: 4px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+blockquote.ry-alert-note { border-left-color: var(--rye-c-0969da); background: var(--rye-c-f1f8ff); }
+blockquote.ry-alert-note::before { content: "\2139\FE0F  提示"; color: var(--rye-c-0969da); }
+blockquote.ry-alert-tip { border-left-color: var(--rye-c-1a7f37); background: var(--rye-c-f0fff4); }
+blockquote.ry-alert-tip::before { content: "\1F4A1  技巧"; color: var(--rye-c-1a7f37); }
+blockquote.ry-alert-important { border-left-color: var(--rye-c-8250df); background: var(--rye-c-f8f4ff); }
+blockquote.ry-alert-important::before { content: "\2757  重要"; color: var(--rye-c-8250df); }
+blockquote.ry-alert-warning { border-left-color: var(--rye-c-9a6700); background: var(--rye-c-fff8e5); }
+blockquote.ry-alert-warning::before { content: "\26A0\FE0F  警告"; color: var(--rye-c-9a6700); }
+blockquote.ry-alert-caution { border-left-color: var(--rye-c-cf222e); background: var(--rye-c-fff5f5); }
+blockquote.ry-alert-caution::before { content: "\26D4  注意"; color: var(--rye-c-cf222e); }
+
+blockquote.ry-alert p {
+    margin: 0 0 .6em;
+}
+
+/* ---------- 语雀高亮块 :::info / :::success / :::warning / :::danger ---------- */
+blockquote.ry-card {
+    position: relative;
+    margin: 14px 0;
+    padding: 30px 16px 8px 16px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    border-left-width: 4px;
+}
+
+blockquote.ry-card::before {
+    position: absolute;
+    left: 16px;
+    top: 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+blockquote.ry-card p {
+    margin: 0 0 .6em;
+}
+
+blockquote.ry-card-info {
+    border-color: var(--rye-c-b6d9f5); border-left-color: var(--rye-c-0969da); background: var(--rye-c-f1f8ff);
+}
+blockquote.ry-card-info::before { content: "\2139\FE0F  信息"; color: var(--rye-c-0969da); }
+blockquote.ry-card-success {
+    border-color: var(--rye-c-bce3c8); border-left-color: var(--rye-c-1a7f37); background: var(--rye-c-f0fff4);
+}
+blockquote.ry-card-success::before { content: "\2705  成功"; color: var(--rye-c-1a7f37); }
+blockquote.ry-card-warning {
+    border-color: var(--rye-c-f0d48a); border-left-color: var(--rye-c-bf8700); background: var(--rye-c-fff8e5);
+}
+blockquote.ry-card-warning::before { content: "\26A0\FE0F  警示"; color: var(--rye-c-bf8700); }
+blockquote.ry-card-danger {
+    border-color: var(--rye-c-f1b8bf); border-left-color: var(--rye-c-cf222e); background: var(--rye-c-fff5f5);
+}
+blockquote.ry-card-danger::before { content: "\26D4  危险"; color: var(--rye-c-cf222e); }
+
+/* ---------- 目录 ---------- */
+.ry-toc-box {
+    margin: 16px 0;
+    padding: 12px 16px;
+    border: 1px solid var(--rye-c-7f7f7f-250);
+    border-radius: 8px;
+    background: var(--rye-c-7f7f7f-050);
+}
+
+.ry-toc-title {
+    font-weight: 600;
+    margin-bottom: 8px;
+    font-size: 15px;
+}
+
+.ry-toc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+a.ry-toc-item {
+    text-decoration: none;
+    color: inherit;
+    font-size: 14px;
+    line-height: 1.8;
+    opacity: .85;
+}
+
+a.ry-toc-item:hover {
+    opacity: 1;
+}
+
+a.ry-toc-item.ry-toc-l1 { font-weight: 600; }
+a.ry-toc-item.ry-toc-l2 { padding-left: 1.2em; }
+a.ry-toc-item.ry-toc-l3 { padding-left: 2.4em; }
+a.ry-toc-item.ry-toc-l4 { padding-left: 3.6em; }
+a.ry-toc-item.ry-toc-l5 { padding-left: 4.8em; }
+a.ry-toc-item.ry-toc-l6 { padding-left: 6em; }
+
+.ry-toc-empty {
+    color: var(--rye-c-999999);
+    font-size: 13px;
+}
+
+/* ---------- 脚注 ---------- */
+sup.ry-fn .ry-fn-link,
+a.ry-fn-link {
+    color: var(--rye-c-0969da);
+    text-decoration: none;
+    font-size: .78em;
+}
+
+div.ry-footnotes {
+    margin-top: 1.6em;
+    padding-top: .8em;
+    border-top: 1px solid var(--rye-c-7f7f7f-250);
+    font-size: 13px;
+    opacity: .92;
+}
+
+div.ry-footnotes p.ry-fn-def {
+    margin: .25em 0;
+}
+
+sup.ry-fn-label {
+    color: var(--rye-c-0969da);
+    margin-right: 4px;
+}
+
+/* ---------- 行内高亮 / 按键 ---------- */
+mark {
+    background: var(--rye-c-fff3a3);
+    color: inherit;
+    padding: 0 2px;
+    border-radius: 2px;
+}
+
+kbd {
+    display: inline-block;
+    padding: 0 5px;
+    font: 12px/1.6 Consolas, Monaco, monospace;
+    color: var(--rye-c-24292f);
+    background: var(--rye-c-f6f8fa);
+    border: 1px solid var(--rye-c-d0d7de);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    margin: 0 1px;
+}
+
+/* ---------- 表格（与编辑器 iframe 默认表格样式一致，仅作用于渲染内容容器） ----------
+   :where() 压低优先级：宿主主题自有表格规则（如 .news_con table）可覆盖 */
+.ry-rendered :where(table) {
+    display: table;
+    border-collapse: collapse;
+    margin: 10px 0;
+    max-width: 100%;
+}
+
+.ry-rendered :where(td, th) {
+    padding: 5px 10px;
+    border: 1px solid var(--rye-c-dddddd);
+}
+
+.ry-rendered :where(th) {
+    border-top: 1px solid var(--rye-c-bbbbbb);
+    background-color: var(--rye-c-f7f7f7);
+}
+
+.ry-rendered :where(caption) {
+    border: 1px dashed var(--rye-c-dddddd);
+    border-bottom: 0;
+    padding: 3px;
+    text-align: center;
+}
+
+.ry-rendered :where(td p) {
+    margin: 0;
+    padding: 0;
+}
+
+/* 多行单元格顶对齐（2026-12-12）：编辑器里是顶对齐，前台此前沿用浏览器默认的居中 */
+.ry-rendered :where(td, th) {
+    vertical-align: top;
+}
+
+/* ---------- 视频 / 音频 / iframe（2026-12-12 审计） ----------
+   编辑器里是 max-width:100% + 块级居中，前台此前没有任何约束：宽视频按原始宽度渲染，移动端溢出版面 */
+.ry-rendered :where(video, iframe) {
+    display: block;
+    max-width: 100%;
+    margin: 10px auto;
+}
+.ry-rendered :where(audio) {
+    display: block;
+    width: 300px;
+    max-width: 100%;
+    margin: 10px 0;
+}
+
+/* 论坛帖里的分页符（forum_pagebreak_parse 换成的分隔线；论坛不分页） */
+.ry-rendered hr.ry-pagebreak {
+    border: 0;
+    border-top: 2px dashed var(--rye-c-b9c0cc);
+    margin: 14px 0;
+}
+
+/* ================= 语雀式多文稿块(2026-11-15) ================= */
+/* 画板 */
+.ry-rendered .ry-mermaid-box { margin: 10px 0; padding: 14px; background: var(--rye-c-fbfcfe); border: 1px solid var(--rye-c-e3e9f2); border-radius: 8px; overflow-x: auto; text-align: center; }
+.ry-rendered .ry-mermaid-box svg { max-width: 100%; height: auto; }
+.ry-mermaid-fallback { font-size: 12px; color: var(--rye-c-8a919c); text-align: left; }
+.ry-mermaid-fallback pre { margin: 6px 0 0; white-space: pre-wrap; }
+
+/* 折叠块 */
+.ry-rendered .ry-fold { margin: 10px 0; border: 1px solid var(--rye-c-dfe3ea); border-radius: 8px; overflow: hidden; }
+.ry-rendered .ry-fold-head { padding: 9px 14px; background: var(--rye-c-f2f5fa); font-weight: 600; cursor: pointer; user-select: none; position: relative; padding-left: 32px; }
+.ry-rendered .ry-fold-head::before { content: '▼'; position: absolute; left: 12px; font-size: 10px; color: var(--rye-c-8a919c); transition: transform .15s; }
+.ry-rendered .ry-fold-close .ry-fold-head::before { transform: rotate(-90deg); }
+.ry-rendered .ry-fold-body { padding: 4px 14px; }
+.ry-rendered .ry-fold-close .ry-fold-body { display: none; }
+
+/* 分栏(移动端自动堆叠) */
+.ry-rendered .ry-cols { display: flex; gap: 16px; margin: 10px 0; }
+.ry-rendered .ry-cols .ry-col { flex: 1 1 0; min-width: 0; }
+@media (max-width: 640px) {
+  .ry-rendered .ry-cols { flex-direction: column; }
+}
+
+/* 状态胶囊 */
+.ry-rendered .ry-status { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 20px; vertical-align: 1px; }
+.ry-rendered .ry-status-info { background: var(--rye-c-e6f4ff); color: var(--rye-c-1677ff); border: 1px solid var(--rye-c-91caff); }
+.ry-rendered .ry-status-ok { background: var(--rye-c-e8f7ee); color: var(--rye-c-1ab394); border: 1px solid var(--rye-c-8ce0c3); }
+.ry-rendered .ry-status-warn { background: var(--rye-c-fff7e6); color: var(--rye-c-d46b08); border: 1px solid var(--rye-c-ffd591); }
+.ry-rendered .ry-status-err { background: var(--rye-c-fff1f0); color: var(--rye-c-cf1322); border: 1px solid var(--rye-c-ffa39e); }
+.ry-rendered .ry-status-done { background: var(--rye-c-f4f5f7); color: var(--rye-c-6b7280); border: 1px solid var(--rye-c-d9d9d9); }
+
+/* 文件卡 */
+.ry-rendered .ry-filecard { display: flex; align-items: center; gap: 10px; margin: 10px 0; padding: 10px 14px; background: var(--rye-c-f7f9fc); border: 1px solid var(--rye-c-e3e9f2); border-radius: 8px; }
+.ry-rendered .ry-filecard-icon { font-size: 20px; }
+.ry-rendered .ry-filecard-link { font-weight: 600; color: var(--rye-c-1a66d6); text-decoration: none; word-break: break-all; }
+.ry-rendered .ry-filecard-act { margin-left: auto; font-size: 12px; color: var(--rye-c-98a0ad); flex: none; }
+
+/* 任务列表(2026-11-15 五轮):☑/☐ 字符契约,去列表符+勾选着色 */
+.ry-rendered ul.ry-task { list-style: none; padding-left: 4px; margin: 10px 0; }
+.ry-rendered ul.ry-task > li.ry-task-item { padding-left: 4px; margin: 4px 0; }
+.ry-rendered .ry-task-check { color: var(--rye-c-8a919c); margin-right: 6px; font-weight: 600; }
+.ry-rendered li.ry-task-done > .ry-task-check { color: var(--rye-c-1ab394); }
+.ry-rendered li.ry-task-done > .ry-task-body { color: var(--rye-c-8a919c); text-decoration: line-through; text-decoration-color: var(--rye-c-c3c9d4); }
+
+/* ================= 列表标记(v1.6.1,2026-12-08) =================
+   论坛皮肤 forum-common.css 有 ol,ul{list-style:none} 全局重置,而主站主题里"补回项目符号"的
+   那组规则只随 ry_aurora 页面加载——论坛帖子 / 评论 / 版规 / 公告页的列表一直没有圆点和编号
+   (5 号帖实查:正文 5 个无序列表全是 list-style:none、padding:0,读者看到的是几行普通文字)。
+   这里按内容容器补回,与编辑器 ry-editor.css 的编辑态逐项对齐:
+     默认:嵌套逐级换标记,无序 ● ○ ■,有序 1. a. i.
+   带 ry- 类名的(任务清单、下面"列表样式"设置的符号)、带 type 的有序列表、
+   作者在内联 style 里写明样式的列表,都不在这里改。 */
+:is(.lry_content, .lry_cc_text, .lry_rule_page, .lry_announcement_body) :is(ul, ol):not([class*="ry-"]):not([style*="padding"]) { padding-left: 1.6em; }
+:is(.lry_content, .lry_cc_text, .lry_rule_page, .lry_announcement_body) :is(ul, ol):not([class*="ry-"]):not([style*="margin"]) { margin: 0 0 1.1em; }
+:is(.lry_content, .lry_cc_text, .lry_rule_page, .lry_announcement_body) ul:not([class*="ry-"]):not([style*="list-style"]) { list-style-type: disc; }
+:is(.lry_content, .lry_cc_text, .lry_rule_page, .lry_announcement_body) ol:not([class*="ry-"]):not([type]):not([style*="list-style"]) { list-style-type: decimal; }
+:is(.lry_content, .lry_cc_text, .lry_rule_page, .lry_announcement_body) ul ul:not([class*="ry-"]):not([style*="list-style"]) { list-style-type: circle; }
+:is(.lry_content, .lry_cc_text, .lry_rule_page, .lry_announcement_body) ul ul ul:not([class*="ry-"]):not([style*="list-style"]) { list-style-type: square; }
+:is(.lry_content, .lry_cc_text, .lry_rule_page, .lry_announcement_body) ol ol:not([class*="ry-"]):not([type]):not([style*="list-style"]) { list-style-type: lower-alpha; }
+:is(.lry_content, .lry_cc_text, .lry_rule_page, .lry_announcement_body) ol ol ol:not([class*="ry-"]):not([type]):not([style*="list-style"]) { list-style-type: lower-roman; }
+
+/* 编辑器「列表样式」面板设置的符号 / 序号(存储形态见 ry-editor src/extensions/list-style.js):
+   无序 <ul class="ry-list-circle|square|dash">,有序 <ol type="1|a|A|i|I">。不限定容器,写到哪都生效 */
+ul.ry-list-circle { list-style-type: circle; }
+ul.ry-list-square { list-style-type: square; }
+ul.ry-list-dash { list-style-type: disc; }
+ul.ry-list-dash > li::marker { content: "–  "; }
+/* 序号类型(兜底):编辑器存的是 <ol type="a" style="list-style-type:lower-alpha">,行内样式自己就对了;
+   这组规则只服务"只带 type、没有行内样式"的老内容。ol 的 type 取值不分大小写([type="A"] 同样
+   命中 type="a"]),Chrome 内核又不认"大小写敏感"标志 s 的选择器,所以小写 a./i. 在这里分不出来 */
+ol[type="1"] { list-style-type: decimal; }
+ol[type="a"] { list-style-type: lower-alpha; }
+ol[type="A"] { list-style-type: upper-alpha; }
+ol[type="i"] { list-style-type: lower-roman; }
+ol[type="I"] { list-style-type: upper-roman; }
+/* 带符号类名的列表被上面"补缩进"的选择器排除(那是为了放过任务清单),这里单独给:
+   主站主题的同类规则同样放过 ry- 类名,不补的话它就是浏览器默认的 40px */
+ul[class*="ry-list-"]:not([style*="padding"]) { padding-left: 1.6em; }
+ul[class*="ry-list-"]:not([style*="margin"]) { margin: 0 0 1.1em; }
+
+/* ================= 选项卡块(v1.5.0) ================= */
+/* 无 JS 时所有面板纵向全部可见;JS 挂上 ry-tabs-ready 后仅展示激活面板 */
+.ry-rendered .ry-tabs { margin: 12px 0; border: 1px solid var(--rye-c-dfe3ea); border-radius: 8px; overflow: hidden; background: var(--rye-c-ffffff); }
+.ry-rendered .ry-tabs-nav { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 8px 0; background: var(--rye-c-f4f6fa); border-bottom: 1px solid var(--rye-c-dfe3ea); }
+.ry-rendered .ry-tabs-nav > .ry-tab {
+    display: inline-block; padding: 6px 14px; font-size: 13px; font-weight: 500;
+    color: var(--rye-c-5a626e); cursor: pointer; border-radius: 6px 6px 0 0; border: 1px solid transparent;
+    border-bottom: 0; margin-bottom: -1px; user-select: none; transition: color .12s, background .12s;
+}
+.ry-rendered .ry-tabs-nav > .ry-tab:hover { color: var(--rye-c-1a66d6); background: var(--rye-c-ffffff-600); }
+.ry-rendered .ry-tabs-nav > .ry-tab.ry-tab-on {
+    background: var(--rye-c-ffffff); color: var(--rye-c-1a66d6); font-weight: 600;
+    border-color: var(--rye-c-dfe3ea); border-bottom: 1px solid var(--rye-c-ffffff);
+}
+.ry-rendered .ry-tabs > .ry-tabpane { padding: 12px 16px; }
+.ry-rendered .ry-tabs:not(.ry-tabs-ready) > .ry-tabpane + .ry-tabpane { border-top: 1px dashed var(--rye-c-e5e8ef); }
+.ry-rendered .ry-tabs.ry-tabs-ready > .ry-tabpane { display: none; }
+.ry-rendered .ry-tabs.ry-tabs-ready > .ry-tabpane.ry-tabpane-on { display: block; }
+
+/* ================= 链接书签卡片(v1.5.0) ================= */
+.ry-rendered .ry-bookmark { margin: 12px 0; border: 1px solid var(--rye-c-dfe3ea); border-radius: 8px; background: var(--rye-c-fbfcfe); overflow: hidden; transition: border-color .15s, box-shadow .15s; }
+.ry-rendered .ry-bookmark:hover { border-color: var(--rye-c-b7c8e6); box-shadow: 0 3px 12px var(--rye-c-1a66d6-080); }
+.ry-rendered .ry-bookmark-link { display: flex; align-items: center; gap: 14px; padding: 12px 16px; text-decoration: none; color: inherit; }
+.ry-rendered .ry-bookmark-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ry-rendered .ry-bookmark-title { font-size: 14px; font-weight: 600; color: var(--rye-c-1f2733); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ry-rendered .ry-bookmark-desc { font-size: 12.5px; color: var(--rye-c-5a626e); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ry-rendered .ry-bookmark-url { font-size: 12px; color: var(--rye-c-8a919c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ry-rendered .ry-bookmark-icon { width: 48px; height: 48px; border-radius: 6px; object-fit: cover; flex: none; background: var(--rye-c-eef1f6); }
+@media (max-width: 640px) {
+  .ry-rendered .ry-bookmark-link { padding: 10px 12px; gap: 10px; }
+  .ry-rendered .ry-bookmark-icon { width: 40px; height: 40px; }
+}
+
+/* ================= 排版细节增强(v1.6.0:与编辑器保持一致) ================= */
+.ry-rendered kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  margin: 0 1px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84em;
+  line-height: 1.45;
+  color: var(--rye-c-24292f);
+  background: var(--rye-c-f6f8fa);
+  border: 1px solid var(--rye-c-d0d7de);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  box-shadow: inset 0 -1px 0 var(--rye-c-d0d7de);
+}
+.ry-rendered blockquote.ry-card > *:last-child,
+.ry-rendered blockquote.ry-alert > *:last-child { margin-bottom: 0; }

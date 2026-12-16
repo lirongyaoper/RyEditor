@@ -23,6 +23,7 @@
  */
 
 import { stripHtmlTags, trimChars, isWs } from './plain-text.js';
+import { t as tr } from '../i18n/index.js';   /* 这个文件里 t 是行文本的惯用变量名,取文案的函数用别名 */
 
 const HEAD_RE = /^(graph|flowchart)(?:\s+(TD|TB|LR|RL|BT))?\s*;?\s*$/i;
 const SUBGRAPH_RE = /^subgraph\b\s*(.*)$/i;
@@ -269,7 +270,7 @@ export function readEdge(s, i) {
 const skipSp = (s, i) => { while (s[i] === ' ' || s[i] === '\t') i++; return i; };
 
 export function parseFlow(src) {
-  const text = String(src || '').replace(/\r\n?/g, '\n').replace(/\n?%% lry-layout v1\n%% [^\n]*(?=\n|$)/g, '');
+  const text = String(src || '').replace(/\r\n?/g, '\n').replace(/\n?%% ry-layout v1\n%% [^\n]*(?=\n|$)/g, '');
   const lines = text.split('\n');
   let headIdx = -1;
   let head = null;
@@ -431,7 +432,7 @@ export function parseFlow(src) {
     }
     if (!scanned.length) {
       put({ t: 'l', text: rawT });
-      model.warnings.push('第 ' + (k + 1) + ' 行含暂不支持在图上编辑的语法,已原样保留');
+      model.warnings.push(tr('第 {line} 行含暂不支持在图上编辑的语法,已原样保留', { line: k + 1 }));
       continue;
     }
     scanned.forEach((r) => {

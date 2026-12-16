@@ -1,5 +1,87 @@
 # Changelog
 
+## 2.0.0 (2026-12-16)
+
+与 `lryper.com` 站内编辑器同步升级至 v2.0.0。这是个大版本,三样东西一起进来:**编辑器整体改名 `lry-editor` → `ry-editor`**(包名、产物、全局对象、界面类名,以及**存库正文的契约类名**)、**"四方向全量升级"**(架构重构 / 内容契约单一事实源 / 编辑范式跃迁 / 现代基线)、以及 2.0 定稿之后又进来的**表格交互**与**共享渲染内核**。站内 2.0 的一句底线在开源版同样成立:**存量内容不用迁移**——旧名字的内容读入时自动升级。
+
+对开源仓库来说,这一版还有一层意义:站内 2.0 起把适配层收编进了一份共用的源码,`src/` 与站内**逐字节相同**(此前有 7 个文件各维护一份、每次同步手工重贴),两个版本的差别只剩一个编译期常量。
+
+### 更名:名字对照
+
+| 1.x | 2.0 |
+| --- | --- |
+| npm 包名 `lry-editor` | `ry-editor`(与站内编辑器同名) |
+| `dist/lry-editor.js` / `.css`、`dist/lry-editor-lite.*`、`dist/lry-diagram-layout.js` | `dist/ry-editor*`、`dist/ry-diagram-layout.js` |
+| 全局 `LRYEditor` / `LRYEditorLite` / `LryDiagramLayout` | `RyEditor` / `RyEditorLite` / `RyDiagramLayout` |
+| `window.LRY_EDITOR_*` | `window.RY_EDITOR_*`(同名,只换前缀) |
+| 界面类名 `lry-*`、外框 `.lry-editor` / `.lry-lite`、CSS 变量 `--lrye-*` | `ry-*`、`.ry-editor` / `.ry-lite`、`--rye-*` |
+| **存库正文的契约名**:约 60 个 `lry-*` 类名、`data-lry-pagebreak`、分页占位 `_lry_content_page_`、JSON 节点类型 `lryToc` 等 | `ry-*`、`data-ry-pagebreak`、`_ry_content_page_`、`ryToc` 等 |
+| `showdown.lryBuild` | `showdown.ryBuild` |
+| `third-party/mermaid.min.js`(平铺)、`highlight/lry-code-themes.js` | `third-party/mermaid/mermaid.min.js`、`highlight/ry-code-themes.js` |
+| 预览框 = 只读的编辑器实例 | 预览框 = 随包的前台渲染器 `dist/ry-renderer.js` |
+
+没变的:站点自己的 `lry_csrf_token` / `LRY_CSRF_TOKEN`(RyPHP 适配器的 CSRF 令牌)、`showdown.VERSION`(`2.1.0-lry.2`)。
+
+### 变化
+
+**架构**
+
+- **按需分块**:主包 `dist/ry-editor.js`(约 1080KB)只留打开编辑器就一定要的部分;画板可视化编辑器(`dist/chunks/diagram-studio.js`,110KB)、审阅侧栏(`review-studio`)、内联 AI 改写(`ai-studio`)、多人协作(`collab-yjs`,131KB——Yjs 只在这里)、英文语言包(`dist/locales/en-US.js`)在**第一次用到时才下载、只下一次**。
+- **适配层**:`RyEditor.setAdapter / getAdapter / createUrlAdapter / createRyphpAdapter / memoryAdapter`。取哪个:**实例配置 > 全局登记 > 默认**;页面注入了 `window.RY_EDITOR_SERVER` 就自动用 RyPHP 适配器,否则——开源构建用内存适配器(开箱即用),站内构建仍是 RyPHP 适配器(用到上传 / AI 才明确报错)。`adapter` 也可以直接写内置名字 `'memory'` / `'ryphp'`。
+- **插件体系**:`RyEditor.use(plugin)` 登记全局插件,或 `create({ plugins })` 只给某个实例;插件可带 Tiptap 扩展(`extensions`)、界面装配(`mount`,返回清理函数)、工具栏按钮(`commands` / `toolbar`)、斜杠条目(`slash`)。内置能力也拆成了标准插件(`RyEditor.listPlugins().builtin`),`create({ disablePlugins: [...] })` 按名字关掉。
+- **ESM 产物** `dist/esm/`(主版 / 留言版 / 渲染器 / 英文语言包四个入口,三方库留给接入方的打包器)与 **TypeScript 类型声明** `types/index.d.ts`。`package.json` 的 `exports` 指向它们,新增 `./renderer`、`./locale/en-US`、`./dist/*`、`./third-party/*`。
+- **前台渲染器随包**:`dist/ry-renderer.js` / `.css`,与编辑器同源构建(`src/renderer/`)。展示页不需要加载编辑器;编辑器的预览框用的也是它。
+
+**契约**
+
+- 目录 / 标题文字 / 代码块类名 / 锚点名 / 地址与样式白名单 / 公式上限 / 各块常量,收拢到 `src/contract/rules.js` 一个文件,机器可读清单 `src/contract/spec.json`(由 `scripts/build-contract.mjs` 生成)。服务端的 HTML 白名单可以照它写。
+- **结构化读写**:`inst.getJSON()` / `inst.setJSON()` / `inst.getContractMeta()`(文档 JSON、契约版本号、用到了哪些契约块),HTML 之外的第二条轨;非法输入报错、不悄悄吞。
+- **共享渲染内核** `src/render-kernel/`:公式、目录、代码块配色、画板、脚注、折叠 / 选项卡的渲染逻辑,编辑器的节点视图与前台渲染器取同一份。
+
+**编辑范式**
+
+- **多块选择与跨容器搬块**:Shift 点行柄、`Shift+Alt+↑↓` 选中相邻的整块,操作条(上移 / 下移 / 复制 / 折叠块 / 引用 / 两栏 / 删除,单事务一步撤销);拖动行柄把块搬进 / 搬出分栏、折叠正文、引用、选项卡,或拖到某块旁边直接做两栏。
+- **修订 + 批注 + 版本对比**(`create({ review })` 开启):开着修订时改动记成建议(打字 `<ins>`、删除留原处 `<del>`),侧栏逐条 / 一键接受拒绝;划词批注带回复 / 解决 / 删除,按文字锚点跨会话找回;版本对比是零依赖的块级 + 词级差异。**存库永远是定稿**(`getContent` / 表单域 / `getJSON` 里都没有修订壳)。
+- **内联 AI 改写**:划词条「AI 改写」或斜杠 `/ai`,六个预设 + 自定义要求,流式到位、与原文的词级对比,替换 / 插入 / 重试 / 取消,替换一步撤销。
+- **多人协作接入**:`RyEditor.createCollab({ collab })`(先取协作分块再建实例)。同一浏览器多标签页用 `BroadcastChannel` 实时同步(零后端);真实多人接 `transport: { start, stop }` 自定义驱动(y-websocket / Hocuspocus 等)。每人只撤销自己的改动、远端光标带名字。
+- **表格交互**:鼠标悬停在单元格上,行的左侧、单元格右上各浮出一个手柄——点一下选中整行 / 整列并出菜单(插入 / 删除 / 清空 / 对齐 / 合并单元格 / 表格属性),按住拖动调整行 / 列顺序(一步撤销),按住 Shift 再拖连续多选;选中若干格后复制 / 剪切得到制表符分隔的文本,在单元格里贴制表符文本按格子铺开、不够的行列自动补齐;触屏或窄窗口下点单元格浮出手柄,光标在表里时底部有常驻表格工具条;键盘 Tab 走到手柄上按 Enter / 空格。
+
+**现代基线**
+
+- **浅色 / 深色主题**:`create({ theme: 'light' | 'dark' | 'auto' })`、`inst.setTheme()`、`RyContentRender.setTheme()`;全部颜色走设计令牌 `--rye-*`(`src/styles/tokens.css`,由 `scripts/build-tokens.mjs` 生成);代码块与画板随主题重画。
+- **中文 / 英文界面**:中文为键,英文词典 1100 余条;`create({ locale: 'en-US' })` / `inst.setLocale()` / `RyEditor.setLocale()`,`registerLocale()` 可登记自己的语言。英文语言包按需加载,不随主包下发;日期写法、留言版、前台渲染器的文案都跟语言走。
+- **无障碍**:工具栏 `role=toolbar` + 方向键漫游(← → Home End),菜单 `menu / menuitem`,对话框 `aria-modal` + 焦点陷阱 + 关闭回焦,编辑区 `role=textbox` 与读屏播报区。
+- 构建目标 es2018 → es2020。
+
+### 行为变化(升级前需要知道的)
+
+1. **部署时带上整个 `dist/`**:新增的 `dist/chunks/`、`dist/locales/`、`dist/esm/` 与 `types/`。**`dist/chunks/` 漏传的话,画板可视化编辑器 / 审阅 / AI 改写 / 协作点了没反应**(正文、存库、其余功能不受影响);`dist/locales/` 漏传则英文界面回退中文。
+2. **默认实例比 1.10.4 多出来的用法**:行柄 Shift 点选多块(及操作条)、把块拖进 / 拖出分栏 / 折叠 / 引用、划词条与斜杠菜单里的「AI 改写」入口(没配 AI 就点了提示)、表格的行 / 列手柄。不开 `review / collab / theme / locale` 就没有审阅侧栏、协作、深色主题和英文。
+3. **次要文字颜色加深了一档**(有意为之):占位提示、字数、侧栏提示等原先与白底对比度只有 1.7 ~ 3.1,不到 WCAG AA 的 4.5,统一换成对比度 4.7 ~ 4.8 的灰;边框、图标线没动。
+4. **PC 上「更多」按钮不参与键盘漫游**(它本来就是 CSS 藏起来的,此前按 End 会把 Tab 位落在看不见的按钮上);工具栏下拉菜单补上了 `menu / menuitem` 角色。
+5. **存库契约名变了,但存量内容不用迁移**:旧 HTML 进编辑器解析、前台渲染之前,先把旧契约名换成新名字(`src/contract/legacy.js`)——载入 / `setContent` / 粘贴 / `.md` 导入 / 分栏回灌 / 旧 JSON / 浏览器里的旧草稿,每一个入口都接了这层兼容,**保存一次之后库里就是新名字**。这层兼容要永久保留。服务端做 HTML 白名单的系统,过渡期两套类名都要放行(`src/contract/spec.json` 的 `blocks.classNames` 是新名字的全集)。
+6. **斜杠面板 56 → 57 张卡片**(多了「AI 改写」);工具栏 91 → 93 个按钮。
+7. **预览框**不再是只读的编辑器实例,改用随包的前台渲染器:页面上已有渲染器就用那一份,没有就用 `dist/ry-renderer.js`。
+8. **npm 接入方**:`import` 入口从源码 `src/index.js` 改成构建出的 `dist/esm/index.js`(CSS 仍需单独引 `ry-editor/dist/ry-editor.css`);包名改为 `ry-editor`;根 `package.json` 加了 `"type": "module"`。
+
+### 开源仓库自身的变动
+
+- **`src/` 与站内逐字节相同**(`types/` 同)。有意的差异只剩:`vite.config.js` / `vite.lite.config.js` 各一行——编译期常量 `__RY_EDITION__` 取 `'oss'`(站内是 `'site'`,只决定"没配适配器时默认拿哪个");`scripts/build-renderer.mjs` 只构建、不往站内路径同步;`scripts/release.mjs`(开源独有);`third-party/*/BUILD.txt`、`third-party/showdown/PATCHES.md`、`scripts/build-showdown.mjs` 里几处指路的说明。把开源工作区的常量临时换回 `'site'` 构建一次,26 个产物与站内 `dist/` **逐字节相同**。
+- **构建**:`npm run build:all` 一条命令出全部产物(契约清单 → 主版 → 按需分块 → 语言包 → 留言版 → 画布布局层 → 前台渲染器 → ESM),`npm run check:build` 核对生成物与各自的源一致。`npm run release` 改为先清空 `dist/` 再构建(各条构建不清理旧文件,改了名的旧产物会被打进包里)。
+- **依赖**新增 4 个(都只在按需分块 `collab-yjs` 里用):`yjs`、`y-protocols`、`@tiptap/y-tiptap`、`@tiptap/extension-collaboration`;构建目标 es2020。
+- **目录**:`third-party/mermaid/` 子目录布局(原平铺的 `mermaid.min.js`)、`types/`、`test/lib/`、`test/fixtures/`、`test/golden/`;`docs/lry-editor-intro.md` → `docs/ry-editor-intro.md`。
+- 演示页 `demo/index.html` 加了深色 / 浅色 / 跟随系统主题切换与中英文界面切换,内容里加了表格手柄与多块选择的介绍。
+
+### 回归
+
+`npm test`(jsdom)1248 → **1923** 条(`os-test.mjs` 1252 + `os-test-v2.cjs` 671,另有 1 条类型声明校验在本机没装 TypeScript 时明说跳过,带 `LRY_TSC` 跑过);`npm run test:browser`(真实 Chromium)292 → **411** 条(`os-browser.mjs` 293 + `os-browser-v2.cjs` 118;后者含 axe-core 4.14.1 的无障碍审计,没装 axe-core 时那 3 条明说跳过)。
+
+- `test/os-test.mjs`:1.10.4 的 1248 条按改名映射更新(契约类名、全局对象、节点类型名等;站内自有、不随编辑器改名的 `lry_csrf_token`、`2.1.0-lry.2` 等保持原样),加载主包后接着把 `dist/chunks/*.js` 一并求值(jsdom 不取子资源)。与 2.0 行为冲突的 9 条旧断言对照站内更新后的套件改写并写明缘由:预览框(只读实例 → 前台渲染器)、斜杠面板卡片数、Mermaid 的子目录布局、`ryF9F` 样式名前缀、版本号的事实源改到 `src/version.js`,以及 Markdown 内核的两组黄金哈希——输入保留更名前的 `lry-math`、输出映射回旧名字后与 2026-12-12 的原值比较,另加新名字输入的两组(M-2.2b / M-2.2c)。
+- `test/os-test-v2.cjs`(新):站内 `run-v31-v2-tests.js` 的同步移植,分段与断言编号一一对应——契约清单自洽 / 规则等价 / 前台渲染器对排(37 个用例的黄金样本)/ 四边口径一致 / 结构化读写 / 版本号单一事实源 / 更名兼容(旧 `lry-*` 内容走到每个入口)/ 表格底层函数 / 适配器 / 插件体系 / 按需分块 / 界面语言 / 无障碍 / 设计令牌与主题 / 多块选择 / 审阅 / 差异算法 / 内联 AI / 协作 / ESM。与站内那一份的差别只有路径、测试页地址与"开源构建"的几条口径(默认适配器是内存适配器;站内用真实文章语料生成的 12 条渲染样本与界面文字基准里一条站内环境留下的提示不随开源包分发,都写在了断言旁)。
+- `test/os-browser-v2.cjs`(新):站内 `browser-v31-v2.js` 的同步移植——按需分块的真实网络请求、ESM 在浏览器里跑、主题的计算样式、键盘漫游与焦点陷阱、真实鼠标多块选择与跨容器拖拽、修订 / 批注 / 版本对比、内联 AI 流式替换与撤销、真实的双标签页 `BroadcastChannel` 协作、更名前的旧正文在真实浏览器里的样式与交互、表格手柄 / 拖动排序 / Shift 多选 / 菜单 / 选区复制 / 键盘 / 触屏工具条、全程零报错。实测页由套件自带的静态服务从仓库里取,不经过站内站点。
+- **交叉验证**:把站内的 27 套 Node + jsdom 回归(4373 条)指向开源构建的 `dist/` 跑一遍:**4369 条通过**,不同的 4 条全部是"站内构建"的口径(页面没注入服务端地址时,站内产物默认仍是 RyPHP 适配器并报错;开源产物默认是内存适配器)——正是两个版本唯一的差别。
+- **axe-core 4.14.1 的审计新发现**(规则 `label-content-name-mismatch`,WCAG 2.5.3,serious):代码块的语言按钮(可见"纯文本",`aria-label`"切换代码语言")、主题按钮(可见"主题·…",`aria-label`"切换代码主题")、字数按钮(可见"N 字",`aria-label`"字数统计,…")——三个按钮的可见文字不在读屏名字里。站内做 2.0 审计时的 axe 版本还不查这条。**没有在开源版里改**(`src/` 须与站内一致):浏览器套件把它登记为已知项(不计入失败、条数受控,再多出一处会被抓住),建议在站内修掉后同步过来。
+
 ## 1.10.4 (2026-12-13)
 
 与 `lryper.com` 站内编辑器同步升级至 v1.10.4:**目录块改成独立节点**。起因是用户报"富文本编辑器的目录怎么感觉有问题呀"——用真实键盘把截图里的操作重放一遍,当场复现:打字 → 回车 → 斜杠面板「目录」→ 回车 → 打字……**回车一次多一个目录,打的每一行字都被装进了目录段落**,发布后整段消失。顺着这条线把目录的整条链路(编辑器 → 存库 → 渲染 → Markdown 导出)过了一遍,编辑器里一共查出 7 处缺陷。**存库形态不变**(`<p class="lry-toc">[TOC]</p>`),无新增依赖。

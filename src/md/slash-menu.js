@@ -8,7 +8,7 @@
  * - 过滤时跨分组搜索(去重),匹配 label / 别名(英文·全拼·首字母)
  * - 面板原地重绘不闪;对话框入口按编辑器实例触发(多编辑器页面不再误开第一个实例)
  */
-import { h, toast, fixedTopInset, rememberPopoverPlace } from '../ui/dom.js';
+import { h, toast, fixedTopInset, rememberPopoverPlace, lsGet } from '../ui/dom.js';
 import { DIALOGS } from '../ui/dialogs.js';
 import { openEmojiPicker } from '../ui/emoji.js';
 import { openFormulaDialog } from '../ui/formula.js';
@@ -16,6 +16,9 @@ import { openBookmarkDialog } from '../ui/block-dialogs.js';
 import { insertFootnote } from '../ui/footnote.js';
 import { insertDiagram } from '../ui/mermaid-view.js';
 import { STARTER } from '../diagram/kind.js';
+import { t, T, asT, fmtDate } from '../i18n/index.js';
+import { paintTheme } from '../ui/theme.js';
+import { loadChunk, chunkErrorText } from '../core/chunk-loader.js';
 
 const MERMAID = {
   flow: STARTER.flow,
@@ -28,7 +31,7 @@ const MERMAID = {
   pie: 'pie title 占比\n  "A" : 60\n  "B" : 40'
 };
 const CARD = (tp, text) => (ed) => ed.chain().focus()
-  .insertContent('<blockquote class="lry-card lry-card-' + tp + '"><p>' + text + '</p></blockquote>').run();
+  .insertContent('<blockquote class="ry-card ry-card-' + tp + '"><p>' + text + '</p></blockquote>').run();
 const STATUS = (tp, text) => (ed) => ed.chain().focus().insertStatus(tp, text).run();
 /* 直接调对话框/弹层(不依赖工具栏是否存在该按钮,mini 预设与自定义工具栏下同样可用) */
 const TOOL = (cmd) => (_ed, inst) => {
@@ -40,15 +43,16 @@ const TOOL = (cmd) => (_ed, inst) => {
   if (DIALOGS[cmd]) { DIALOGS[cmd](inst); return; }
   const btn = inst.wrapper.querySelector('[data-cmd=' + cmd + ']');
   if (btn) btn.click();
-  else toast('当前工具栏配置未启用该功能', 'error');
+  else toast(t('当前工具栏配置未启用该功能'), 'error');
 };
 const codeBlock = (ed) => ed.chain().focus().setCodeBlockLang('plain').run();
 /* 公式直接开对话框(不经工具栏按钮:要带入初始形式,且当前预设未启用该按钮时也能用) */
 const formula = (mode) => (ed) => openFormulaDialog(ed, { mode });
 
-export function buildGroups() {
-  const day = () => new Date().toLocaleDateString('zh-CN');
-  const clock = () => new Date().toLocaleTimeString('zh-CN', { hour12: false });
+/* inst 可选(2026-12-14,2.0):传了实例就把该实例的插件追加的条目(inst._slashExtras,见 core/plugins.js)接在最后一组 */
+export function buildGroups(inst) {
+  const day = () => fmtDate(new Date(), 'date');     /* 日期 / 时间跟界面语言走(2026-12-15) */
+  const clock = () => fmtDate(new Date(), 'time');
   /* 2026-12-09(本地时区,补零) */
   const isoDate = () => {
     const d = new Date();
@@ -56,10 +60,10 @@ export function buildGroups() {
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   };
   const mm = (src) => (ed) => insertDiagram(ed, src); /* 插入即聚焦画板 */
-  return [
+  const groups = [
     ['常用', [
       ...[1, 2, 3, 4, 5, 6].map((lv) => ({
-        label: '标题 H' + lv, hint: '#'.repeat(lv), alias: 'h' + lv + ' title heading biaoti bt',
+        label: t('标题 H{lv}', {  lv: lv }), hint: '#'.repeat(lv), alias: 'h' + lv + ' title heading biaoti bt',
         run: (ed) => ed.chain().focus().toggleHeading({ level: lv }).run()
       })),
       { label: '正文', hint: 'p', alias: 'text paragraph zhengwen zw', run: (ed) => ed.chain().focus().setParagraph().run() },
@@ -71,7 +75,9 @@ export function buildGroups() {
       { label: '表格', hint: '3×3', alias: 'table biaoge bg', run: (ed) => ed.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
       { label: '图片', hint: 'img', alias: 'image img tupian tp', run: TOOL('insertimage') },
       { label: '分割线', hint: '---', alias: 'hr divider line fengexian fgx', run: (ed) => ed.chain().focus().setHorizontalRule().run() },
-      { label: '公式', hint: '$$', alias: 'formula math katex gongshi gs tex latex', run: formula('block') }
+      { label: '公式', hint: '$$', alias: 'formula math katex gongshi gs tex latex', run: formula('block') },
+      /* 划词内联 AI 改写(2026-12-15,2.0):面板在按需分块 ai-studio 里,选了才加载;放在最常用这一组的末尾,一打开面板就看得见 */
+      { label: 'AI 改写', hint: 'ai', alias: 'ai rewrite gaixie', run: (ed) => openInlineAi(ed) }
     ]],
     ['基础卡片', [
       { label: '附件卡', hint: '📎', alias: 'file attachment fujian wj', run: TOOL('attachment') },
@@ -113,7 +119,7 @@ export function buildGroups() {
       { label: '今日日期', hint: 'date', alias: 'date riqi', run: (ed) => ed.chain().focus().insertContent(day()).run() },
       { label: '当前时间', hint: 'time', alias: 'time shijian', run: (ed) => ed.chain().focus().insertContent(clock()).run() },
       /* 日期时间与 ISO 日期(2026-12-10 v1.9.0;印象笔记「插入日期」同款的三种常用写法) */
-      { label: '日期时间', hint: 'date time', alias: 'datetime riqi shijian', run: (ed) => ed.chain().focus().insertContent(new Date().toLocaleString('zh-CN', { hour12: false })).run() },
+      { label: '日期时间', hint: 'date time', alias: 'datetime riqi shijian', run: (ed) => ed.chain().focus().insertContent(fmtDate(new Date(), 'datetime')).run() },
       { label: 'ISO 日期', hint: 'YYYY-MM-DD', alias: 'iso date riqi', run: (ed) => ed.chain().focus().insertContent(isoDate()).run() },
       { label: '链接', hint: 'Ctrl+K', alias: 'link url lianjie', run: TOOL('link') },
       { label: '脚注', hint: '[^1]', alias: 'footnote fn jiaozhu jz', run: (ed) => insertFootnote(ed) },
@@ -125,6 +131,9 @@ export function buildGroups() {
       { label: '音频', alias: 'audio yinpin', run: TOOL('insertaudio') }
     ]]
   ];
+  /* 插件追加的条目:label 必填,hint / alias 可选,run(editor, inst) 选中时执行 */
+  const extra = inst && Array.isArray(inst._slashExtras) ? inst._slashExtras.filter((it) => it && typeof it === 'object' && it.label) : [];
+  return extra.length ? groups.concat([['扩展', extra]]) : groups;
 }
 
 /* 光标屏幕坐标(选区矩形左下角);取不到时退化为安全位 */
@@ -139,8 +148,9 @@ function caretPoint() {
 
 function matchScore(it, f) {
   const label = it.label.toLowerCase();
-  if (label.startsWith(f)) return 3;
-  if (label.includes(f)) return 2;
+  const shown = t(it.label).toLowerCase(); /* 界面语言不是中文时,照显示出来的文字也搜得到 */
+  if (label.startsWith(f) || shown.startsWith(f)) return 3;
+  if (label.includes(f) || shown.includes(f)) return 2;
   const alias = (it.alias || '').toLowerCase().split(/\s+/);
   if (alias.some((a) => a === f)) return 2;
   if (alias.some((a) => a.startsWith(f))) return 1;
@@ -167,10 +177,10 @@ export function matchItems(groups, filter) {
   return out.sort((a, b) => (b.score - a.score) || (a.order - b.order));
 }
 
-const SLASH_RECENT_KEY = 'lry-editor-slash-recent';
+const SLASH_RECENT_KEY = 'ry-editor-slash-recent';
 function loadRecentSlash() {
   try {
-    const a = JSON.parse(localStorage.getItem(SLASH_RECENT_KEY) || '[]');
+    const a = JSON.parse(lsGet(SLASH_RECENT_KEY) || '[]');
     return Array.isArray(a) ? a.filter((s) => typeof s === 'string').slice(0, 4) : [];
   } catch (e) { return []; }
 }
@@ -188,9 +198,16 @@ export function isTrigger({ parentType, parentOffset, oldPos, newPos, oldEmpty }
   return true;
 }
 
+/* /ai:打开内联改写面板(对着编辑区左上;选区在的话面板自己读)。分块取不到就提示 */
+function openInlineAi(ed) {
+  const inst = ed && ed.ryInst;
+  if (!inst) return;
+  loadChunk('ai-studio').then((m) => m.openInlineAi(inst, null)).catch((e) => toast(chunkErrorText('ai-studio', e), 'error'));
+}
+
 export function mountSlashMenu(inst) {
   const ed = inst.editor;
-  const GROUPS = buildGroups();
+  const GROUPS = buildGroups(inst);
   const dom = ed.view.dom;
   /* 键盘监听挂在编辑区外层并走捕获:事件目标恰为 view.dom 本身时,直接挂在 view.dom 上的
      监听与 ProseMirror 自带监听同处目标阶段、按注册先后执行(PM 在前),捕获优势失效 */
@@ -251,8 +268,8 @@ export function mountSlashMenu(inst) {
       ed.chain().focus().deleteRange({ from: trigPos, to }).run();
     }
     try { entry.it.run(ed, inst); } catch (e) {
-      console.error('[lry-editor] 斜杠面板执行失败:' + entry.it.label, e);
-      toast('操作失败:' + e.message, 'error');
+      console.error('[ry-editor] 斜杠面板执行失败:' + entry.it.label, e);
+      toast(t('操作失败:{message}', {  message: e.message }), 'error');
       /* 动作没成功:把刚删掉的触发符与过滤词放回去,别让用户敲的字白丢(2026-12-08 审计) */
       if (typed) {
         try { ed.chain().insertContentAt(trigPos, typed).setTextSelection(trigPos + typed.length).run(); } catch (e2) { /* 放不回去就算了 */ }
@@ -266,7 +283,7 @@ export function mountSlashMenu(inst) {
     let activeId = '';
     [...listEl.children].forEach((c, i) => {
       const on = i === activeIdx;
-      c.classList.toggle('lry-menu-active', on);
+      c.classList.toggle('ry-menu-active', on);
       if (c.getAttribute('role') === 'option') {
         c.setAttribute('aria-selected', on ? 'true' : 'false');
         if (on && c.id) activeId = c.id;
@@ -307,43 +324,43 @@ export function mountSlashMenu(inst) {
         GROUPS.forEach(([gn, list]) => list.forEach((it) => { if (!byLabel.has(it.label)) byLabel.set(it.label, { it, group: gn }); }));
         const recEntries = recentLabels.map((lb) => byLabel.get(lb)).filter(Boolean);
         if (recEntries.length) {
-          const recBar = h('div', { class: 'lry-slash-recent' },
-            h('span', { class: 'lry-slash-recent-lbl' }, '最近'),
+          const recBar = h('div', { class: 'ry-slash-recent' },
+            h('span', { class: 'ry-slash-recent-lbl' }, T('最近')),
             ...recEntries.map((entry) => h('button', {
-              type: 'button', class: 'lry-slash-chip',
+              type: 'button', class: 'ry-slash-chip',
               onclick: (e) => { e.preventDefault(); pickEntry(entry); }
-            }, entry.it.label)));
+            }, asT(entry.it.label))));
           panel.appendChild(recBar);
         }
       }
-      const tabs = h('div', { class: 'lry-slash-tabs' });
+      const tabs = h('div', { class: 'ry-slash-tabs' });
       GROUPS.forEach(([name], i) => {
         tabs.appendChild(h('button', {
           type: 'button',
-          class: 'lry-tab' + (i === groupIdx ? ' lry-tab-active' : ''),
+          class: 'ry-tab' + (i === groupIdx ? ' ry-tab-active' : ''),
           onclick: (e) => { e.stopPropagation(); groupIdx = i; activeIdx = 0; draw(); }
-        }, name));
+        }, asT(name)));
       });
       panel.appendChild(tabs);
       GROUPS[groupIdx][1].forEach((it) => items.push({ it, group: GROUPS[groupIdx][0] }));
     } else {
       matched.forEach((m) => items.push(m));
     }
-    listEl = h('div', { class: 'lry-slash-list', role: 'listbox', 'aria-label': '插入命令' });
-    if (!items.length) listEl.appendChild(h('div', { class: 'lry-menu-item lry-menu-disabled' }, '无匹配项'));
+    listEl = h('div', { class: 'ry-slash-list', role: 'listbox', 'aria-label': T('插入命令') });
+    if (!items.length) listEl.appendChild(h('div', { class: 'ry-menu-item ry-menu-disabled' }, T('无匹配项')));
     items.forEach((entry, i) => {
       listEl.appendChild(h('button', {
         type: 'button',
-        id: 'lry-slash-opt-' + i,
+        id: 'ry-slash-opt-' + i,
         role: 'option',
         'aria-selected': i === activeIdx ? 'true' : 'false',
-        class: 'lry-menu-item lry-slash-item',
+        class: 'ry-menu-item ry-slash-item',
         onmouseenter: () => { if (activeIdx !== i) { activeIdx = i; mark(); } },
         onclick: (e) => { e.preventDefault(); pick(i); }
       },
-      h('span', { class: 'lry-menu-text' }, entry.it.label),
-      !matched && entry.it.hint ? h('span', { class: 'lry-menu-hint' }, entry.it.hint) : null,
-      matched ? h('span', { class: 'lry-menu-hint' }, entry.group) : null));
+      h('span', { class: 'ry-menu-text' }, asT(entry.it.label)),
+      !matched && entry.it.hint ? h('span', { class: 'ry-menu-hint' }, asT(entry.it.hint)) : null,
+      matched ? h('span', { class: 'ry-menu-hint' }, asT(entry.group)) : null));
     });
     if (activeIdx >= items.length) activeIdx = Math.max(0, items.length - 1);
     panel.appendChild(listEl);
@@ -385,9 +402,10 @@ export function mountSlashMenu(inst) {
     groupIdx = 0;
     activeIdx = 0;
     anchor = { pos: $from.pos - 1, off: off - 1, ch, depth: $from.depth, blockPos: $from.start() - 1 };
-    panel = h('div', { class: 'lry-popover lry-slash-pop' });
+    panel = h('div', { class: 'ry-popover ry-slash-pop' });
     /* 面板内按下不抢焦点(保住编辑器选区与光标) */
     panel.addEventListener('mousedown', (e) => e.preventDefault());
+    paintTheme(panel, inst);   /* 主题(2026-12-15) */
     (inst.options.doc || document).body.appendChild(panel);
     window.addEventListener('scroll', onScroll, true);
     draw();

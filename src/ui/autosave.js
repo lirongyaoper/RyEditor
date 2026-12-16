@@ -7,9 +7,10 @@
  * - 状态栏「历史版本」按钮:查看/预览/恢复/删除快照(恢复前自动备份当前内容,可回退)
  * - readonly 态不装配;表单提交清空工作草稿;销毁时解绑 submit 监听
  */
-import { h, dialog, toast, pageKey } from './dom.js';
+import { h, dialog, toast, pageKey, lsGet, lsRemove } from './dom.js';
 import { htmlHasContent, docHasContent } from './content.js';
 import { hookNativeSubmit, unhookNativeSubmit } from './native-submit.js';
+import { t, T, asT, setText } from '../i18n/index.js';
 
 export const SNAP_MAX_COUNT = 5;
 export const SNAP_MAX_BYTES = 2 * 1024 * 1024;
@@ -58,9 +59,15 @@ function fmtTime(ts) {
 
 function readJson(key, fallback) {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = lsGet(key);
     return raw ? JSON.parse(raw) : fallback;
   } catch (e) { return fallback; }
+}
+
+/* 存库定稿(2026-12-15,审阅):开着审阅的实例里草稿 / 快照只存定稿——带着修订壳的 HTML 存下来,恢复时会用没有记号的 HTML 重新载入,
+   "建议删除"的字就活了过来 */
+function outHtml(inst) {
+  return typeof inst._outHtml === 'function' ? inst._outHtml() : inst.editor.getHTML();
 }
 
 function writeJson(key, val) {
@@ -76,15 +83,18 @@ export function mountAutosave(inst) {
      恢复条会把另一个实例的内容灌进当前实例。第二个起追加序号——创建顺序稳定,刷新后各实例仍认得回自己的草稿 */
   /* 草稿键 = 页面身份 + 字段名。页面身份带上查询串(2026-12-12):只看路径时,后台各页面路径相同、靠查询串区分的
      (index.php?m=…&id=…)所有编辑页共用一份草稿——在一篇内容里留下未提交的改动,打开另一篇甚至"添加内容"都会弹出它的恢复条 */
-  const rawKey = 'lry-autosave-' + pageKey() + '-' + (inst.textarea.name || 'content');
+  const rawKey = 'ry-autosave-' + pageKey() + '-' + (inst.textarea.name || 'content');
   let baseKey = rawKey;
   for (let n = 2; liveKeys.has(baseKey); n++) baseKey = rawKey + '-' + n;
   liveKeys.add(baseKey);
-  inst.editor.on('destroy', () => liveKeys.delete(baseKey));
+  inst.editor.on('destroy', () => {
+    liveKeys.delete(baseKey);
+    if (timer) { clearTimeout(timer); timer = null; }   /* 编辑器被直接销毁时别让草稿定时器在销毁后触发 */
+  });
   let quotaWarned = false;
   const snapKey = baseKey + '-snaps';
   let timer = null;
-  const initialHtml = inst.editor.getHTML();
+  const initialHtml = outHtml(inst);
 
   const loadSnaps = () => {
     const arr = readJson(snapKey, []);
@@ -94,7 +104,7 @@ export function mountAutosave(inst) {
     const pruned = pruneSnapshots(arr, SNAP_MAX_COUNT, SNAP_MAX_BYTES);
     /* 超配额时逐条丢最旧版本重试 */
     while (pruned.length && !writeJson(snapKey, pruned)) pruned.pop();
-    if (!pruned.length) { try { localStorage.removeItem(snapKey); } catch (e) { /* ignore */ } }
+    if (!pruned.length) lsRemove(snapKey);
     /* 一份都没能写进去不能一声不吭(2026-12-12 审计):状态栏写着"历史版本",用户以为有兜底,其实什么都没留下 */
     if (arr.length && !pruned.length) warnQuota();
     return pruned;
@@ -106,13 +116,14 @@ export function mountAutosave(inst) {
   };
 
   const save = () => {
-    const html = inst.editor.getHTML();
+    if (inst.editor.isDestroyed) return;
+    const html = outHtml(inst);
     const len = inst.editor.getText().replace(/\s+/g, '').length;
     /* 超长文稿的草稿放不进浏览器本地存储(2026-12-12 审计):不白写,提示一次"这份文稿没有草稿兜底" */
     if (html.length > MAX_DRAFT_CHARS) {
       if (!draftTooBigWarned) {
         draftTooBigWarned = true;
-        toast('这篇内容太长(' + Math.round(html.length / 10000) + ' 万字符),浏览器本地存储放不下草稿:自动保存的草稿与历史版本对本篇不可用,请及时提交内容', 'error');
+        toast(t('这篇内容太长({n} 万字符),浏览器本地存储放不下草稿:自动保存的草稿与历史版本对本篇不可用,请及时提交内容', { n: Math.round(html.length / 10000) }), 'error');
       }
       return;
     }
@@ -133,7 +144,7 @@ export function mountAutosave(inst) {
   const warnQuota = () => {
     if (quotaWarned) return;
     quotaWarned = true;
-    toast('本地草稿 / 历史版本保存失败:浏览器本地存储空间已满,请及时提交内容', 'error');
+    toast(t('本地草稿 / 历史版本保存失败:浏览器本地存储空间已满,请及时提交内容'), 'error');
   };
   const onUpdate = () => {
     if (timer) clearTimeout(timer);
@@ -155,15 +166,15 @@ export function mountAutosave(inst) {
   const saved = readJson(baseKey, null);
   if (saved && saved.html && saved.html !== initialHtml && !/^<p>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>$/.test(saved.html)) {
     const bar = document.createElement('div');
-    bar.className = 'lry-autosave-bar';
+    bar.className = 'ry-autosave-bar';
     const mins = Math.max(1, Math.round((Date.now() - saved.time) / 60000));
-    bar.innerHTML = '<span>检测到 ' + mins + ' 分钟前自动保存的未提交内容</span>';
+    setText(bar, 'innerHTML', t('<span>检测到 {mins} 分钟前自动保存的未提交内容</span>', {  mins: mins }));
     const restore = document.createElement('button');
     restore.type = 'button';
-    restore.className = 'lry-btn lry-btn-primary';
-    restore.textContent = '恢复';
+    restore.className = 'ry-btn ry-btn-primary';
+    setText(restore, 'textContent', T('恢复'));
     restore.addEventListener('click', () => {
-      const cur = inst.editor.getHTML();
+      const cur = outHtml(inst);
       if (cur !== saved.html) pushSnap(cur, inst.editor.getText().replace(/\s+/g, '').length, '恢复前自动备份');
       inst.setContent(saved.html);
       bar.remove();
@@ -171,10 +182,10 @@ export function mountAutosave(inst) {
     });
     const drop = document.createElement('button');
     drop.type = 'button';
-    drop.className = 'lry-btn';
-    drop.textContent = '放弃';
+    drop.className = 'ry-btn';
+    setText(drop, 'textContent', T('放弃'));
     drop.addEventListener('click', () => {
-      try { localStorage.removeItem(baseKey); } catch (e) { /* ignore */ }
+      lsRemove(baseKey);
       bar.remove();
     });
     bar.appendChild(restore);
@@ -184,72 +195,72 @@ export function mountAutosave(inst) {
 
   /* 状态栏「历史版本」入口 */
   let histBtn = null;
-  const st = inst.wrapper.querySelector('.lry-statusbar');
+  const st = inst.wrapper.querySelector('.ry-statusbar');
   const syncHistBtn = () => {
     if (!histBtn) return;
     const n = loadSnaps().length;
-    histBtn.textContent = n ? ('历史版本(' + n + ')') : '历史版本';
+    setText(histBtn, 'textContent', n ? (t('历史版本({n})', {  n: n })) : T('历史版本'));
   };
   const openHistoryDialog = () => {
-    const container = h('div', { class: 'lry-snap-box' });
+    const container = h('div', { class: 'ry-snap-box' });
     const draw = () => {
       container.textContent = '';
       const list = loadSnaps();
-      const topAct = h('div', { class: 'lry-snap-top' },
-        h('span', { class: 'lry-tip' }, '自动保留最近 ' + SNAP_MAX_COUNT + ' 份本地快照(每变化 200 字或满 10 分钟记录一次)'),
+      const topAct = h('div', { class: 'ry-snap-top' },
+        h('span', { class: 'ry-tip' }, t('自动保留最近 {SNAP_MAX_COUNT} 份本地快照(每变化 200 字或满 10 分钟记录一次)', {  SNAP_MAX_COUNT: SNAP_MAX_COUNT })),
         h('button', {
-          type: 'button', class: 'lry-btn',
+          type: 'button', class: 'ry-btn',
           onclick: () => {
-            const html = inst.editor.getHTML();
+            const html = outHtml(inst);
             const len = inst.editor.getText().replace(/\s+/g, '').length;
             pushSnap(html, len, '手动保存');
-            toast('已保存当前快照', 'success');
+            toast(t('已保存当前快照'), 'success');
             syncHistBtn();
             render();
           }
-        }, '立即保存一版')
+        }, T('立即保存一版'))
       );
       container.appendChild(topAct);
       if (!list.length) {
-        container.appendChild(h('div', { class: 'lry-snap-empty' }, '暂无本地历史快照'));
+        container.appendChild(h('div', { class: 'ry-snap-empty' }, T('暂无本地历史快照')));
         return;
       }
-      const ul = h('div', { class: 'lry-snap-list' });
+      const ul = h('div', { class: 'ry-snap-list' });
       list.forEach((snap, idx) => {
-        const preview = h('div', { class: 'lry-snap-preview', hidden: true });
-        const row = h('div', { class: 'lry-snap-item' },
-          h('div', { class: 'lry-snap-meta' },
+        const preview = h('div', { class: 'ry-snap-preview', hidden: true });
+        const row = h('div', { class: 'ry-snap-item' },
+          h('div', { class: 'ry-snap-meta' },
             h('strong', null, fmtTime(snap.time)),
-            h('span', { class: 'lry-snap-len' }, (snap.len || 0) + ' 字'),
-            snap.note ? h('span', { class: 'lry-snap-tag' }, snap.note) : null
+            h('span', { class: 'ry-snap-len' }, t('{n} 字', { n: snap.len || 0 })),
+            snap.note ? h('span', { class: 'ry-snap-tag' }, snap.note) : null
           ),
-          h('div', { class: 'lry-snap-acts' },
+          h('div', { class: 'ry-snap-acts' },
             h('button', {
-              type: 'button', class: 'lry-btn',
+              type: 'button', class: 'ry-btn',
               onclick: () => {
                 preview.hidden = !preview.hidden;
                 if (!preview.hidden && !preview.dataset.filled) {
                   preview.dataset.filled = '1';
                   const txt = snap.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-                  preview.textContent = txt.slice(0, 260) + (txt.length > 260 ? '…' : '') || '(空文档)';
+                  setText(preview, 'textContent', txt.slice(0, 260) + (txt.length > 260 ? '…' : '') || T('(空文档)'));
                 }
               }
-            }, '预览'),
+            }, T('预览')),
             h('button', {
-              type: 'button', class: 'lry-btn lry-btn-primary',
+              type: 'button', class: 'ry-btn ry-btn-primary',
               onclick: () => {
-                const cur = inst.editor.getHTML();
+                const cur = outHtml(inst);
                 if (cur !== snap.html) {
                   pushSnap(cur, inst.editor.getText().replace(/\s+/g, '').length, '恢复前自动备份');
                 }
                 inst.setContent(snap.html);
-                toast('已恢复该版本(恢复前内容已自动备份)', 'success');
+                toast(t('已恢复该版本(恢复前内容已自动备份)'), 'success');
                 syncHistBtn();
                 dlgApi.close();
               }
-            }, '恢复'),
+            }, T('恢复')),
             h('button', {
-              type: 'button', class: 'lry-btn',
+              type: 'button', class: 'ry-btn',
               onclick: () => {
                 const next = loadSnaps();
                 next.splice(idx, 1);
@@ -257,7 +268,7 @@ export function mountAutosave(inst) {
                 syncHistBtn();
                 render();
               }
-            }, '删除')
+            }, T('删除'))
           ),
           preview
         );
@@ -271,19 +282,19 @@ export function mountAutosave(inst) {
       const hadFocus = container.contains(document.activeElement);
       draw();
       if (!hadFocus) return;
-      const target = container.querySelector('.lry-snap-item .lry-snap-acts button') || container.querySelector('.lry-snap-top button');
+      const target = container.querySelector('.ry-snap-item .ry-snap-acts button') || container.querySelector('.ry-snap-top button');
       if (target) { try { target.focus({ preventScroll: true }); } catch (e) { try { target.focus(); } catch (e2) { /* ignore */ } } }
     };
-    const dlgApi = dialog({ owner: inst, title: '本地历史版本', width: '560px', noFooter: true, body: container });
+    const dlgApi = dialog({ owner: inst, title: T('本地历史版本'), width: '560px', noFooter: true, body: container });
     render();
   };
 
   if (st) {
     histBtn = h('button', {
-      type: 'button', class: 'lry-status-btn', title: '查看/恢复本地历史快照',
+      type: 'button', class: 'ry-status-btn', title: T('查看/恢复本地历史快照'),
       onclick: openHistoryDialog
-    }, '历史版本');
-    st.insertBefore(histBtn, st.querySelector('.lry-elementpath') || st.firstChild);
+    }, T('历史版本'));
+    st.insertBefore(histBtn, st.querySelector('.ry-elementpath') || st.firstChild);
     syncHistBtn();
   }
 
@@ -291,7 +302,7 @@ export function mountAutosave(inst) {
     open: openHistoryDialog,
     list: loadSnaps,
     saveNow: (note) => {
-      const html = inst.editor.getHTML();
+      const html = outHtml(inst);
       const len = inst.editor.getText().replace(/\s+/g, '').length;
       const out = pushSnap(html, len, note || '手动保存');
       syncHistBtn();
@@ -301,7 +312,7 @@ export function mountAutosave(inst) {
 
   const clearDraft = () => {
     if (timer) { clearTimeout(timer); timer = null; }
-    try { localStorage.removeItem(baseKey); } catch (e) { /* ignore */ }
+    lsRemove(baseKey);
   };
   /* 提交时清草稿:挂在冒泡阶段、并且看事件有没有被拦下(2026-12-08 审计)。以前挂捕获阶段、无条件清——
      页面脚本的前端校验(必填、字数…)把提交拦下时草稿已经被删了。捕获阶段先于校验器执行,

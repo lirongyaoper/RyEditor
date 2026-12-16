@@ -1,8 +1,8 @@
 /**
  * 自定义 Mark 集:UEditor 行内格式对齐。
  * - FontBorder  文字边框(UEditor fontborder,输出 span style border)
- * - LryMark     语雀式高亮(输出 <mark style="background-color:…">,与前台
- *               lry-content-render 及服务端白名单契约一致,不用 data-color)
+ * - RyMark     语雀式高亮(输出 <mark style="background-color:…">,与前台
+ *               ry-content-render 及服务端白名单契约一致,不用 data-color)
  * - Kbd         键盘键(md-core 产出 <kbd>)
  * - LegacyStyle 兜底 mark:span 行内样式中未被建模的属性原样保留,
  *               保证存量 roundtrip 语义零丢失(验收门核心)。
@@ -71,8 +71,8 @@ export const FontBorder = Mark.create({
   }
 });
 
-export const LryMark = Mark.create({
-  name: 'lryMark',
+export const RyMark = Mark.create({
+  name: 'ryMark',
   addAttributes() {
     return {
       color: {
@@ -92,8 +92,8 @@ export const LryMark = Mark.create({
   },
   addCommands() {
     return {
-      setLryMark: (color) => ({ commands }) => commands.setMark(this.name, { color }),
-      toggleLryMark: () => ({ commands }) => commands.toggleMark(this.name)
+      setRyMark: (color) => ({ commands }) => commands.setMark(this.name, { color }),
+      toggleRyMark: () => ({ commands }) => commands.toggleMark(this.name)
     };
   }
 });

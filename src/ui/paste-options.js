@@ -11,7 +11,7 @@
  * 落地区间怎么追(trackPaste,纯函数):取带粘贴标记的那笔事务各步骤改动的区间,再依次映射过
  * 同一批里其它事务(插件追加的),得到最终文档里的坐标。观测点挂在插件 appendTransaction 上——
  * ProseMirror 把"根事务 + 之后各插件追加的事务"一并应用完才派发事件,只看根事务的步骤,
- * 遇到追加事务改过位置就会偏。浮条显示期间的后续改动:带 lryPasteKeep 标记的(外链图 / data: 图
+ * 遇到追加事务改过位置就会偏。浮条显示期间的后续改动:带 ryPasteKeep 标记的(外链图 / data: 图
  * 转存回填、粘贴后的自动排版)只跟着映射;其余一律视为用户编辑,浮条收起。
  *
  * 「按另一种方式重贴」怎么做(2026-12-12 第 6 轮审计,undoPaste):撤回这次粘贴,再在原来的选区处把剪贴板里的
@@ -27,13 +27,15 @@ import { h, toast, fixedTopInset } from './dom.js';
 import { ICONS } from './icons.js';
 import { putPlainText } from '../md/paste.js';
 import { isPasteTr, PASTE_KEEP, PASTE_KIND } from '../md/paste-meta.js';
+import { t, T, asT } from '../i18n/index.js';
+import { paintTheme } from './theme.js';
 
 /* 粘贴事件到"落地"的最长间隔(Markdown 识别是异步的,首次要等 showdown 加载) */
 const WINDOW_MS = 4000;
 /* 浮条最长停留时间 */
 const TTL_MS = 12000;
 /* 「清除文字样式」要去掉的行内样式:字体 / 字号 / 颜色 / 背景 / 字距行距 / 高亮色;加粗斜体链接等不动 */
-export const STRIP_MARKS = ['textStyle', 'legacyStyle', 'lryMark'];
+export const STRIP_MARKS = ['textStyle', 'legacyStyle', 'ryMark'];
 
 /** 事务改动的区间(该事务产物文档的坐标);没有改动区间(只改了属性 / 选区)返回 null */
 export function changedRangeOf(tr) {
@@ -134,7 +136,7 @@ export function trackPaste(trs, st) {
  *  - 光标所在段落的后面还有段落:旧段落被劈开,一半进了新列表。
  * 撤回是对那笔粘贴事务的逆步骤逐步求逆:贴入时文档变了什么就原样变回去,不用猜。
  *
- * 之后的事务(同一批里插件追加的、外链图转存回填这类带 lryPasteKeep 标记的)改过文档时,逆步骤先映射到当前文档
+ * 之后的事务(同一批里插件追加的、外链图转存回填这类带 ryPasteKeep 标记的)改过文档时,逆步骤先映射到当前文档
  * 再落下去;改动范围已经被后来的编辑整个删掉的步骤跳过。
  * @param tr 往里写的(未派发的)事务
  * @param pending trackPaste 记下的落地区间(带那笔粘贴事务 tr、它落下时的区间 base、之后的映射 map)
@@ -203,7 +205,7 @@ export function pasteOptionsOf(kind) {
 export function mountPasteOptions(inst) {
   const ed = inst.editor;
   const S = { note: null, pending: null, batch: null, el: null, timer: 0 };
-  const key = new PluginKey('lryPasteOptions');
+  const key = new PluginKey('ryPasteOptions');
 
   const hide = () => {
     clearTimeout(S.timer);
@@ -240,7 +242,7 @@ export function mountPasteOptions(inst) {
       putPlainText(ed, tr, p.note.plain);
       ed.view.dispatch(tr.scrollIntoView());
       ed.view.focus();
-      toast(kind === 'tsv' ? '已按文本粘贴' : '已只保留文本');
+      toast(kind === 'tsv' ? t('已按文本粘贴') : t('已只保留文本'));
     } else if (id === 'strip') {
       const tr = ed.state.tr;
       /* 只清贴入的那部分(2026-12-12 第 6 轮审计):落地区间的终点有时把光标后面的旧文字也圈了进来——
@@ -259,24 +261,25 @@ export function mountPasteOptions(inst) {
         const mt = ed.schema.marks[name];
         if (mt) tr.removeMark(from, to, mt);
       });
-      if (!tr.steps.length) { toast('贴入的内容没有可清除的文字样式'); return; }
+      if (!tr.steps.length) { toast(t('贴入的内容没有可清除的文字样式')); return; }
       ed.view.dispatch(tr.scrollIntoView());
       ed.view.focus();
-      toast('已清除文字样式(加粗、斜体与链接保留)');
+      toast(t('已清除文字样式(加粗、斜体与链接保留)'));
     }
   };
 
   const build = () => {
-    const chip = h('div', { class: 'lry-paste-opt', role: 'toolbar', 'aria-label': '粘贴选项' },
-      h('span', { class: 'lry-paste-opt-ico', html: ICONS.pasteplain || '' }));
+    const chip = h('div', { class: 'ry-paste-opt', role: 'toolbar', 'aria-label': T('粘贴选项') },
+      h('span', { class: 'ry-paste-opt-ico', html: ICONS.pasteplain || '' }));
     pasteOptionsOf(S.pending.kind).forEach((opt) => {
       chip.appendChild(h('button', {
-        type: 'button', class: 'lry-paste-opt-btn', title: opt.title,
-        onclick: () => { try { run(opt.id); } catch (e) { console.error('[lry-editor] 粘贴选项执行失败', e); toast('操作失败:' + e.message, 'error'); } }
-      }, opt.label));
+        type: 'button', class: 'ry-paste-opt-btn', title: asT(opt.title),
+        onclick: () => { try { run(opt.id); } catch (e) { console.error('[ry-editor] 粘贴选项执行失败', e); toast(t('操作失败:{message}', { message: e.message }), 'error'); } }
+      }, asT(opt.label)));
     });
     /* 浮条上按下不抢焦点、不丢选区(与上下文工具条同款) */
     chip.addEventListener('mousedown', (e) => e.preventDefault());
+    paintTheme(chip, inst);   /* 主题(2026-12-15) */
     document.body.appendChild(chip);
     S.el = chip;
   };

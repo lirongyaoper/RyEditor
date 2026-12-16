@@ -9,13 +9,13 @@
  *   导出      画布 → PNG(见 export.js)
  *
  * 各画布要给的钩子(refRect / selectableRefs / deleteRefs / buildCopyPayload / applyPaste / placeNodeAt …)见 diagram-canvas.js 里的注释。
- * 自由元素的模型与默认样子在 items.js;只动自由元素时不重渲染 Mermaid——改完直接重画 g.lry-items,把布局块写回源码即可。
+ * 自由元素的模型与默认样子在 items.js;只动自由元素时不重渲染 Mermaid——改完直接重画 g.ry-items,把布局块写回源码即可。
  */
 import { h, popover, closePopover, menuList } from '../ui/dom.js';
 import { openEmojiPicker } from '../ui/emoji.js';
 import { DIALOGS } from '../ui/dialogs.js';
 import { svgEl, toCanvasPoint } from './svg-map.js';
-import { renderItems, fitViewBox, rectOf, unionRect, itemRect } from './layout-core.js';
+import { renderItems, fitViewBox, rectOf, itemRect } from './layout-core.js'; /* unionRect 此前导入后没用(2.0 分块构建把它当外部模块时 Rollup 会告警),一并去掉 */
 import {
   makeItem, getItem, nextItemId, cloneItem, offsetItem, resizeRect, resizeSticker, nearestSide, itemBox, linePoints, itemHasText,
   ITEM_LABELS, FORM_LABELS, FORMS, ITEM_FILLS, ITEM_STROKES, LINE_WIDTHS, FONT_SIZES, RESIZE_DIRS
@@ -23,6 +23,7 @@ import {
 import { encodeClipboard, decodeClipboard, setMemory, getMemory, copyToSystem, readSystem } from './clipboard.js';
 import { exportDiagramImage, renderDiagramImage } from './export.js';
 import { MINI } from './diagram-canvas.js';
+import { t, T } from '../i18n/index.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const KIND_LABEL = { flow: '流程图', mind: '思维导图', class: '类图' };
@@ -69,7 +70,7 @@ export const TOOLS = [
   { name: 'image', label: '图片', title: '图片:点一下,上传或选一张图' }
 ];
 /* 小色块(与节点配色的色块同一个样式) */
-const swatch = (bg, border) => '<span class="lry-diagram-swatch' + (bg || border ? '' : ' lry-diagram-swatch-none') + '" style="' + (bg ? 'background:' + bg : '') + (border ? ';box-shadow:inset 0 0 0 2px ' + border : '') + '"></span>';
+const swatch = (bg, border) => '<span class="ry-diagram-swatch' + (bg || border ? '' : ' ry-diagram-swatch-none') + '" style="' + (bg ? 'background:' + bg : '') + (border ? ';box-shadow:inset 0 0 0 2px ' + border : '') + '"></span>';
 const colorName = (c) => (c === '#ffffff' ? '白色' : c === '#1f2329' ? '深色' : c === '#8f959e' ? '灰色' : c);
 const r2 = (v) => Math.round(v * 100) / 100;
 /* 工具条按钮定义 → 右键菜单项:带子面板的(形状 / 配色…)摊平成一串"形状 · 矩形";只有图标的按钮用 title 当文字 */
@@ -79,14 +80,14 @@ function toolsToMenu(defs) {
     if (!d) return;
     if (d.panel) {
       if (out.length) out.push('-');
-      d.panel.forEach((p) => out.push({ label: (d.label ? d.label + ' · ' : '') + (p.title || p.label || ''), icon: p.icon, active: p.active, run: p.onPick }));
+      d.panel.forEach((p) => out.push({ label: (d.label ? t(d.label) + ' · ' : '') + t(p.title || p.label || ''), icon: p.icon, active: p.active, run: p.onPick }));
       out.push('-');
       return;
     }
     /* 有自己的文字的(添加下游 / 改文字 / 形状…)直接用;只有图标的从 title 里拆:「上移(同级内换序)」→ 文字「上移」、提示「(同级内换序)」 */
-    const t = String(d.title || d.label || '').trim();
-    const m = /^([^((]*?)\s*([(（].*)?$/.exec(t);
-    out.push({ label: d.label || (m ? m[1] : t), hint: d.label ? '' : (m && m[2] ? m[2] : ''), icon: d.icon, active: d.active, danger: d.danger, run: d.onPick });
+    const text = t(String(d.title || d.label || '').trim());   /* 原文先取文案,再按"名字 (说明)"拆 */
+    const m = /^([^((]*?)\s*([(（].*)?$/.exec(text);
+    out.push({ label: d.label ? t(d.label) : (m ? m[1] : text), hint: d.label ? '' : (m && m[2] ? m[2] : ''), icon: d.icon, active: d.active, danger: d.danger, run: d.onPick });
   });
   while (out.length && out[out.length - 1] === '-') out.pop();
   return out;
@@ -108,16 +109,16 @@ export function installCanvasTools(DiagramCanvas) {
     this.form = 'rounded'; /* 「图形」工具当前用的形状 */
     this.lineStyle = 'arrow'; /* 「连线」工具当前的样式:arrow / plain / dotted */
     this.spaceHeld = false;
-    const dock = h('div', { class: 'lry-diagram-dock', oncontextmenu: (e) => e.preventDefault() });
-    TOOLS.forEach((t) => {
-      if (!t) { dock.appendChild(h('span', { class: 'lry-diagram-dock-sep' })); return; }
+    const dock = h('div', { class: 'ry-diagram-dock', oncontextmenu: (e) => e.preventDefault() });
+    TOOLS.forEach((tool) => {
+      if (!tool) { dock.appendChild(h('span', { class: 'ry-diagram-dock-sep' })); return; }
       const b = h('button', {
-        type: 'button', class: 'lry-diagram-dock-btn', 'data-tool': t.name, title: t.label + ' · ' + t.title, 'aria-label': t.label,
+        type: 'button', class: 'ry-diagram-dock-btn', 'data-tool': tool.name, title: T(() => t(tool.label) + ' · ' + t(tool.title)), 'aria-label': T(tool.label),
         onmousedown: (e) => e.preventDefault(), /* 不抢画布的焦点 */
         /* 图形 / 连线:点一下先选出哪一种形状 / 样式(选完就是用这个工具);再点一次已在用的工具 = 回到选择 */
-        onclick: () => (t.more ? this.toolMenu(t.name, b) : this.pickTool(t.name))
+        onclick: () => (tool.more ? this.toolMenu(tool.name, b) : this.pickTool(tool.name))
       });
-      const icon = h('span', { class: 'lry-diagram-dock-icon' });
+      const icon = h('span', { class: 'ry-diagram-dock-icon' });
       b.appendChild(icon);
       b._icon = icon;
       dock.appendChild(b);
@@ -141,7 +142,7 @@ export function installCanvasTools(DiagramCanvas) {
     this.stage.removeEventListener('contextmenu', this.onContextMenu);
     this.stage.removeEventListener('wheel', this.onWheel);
     this.stage.removeEventListener('copy', this.onCopy);
-    this.stage.classList.remove('lry-space', 'lry-panning');
+    this.stage.classList.remove('ry-space', 'ry-panning');
     if (this.dock) { this.dock.remove(); this.dock = null; }
   };
 
@@ -153,9 +154,9 @@ export function installCanvasTools(DiagramCanvas) {
 
   P.updateDock = function () {
     if (!this.dock) return;
-    this.dock.querySelectorAll('.lry-diagram-dock-btn').forEach((b) => {
+    this.dock.querySelectorAll('.ry-diagram-dock-btn').forEach((b) => {
       const name = b.getAttribute('data-tool');
-      b.classList.toggle('lry-diagram-dock-on', name === this.tool);
+      b.classList.toggle('ry-diagram-dock-on', name === this.tool);
       b._icon.innerHTML = this.toolIcon(name);
     });
     if (this.stage) this.stage.dataset.tool = this.tool || 'select';
@@ -200,9 +201,9 @@ export function installCanvasTools(DiagramCanvas) {
     const host = this.ui.host || this.stage.parentElement;
     const room = Math.min(this.stage.offsetHeight, host.clientHeight - this.stage.offsetTop);
     /* 画布矮(空画板 / 小图)时一列放不下:排成两列 */
-    dock.classList.remove('lry-diagram-dock-grid');
+    dock.classList.remove('ry-diagram-dock-grid');
     let hgt = dock.offsetHeight;
-    if (hgt > room - 4) { dock.classList.add('lry-diagram-dock-grid'); hgt = dock.offsetHeight; }
+    if (hgt > room - 4) { dock.classList.add('ry-diagram-dock-grid'); hgt = dock.offsetHeight; }
     dock.style.top = Math.max(4, Math.round(this.stage.offsetTop + room / 2 - hgt / 2)) + 'px';
   };
 
@@ -210,7 +211,7 @@ export function installCanvasTools(DiagramCanvas) {
   P.holdSpace = function (on) {
     if (this.spaceHeld === on) return;
     this.spaceHeld = on;
-    if (this.stage) this.stage.classList.toggle('lry-space', on);
+    if (this.stage) this.stage.classList.toggle('ry-space', on);
   };
 
   /* ================= 指针的第一道分流 ================= */
@@ -219,7 +220,7 @@ export function installCanvasTools(DiagramCanvas) {
   P.commonDown = function (e) {
     const t = e.target;
     if (e.pointerType === 'touch') this.armLongPress(e); /* 触屏没有右键:按住不动出菜单 */
-    const h = t.closest && t.closest('.lry-ov-handle');
+    const h = t.closest && t.closest('.ry-ov-handle');
     if (h) {
       const act = h.getAttribute('data-act');
       if (act === 'resize' || act === 'iend') { e.preventDefault(); this.itemHandleDown(e, h); return true; }
@@ -227,7 +228,7 @@ export function installCanvasTools(DiagramCanvas) {
     }
     if (this.spaceHeld || this.tool === 'hand') { this.startPan(e); return true; }
     if (this.tool && this.tool !== 'select') { this.toolDown(e); return true; }
-    const ig = t.closest && t.closest('g.lry-item');
+    const ig = t.closest && t.closest('g.ry-item');
     if (ig && ig.getAttribute('data-iid')) { this.itemDown(e, ig.getAttribute('data-iid')); return true; }
     if (this.isBlankTarget(t)) { this.blankDown(e); return true; }
     return false;
@@ -266,7 +267,7 @@ export function installCanvasTools(DiagramCanvas) {
   /* 点的不是图里的东西:空白处(节点、连线、连线文字、自由元素之外)。提示条 / 选择图型的按钮也不算空白 */
   P.isBlankTarget = function (t) {
     if (!t || !t.closest) return true;
-    return !t.closest('g.node, g.mindmap-node, g.lry-item, .lry-ov-edgehit, g.edgeLabels, g.edgeTerminals, text, .lry-diagram-hint, .lry-diagram-chooser, .lry-diagram-loading');
+    return !t.closest('g.node, g.mindmap-node, g.ry-item, .ry-ov-edgehit, g.edgeLabels, g.edgeTerminals, text, .ry-diagram-hint, .ry-diagram-chooser, .ry-diagram-loading');
   };
 
   /* 空白处按下:拖出框选矩形;没拖动就松手 = 取消选中。图是空的时候 = 加第一个节点(原有行为) */
@@ -395,7 +396,7 @@ export function installCanvasTools(DiagramCanvas) {
   * 直接问浏览器"这一点是什么"得到的永远是手柄。量的时候先把放手柄的那一层藏起来
   */
   P.hitNodeClear = function (x, y) {
-    const hud = this.hud, items = this.svg ? this.svg.querySelector('g.lry-items') : null;
+    const hud = this.hud, items = this.svg ? this.svg.querySelector('g.ry-items') : null;
     const d0 = hud ? hud.style.display : '', p0 = items ? items.style.pointerEvents : '';
     if (hud) hud.style.display = 'none';
     if (items) items.style.pointerEvents = 'none'; /* 自由连线自己的命中线(加宽的)端点正在指针下 */
@@ -425,11 +426,11 @@ export function installCanvasTools(DiagramCanvas) {
     e.preventDefault();
     const s = this.stage;
     const sl = s.scrollLeft, st = s.scrollTop;
-    s.classList.add('lry-panning');
+    s.classList.add('ry-panning');
     this.trackPointer(e, {
       move: (ev, moved) => { if (!moved) return; s.scrollLeft = sl - (ev.clientX - e.clientX); s.scrollTop = st - (ev.clientY - e.clientY); },
-      up: () => { s.classList.remove('lry-panning'); this.refresh(); },
-      cancel: () => { s.classList.remove('lry-panning'); this.refresh(); }
+      up: () => { s.classList.remove('ry-panning'); this.refresh(); },
+      cancel: () => { s.classList.remove('ry-panning'); this.refresh(); }
     });
   };
 
@@ -489,7 +490,7 @@ export function installCanvasTools(DiagramCanvas) {
   P.itemBoxOf = function (id) { const it = getItem(this.layout.items || [], id); return it ? itemBox(it, (k) => this.nodeRectByKey(k)) : null; };
 
   /*
-   * 只动了自由元素:不重渲染 Mermaid,直接重画 g.lry-items、重算画布大小、重画叠加层。
+   * 只动了自由元素:不重渲染 Mermaid,直接重画 g.ry-items、重算画布大小、重画叠加层。
    * refit 传 false = 先不重算画布大小(拖动 / 缩放的过程中):画布一大一缩放比例就变,指针换算成画布坐标会越走越远
    * (2026-11-24 实测:在右边缘拖右下角手柄,越拖越大)。松手之后(dragEnd / 手柄松手)再重算一次。
    */
@@ -513,7 +514,7 @@ export function installCanvasTools(DiagramCanvas) {
     let changed = false;
     (this.layout.items || []).forEach((it) => {
       if (!it || it.k !== 'text' || !it.id) return;
-      const div = this.svg.querySelector('g.lry-item[data-iid="' + it.id + '"] [data-lry-text]');
+      const div = this.svg.querySelector('g.ry-item[data-iid="' + it.id + '"] [data-ry-text]');
       if (!div) return;
       const need = Math.ceil(div.scrollHeight);
       if (need > it.h + 1) { it.h = need; changed = true; }
@@ -573,7 +574,7 @@ export function installCanvasTools(DiagramCanvas) {
     openEmojiPicker(anchor, this.ctx.inst, { onPick, title: '选一个表情贴到画布上' });
   };
   P.pickImage = function (onPick) {
-    if (!this.ctx.inst || !DIALOGS) { this.ctx.toast('这个页面没有接图片上传,不能往画板里放图片'); return; }
+    if (!this.ctx.inst || !DIALOGS) { this.ctx.toast(t('这个页面没有接图片上传,不能往画板里放图片')); return; }
     DIALOGS.insertimage(this.ctx.inst, { onPick: (src) => onPick(src), title: '放到画板上的图片' }); /* 对话框把图片地址(字符串)交回来 */
   };
 
@@ -617,7 +618,7 @@ export function installCanvasTools(DiagramCanvas) {
 
   /* 双击自由元素:改文字 / 换表情 / 换图片 */
   P.itemDblClick = function (e) {
-    const ig = e.target && e.target.closest ? e.target.closest('g.lry-item') : null;
+    const ig = e.target && e.target.closest ? e.target.closest('g.ry-item') : null;
     if (!ig || !ig.getAttribute('data-iid')) return false;
     if (this.tool && this.tool !== 'select') return true;
     const it = this.itemOf({ ref: ig.getAttribute('data-iid') });
@@ -773,7 +774,8 @@ export function installCanvasTools(DiagramCanvas) {
     if (itemHasText(it)) list.push({ label: it.k === 'shape' ? (it.t ? '改图形里的文字' : '给图形加文字') : it.k === 'line' ? (it.t ? '改连线文字' : '给连线加文字') : '改文字', icon: TOOL_ICON.text, run: () => this.editItem(it, false) });
     const panel = (label, opts, get, set) => {
       list.push('-');
-      opts.forEach((o) => list.push({ label: label + ' · ' + o.title, icon: o.icon, active: o.title === get(), run: () => patch(label, (x) => set(x, o.v)) }));
+      /* label / o.title 是数据表里的中文原文:显示时取文案,比较(active)仍用原文 */
+      opts.forEach((o) => list.push({ label: t(label) + ' · ' + t(o.title), icon: o.icon, active: o.title === get(), run: () => patch(label, (x) => set(x, o.v)) }));
     };
     if (it.k === 'shape') {
       panel('形状', FORMS.map((f) => ({ v: f, title: FORM_LABELS[f], icon: TOOL_ICON.shape[f] })), () => FORM_LABELS[it.f || 'rect'], (x, v) => { x.f = v; });
@@ -813,7 +815,7 @@ export function installCanvasTools(DiagramCanvas) {
   P.copySelection = function (cut) {
     const refs = this.selectedRefs();
     const payload = this.buildCopyPayload(refs);
-    if (!payload || (!(payload.nodes || []).length && !(payload.items || []).length)) { this.ctx.toast('先选中要复制的内容'); return false; }
+    if (!payload || (!(payload.nodes || []).length && !(payload.items || []).length)) { this.ctx.toast(t('先选中要复制的内容')); return false; }
     setMemory(payload);
     /* 系统剪贴板:退路 execCommand 会同步触发一次 copy 事件(焦点在画布上),copyEvent 认得这份文本就原样写进去 */
     this.clipText = encodeClipboard(payload);
@@ -821,8 +823,8 @@ export function installCanvasTools(DiagramCanvas) {
     const n = this.countCopied(payload);
     if (cut) {
       this.deleteRefs(refs);
-      this.ctx.toast('已剪切 ' + n);
-    } else this.ctx.toast('已复制 ' + n);
+      this.ctx.toast(t('已剪切 {n}', {  n: n }));
+    } else this.ctx.toast(t('已复制 {n}', {  n: n }));
     return true;
   };
   P.cutSelection = function () { return this.copySelection(true); };
@@ -833,12 +835,12 @@ export function installCanvasTools(DiagramCanvas) {
     /* 粘贴过程里的异常要接住:抛出去的话画布留在"按下了粘贴却没任何反应"的状态,
        用户不知道是剪贴板内容坏了(2026-12-08 审计) */
     const go = (payload) => {
-      if (!payload) { this.ctx.toast('剪贴板里没有可粘贴到画板的内容'); return false; }
+      if (!payload) { this.ctx.toast(t('剪贴板里没有可粘贴到画板的内容')); return false; }
       try {
         return this.applyPaste(payload, at || null);
       } catch (e) {
-        console.error('[lry-editor] 画板粘贴失败', e);
-        this.ctx.toast('粘贴失败:剪贴板里的画板内容不完整');
+        console.error('[ry-editor] 画板粘贴失败', e);
+        this.ctx.toast(t('粘贴失败:剪贴板里的画板内容不完整'));
         return false;
       }
     };
@@ -853,11 +855,11 @@ export function installCanvasTools(DiagramCanvas) {
   P.countCopied = function (payload) {
     const a = (payload.nodes || []).length, b = (payload.rels || payload.edges || []).length, c = (payload.notes || []).length, d = (payload.items || []).length;
     const parts = [];
-    if (a) parts.push(a + ' 个节点');
-    if (b) parts.push(b + ' 条连线');
-    if (c) parts.push(c + ' 个便签');
-    if (d) parts.push(d + ' 个' + (d > 1 ? '元素' : ITEM_LABELS[payload.items[0].k]));
-    return parts.join('、') || '内容';
+    if (a) parts.push(t('{n} 个节点', { n: a }));
+    if (b) parts.push(t('{n} 条连线', { n: b }));
+    if (c) parts.push(t('{n} 个便签', { n: c }));
+    if (d) parts.push(d > 1 ? t('{n} 个元素', { n: d }) : t('{n} 个{what}', { n: d, what: t(ITEM_LABELS[payload.items[0].k]) }));
+    return parts.join(t('、')) || t('内容');
   };
 
   /* 复制:选中的自由元素各留一份副本 */
@@ -908,17 +910,17 @@ export function installCanvasTools(DiagramCanvas) {
     const list = this.menuFor(ref, at);
     if (!list.length) return;
     /* 动作挪到菜单关掉之后执行:弹层是单例,菜单项如果自己要弹面板(选表情 / 选形状),在菜单还开着时弹出来会随菜单一起被关掉 */
-    popover(this.dock || this.stage, menuList(list, (it) => { if (it.run) setTimeout(it.run, 0); }, (it) => !!it.active), { at, className: 'lry-diagram-menu' });
+    popover(this.dock || this.stage, menuList(list, (it) => { if (it.run) setTimeout(it.run, 0); }, (it) => !!it.active), { at, className: 'ry-diagram-menu' });
     this.focus();
   };
 
   /* 事件目标 → 选中的对象(自由元素 / 连线 / 节点);点在空白上返回 null */
   P.refAt = function (t) {
     if (!t || !t.closest) return null;
-    const ig = t.closest('g.lry-item');
+    const ig = t.closest('g.ry-item');
     if (ig && ig.getAttribute('data-iid')) return { kind: 'item', ref: ig.getAttribute('data-iid') };
-    if (t.closest('.lry-ov-handle')) return null;
-    const hit = t.closest('.lry-ov-edgehit');
+    if (t.closest('.ry-ov-handle')) return null;
+    const hit = t.closest('.ry-ov-edgehit');
     if (hit) return this.edgeRefAt(+hit.getAttribute('data-edge'));
     const li = this.edgeIndexAt(t);
     if (li >= 0) return this.edgeRefAt(li);
@@ -933,13 +935,14 @@ export function installCanvasTools(DiagramCanvas) {
     const mem = !!getMemory();
     const pasteItem = () => ({ label: multi || ref ? '粘贴到这里' : '粘贴', hint: 'Ctrl+V', icon: TOOL_ICON.paste, disabled: !mem, run: () => this.pasteSelection(point()) });
     if (multi) {
-      list.push({ label: '复制', hint: 'Ctrl+C · ' + n + ' 项', icon: TOOL_ICON.copy, run: () => this.copySelection(false) });
+      list.push({ label: '复制', hint: t('Ctrl+C · {n} 项', { n: n }), icon: TOOL_ICON.copy, run: () => this.copySelection(false) });
       list.push({ label: '剪切', hint: 'Ctrl+X', icon: TOOL_ICON.cut, run: () => this.cutSelection() });
       list.push(pasteItem(), '-');
       /* 多选时只列"添加"类的操作(加下游 / 加子级…),它们只作用于右键点的那个对象 */
-      list.push.apply(list, toolsToMenu((this.toolsFor(ref) || []).filter((d) => d && d.label && /^(添加|子级|同级)/.test(d.label))));
+      /* 按 quick 标记挑,不按文字(界面语言换了之后 label 不再是中文) */
+      list.push.apply(list, toolsToMenu((this.toolsFor(ref) || []).filter((d) => d && d.label && d.quick)));
       list.push('-');
-      list.push({ label: '删除', hint: n + ' 项 · Delete', danger: true, run: () => this.deleteSelected() });
+      list.push({ label: '删除', hint: t('{n} 项 · Delete', { n: n }), danger: true, run: () => this.deleteSelected() });
     } else if (ref) {
       if (ref.kind === 'item') list.push.apply(list, this.itemMenu(ref));
       else list.push.apply(list, toolsToMenu((this.toolsFor(ref) || []).filter((d) => !d || !d.danger)));
@@ -957,7 +960,7 @@ export function installCanvasTools(DiagramCanvas) {
       list.push({ label: '在这里添加文字', icon: TOOL_ICON.text, run: () => this.addTextAt(point().x, point().y) });
       list.push({ label: '在这里添加图形', icon: TOOL_ICON.shape[this.form], run: () => this.addShapeAt(point().x, point().y, 0, 0) });
       /* 「从这里连线」:起点就是右键点的位置,切到连线工具,再点一下终点 */
-      list.push({ label: '从这里连线', icon: TOOL_ICON.line[this.lineStyle], run: () => { const p = point(); this.setTool('line'); this.linePending = [r2(p.x), r2(p.y)]; this.ctx.toast('再点一下连线的终点(按 Esc 取消)'); } });
+      list.push({ label: '从这里连线', icon: TOOL_ICON.line[this.lineStyle], run: () => { const p = point(); this.setTool('line'); this.linePending = [r2(p.x), r2(p.y)]; this.ctx.toast(t('再点一下连线的终点(按 Esc 取消)')); } });
       list.push({ label: '在这里添加贴纸', icon: TOOL_ICON.sticker, run: () => this.pickSticker((emoji) => this.addSticker(point(), emoji)) });
       list.push({ label: '在这里添加图片', icon: TOOL_ICON.image, run: () => this.pickImage((src) => this.addImage(point(), src)) });
     }
@@ -976,25 +979,25 @@ export function installCanvasTools(DiagramCanvas) {
     if (!this.dyn || !this.svg) return;
     /* 重渲染之后对不上的(已经删掉的)从多选里拿掉 */
     this.selExtra = this.selExtra.filter((r) => r && this.refRect(r));
-    this.selExtra.forEach((r) => this.box(this.dyn, this.refRect(r), 'lry-ov-selbox lry-ov-selbox-extra', 3));
+    this.selExtra.forEach((r) => this.box(this.dyn, this.refRect(r), 'ry-ov-selbox ry-ov-selbox-extra', 3));
     if (this.sel && this.sel.kind === 'item') {
       const it = this.itemOf(this.sel);
       const r = it ? this.itemBoxOf(it.id) : null;
       if (!r) { this.loseSelection(); return; }
-      this.box(this.dyn, r, 'lry-ov-selbox', 3);
+      this.box(this.dyn, r, 'ry-ov-selbox', 3);
       if (!this.editing && this.picking) this.drawItemHandles(it, r);
     }
     const m = this.marquee;
-    if (m) svgEl('rect', { x: m.x, y: m.y, width: m.w, height: m.h, class: 'lry-ov-marquee', 'vector-effect': 'non-scaling-stroke' }, this.dyn);
+    if (m) svgEl('rect', { x: m.x, y: m.y, width: m.w, height: m.h, class: 'ry-ov-marquee', 'vector-effect': 'non-scaling-stroke' }, this.dyn);
     const g = this.ghost;
-    if (g) svgEl('rect', { x: g.x, y: g.y, width: g.w, height: g.h, class: 'lry-ov-ghost', 'vector-effect': 'non-scaling-stroke' }, this.dyn);
+    if (g) svgEl('rect', { x: g.x, y: g.y, width: g.w, height: g.h, class: 'ry-ov-ghost', 'vector-effect': 'non-scaling-stroke' }, this.dyn);
     const d = this.lineDraft;
     if (d) {
       const a = Array.isArray(d.a) ? { x: d.a[0], y: d.a[1] } : (linePoints({ a: d.a, b: d.a }, (k) => this.nodeRectByKey(k)).a);
       const end = d.target ? this.nodeRectByKey(this.nodeKeyOfEl(d.target)) : null;
       const to = end ? { x: end.x + end.w / 2, y: end.y + end.h / 2 } : d.pt;
-      svgEl('line', { x1: a.x, y1: a.y, x2: to.x, y2: to.y, class: 'lry-ov-rubber', 'vector-effect': 'non-scaling-stroke', 'stroke-dasharray': (6 / this.k) + ' ' + (4 / this.k) }, this.dyn);
-      if (end) this.box(this.dyn, end, 'lry-ov-target', 3);
+      svgEl('line', { x1: a.x, y1: a.y, x2: to.x, y2: to.y, class: 'ry-ov-rubber', 'vector-effect': 'non-scaling-stroke', 'stroke-dasharray': (6 / this.k) + ' ' + (4 / this.k) }, this.dyn);
+      if (end) this.box(this.dyn, end, 'ry-ov-target', 3);
     }
     this.placeDock();
   };
@@ -1009,7 +1012,7 @@ export function installCanvasTools(DiagramCanvas) {
     }
     if (this.tool !== 'select') { this.setTool('select'); return true; }
     /* 画布里弹出的菜单 / 形状选项 / 表情面板:点菜单外面会关,Esc 也该关 */
-    if (typeof document !== 'undefined' && document.querySelector('.lry-popover')) { closePopover(); return true; }
+    if (typeof document !== 'undefined' && document.querySelector('.ry-popover')) { closePopover(); return true; }
     return false;
   };
 
@@ -1018,9 +1021,9 @@ export function installCanvasTools(DiagramCanvas) {
   P.kindLabel = function () { return KIND_LABEL[(this.scene && this.scene.kind) || ''] || '画板'; };
   P.exportImage = function () {
     if (!this.svg) return Promise.resolve(null);
-    return exportDiagramImage(this.svg, 'lry-editor-' + this.kindLabel()).then((r) => {
-      if (r.kind === 'png') this.ctx.toast('已导出图片(' + r.width + ' × ' + r.height + ')');
-      else this.ctx.toast('导出图片失败,已改为导出 SVG 文件');
+    return exportDiagramImage(this.svg, 'ry-editor-' + this.kindLabel()).then((r) => {
+      if (r.kind === 'png') this.ctx.toast(t('已导出图片({width} × {height})', {  width: r.width,  height: r.height }));
+      else this.ctx.toast(t('导出图片失败,已改为导出 SVG 文件'));
       return r;
     });
   };

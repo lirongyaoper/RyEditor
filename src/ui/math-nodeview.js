@@ -4,20 +4,22 @@
  * 点击选中(出现上下文条:编辑/切换行内块级/删除),双击进入公式对话框。
  *
  * 序列化不受影响:仍走节点的 renderHTML(定界符文本契约),NodeView DOM 不参与 getHTML。
- * KaTeX 未就绪/加载失败/源码有误时回落为淡紫底源码(lry-math-raw / lry-math-error),
+ * KaTeX 未就绪/加载失败/源码有误时回落为淡紫底源码(ry-math-raw / ry-math-error),
  * 保证任何情况下都看得见内容、可选中、可编辑。
  */
 import { katexReady, loadKatex, MAX_TEX_CHARS } from './katex.js';
+import { t, T, setText } from '../i18n/index.js';
+import { renderKatex, rawMathText } from '../render-kernel/math.js';
 
-export const MATH_TYPES = ['lryMathInline', 'lryMathBlock'];
+export const MATH_TYPES = ['ryMathInline', 'ryMathBlock'];
 
 export function mathNodeView(block) {
-  const rawOf = (node) => (block ? '\\[' + (node.attrs.tex || '') + '\\]' : '\\(' + (node.attrs.tex || '') + '\\)');
+  const rawOf = (node) => rawMathText(node.attrs.tex, block);
   /* Tiptap v3 NodeView 工厂签名:对象参数 */
   return ({ node }) => {
     const dom = document.createElement(block ? 'p' : 'span');
-    dom.className = block ? 'lry-math lry-math-block' : 'lry-math';
-    dom.title = '双击编辑公式';
+    dom.className = block ? 'ry-math ry-math-block' : 'ry-math';
+    setText(dom, 'title', T('双击编辑公式'));
     let shownTex = null;
 
     const paint = () => {
@@ -25,31 +27,31 @@ export function mathNodeView(block) {
       if (!katexReady()) {
         /* 未就绪:先显示源码,库到位后重绘 */
         dom.textContent = rawOf(node);
-        dom.classList.add('lry-math-raw');
+        dom.classList.add('ry-math-raw');
         loadKatex().then(() => { if (dom.isConnected) paint(); }).catch(() => { /* 保持源码形态 */ });
         return;
       }
-      dom.classList.remove('lry-math-raw', 'lry-math-error');
+      dom.classList.remove('ry-math-raw', 'ry-math-error');
       if (!tex.trim()) {
-        dom.textContent = block ? '(空公式)' : '∅';
-        dom.classList.add('lry-math-error');
+        setText(dom, 'textContent', block ? T('(空公式)') : '∅');
+        dom.classList.add('ry-math-error');
         return;
       }
       /* 超长的不交给 KaTeX(见 katex.js 的 MAX_TEX_CHARS):按源码显示 */
       if (tex.length > MAX_TEX_CHARS) {
         dom.textContent = rawOf(node);
-        dom.classList.add('lry-math-error');
-        dom.title = '公式源码超过 ' + MAX_TEX_CHARS + ' 个字符,不做渲染';
+        dom.classList.add('ry-math-error');
+        dom.title = t('公式源码超过 {MAX_TEX_CHARS} 个字符,不做渲染', { MAX_TEX_CHARS: MAX_TEX_CHARS });
         return;
       }
       try {
         /* output:'html'——不带 MathML:浏览器会把 <math> 当可编辑节点,光标可能钻进公式内部。
-           maxSize/maxExpand(2026-12-09 审计):\rule{99999999em} 这类公式可把页面撑到数千万像素 */
-        dom.innerHTML = window.katex.renderToString(tex, { throwOnError: false, displayMode: block, output: 'html', maxSize: 50, maxExpand: 500 });
+           安全上限与前台渲染器共用(render-kernel/math.js) */
+        dom.innerHTML = renderKatex(tex, { display: block, output: 'html' });
       } catch (e) {
         dom.textContent = rawOf(node);
-        dom.classList.add('lry-math-error');
-        dom.title = '公式有误:' + e.message;
+        dom.classList.add('ry-math-error');
+        dom.title = t('公式有误:{message}', { message: e.message });
       }
     };
     shownTex = node.attrs.tex;

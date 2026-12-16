@@ -13,8 +13,9 @@
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { changedRanges } from './pm-ranges.js';
+import { t, T, setText } from '../i18n/index.js';
 
-const key = new PluginKey('lryContentMarks');
+const key = new PluginKey('ryContentMarks');
 const NEAR = 24; /* 标记最长 [points=999999999…] 也超不过 24 个字符:离改动区间这么近的标记一律重扫 */
 const MAX_TOKEN = 24;
 
@@ -89,22 +90,22 @@ function buildDecos(doc, tokens) {
   const decos = [];
   const hint = { hide: '[hide] 没有配对的结束标签 [/hide]', login: '[login] 没有配对的结束标签 [/login]', points: '[points=N] 没有配对的结束标签 [/points]' };
   pairs.forEach((p) => {
-    decos.push(Decoration.inline(p.open.from, p.open.to, { class: 'lry-mark-tag lry-mark-' + p.type }));
-    if (p.close.from > p.open.to) decos.push(Decoration.inline(p.open.to, p.close.from, { class: 'lry-mark-range lry-mark-' + p.type }));
-    decos.push(Decoration.inline(p.close.from, p.close.to, { class: 'lry-mark-tag lry-mark-' + p.type + ' lry-mark-close' }));
+    decos.push(Decoration.inline(p.open.from, p.open.to, { class: 'ry-mark-tag ry-mark-' + p.type }));
+    if (p.close.from > p.open.to) decos.push(Decoration.inline(p.open.to, p.close.from, { class: 'ry-mark-range ry-mark-' + p.type }));
+    decos.push(Decoration.inline(p.close.from, p.close.to, { class: 'ry-mark-tag ry-mark-' + p.type + ' ry-mark-close' }));
     decos.push(Decoration.widget(p.open.from, () => {
       const el = document.createElement('span');
-      el.className = 'lry-mark-label lry-mark-' + p.type;
-      el.textContent = '🔒 ' + (p.type === 'points' ? p.price + ' ' : '') + LABEL[p.type];
-      el.title = '这一段' + (p.type === 'points' ? '要用 ' + p.price + ' 积分解锁后才' : p.type === 'login' ? '要登录后才' : '要回复本帖后才') + '可见';
+      el.className = 'ry-mark-label ry-mark-' + p.type;
+      setText(el, 'textContent', '🔒 ' + (p.type === 'points' ? p.price + ' ' : '') + t(LABEL[p.type]));
+      el.title = t('这一段{reason}可见', { reason: (p.type === 'points' ? t('要用 {price} 积分解锁后才', { price: p.price }) : p.type === 'login' ? '要登录后才' : '要回复本帖后才') });
       return el;
-    }, { side: -1, ignoreSelection: true, marker: 'lry-mark-label', stopEvent: () => true }));
+    }, { side: -1, ignoreSelection: true, marker: 'ry-mark-label', stopEvent: () => true }));
   });
-  orphans.forEach((t) => {
+  orphans.forEach((o) => {   /* 循环变量不叫 t:这个名字留给取文案的函数 */
     /* 行内装饰的属性直接写在配置里(class 之外的键都会落到包裹元素上;包一层 attrs 不会生效) */
-    decos.push(Decoration.inline(t.from, t.to, {
-      class: 'lry-mark-tag lry-mark-orphan',
-      title: t.close ? '这个结束标签前面没有对应的开始标签,发布后会原样显示在正文里' : hint[t.type] + ',发布后会原样显示在正文里'
+    decos.push(Decoration.inline(o.from, o.to, {
+      class: 'ry-mark-tag ry-mark-orphan',
+      title: o.close ? t('这个结束标签前面没有对应的开始标签,发布后会原样显示在正文里') : t('{hint},发布后会原样显示在正文里', { hint: hint[o.type] })
     }));
   });
   return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty;

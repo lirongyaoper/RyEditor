@@ -3,7 +3,7 @@
  *
  * 导出菜单:Markdown(沿用分栏转换)/ 网页(.html)/ Word(.doc)/ 纯文本(.txt)。
  * - Word 导出走「HTML + Office 命名空间头」,Word/WPS 直接打开,不引三方库
- * - 站内相对地址(/uploads/…)按 window.LRY_EDITOR_EXPORT_BASE 或页面 origin
+ * - 站内相对地址(/uploads/…)按 window.RY_EDITOR_EXPORT_BASE 或页面 origin
  *   补全为绝对地址(OSS/CDN 部署由页面注入基址)
  * - 导出内容即提交内容(getContent 契约形态),所见即所得
  *
@@ -12,6 +12,7 @@
  */
 import { h, popover, closePopover, toast } from './dom.js';
 import { ensureShowdown, safeHtmlToMd } from '../md/ensure.js';
+import { t, T, htmlLang } from '../i18n/index.js';
 
 const DOC_CSS = 'body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;font-size:15px;line-height:1.8;max-width:800px;margin:32px auto;padding:0 16px;color:#24292f}'
   + 'h1,h2,h3,h4,h5,h6{line-height:1.35;margin:1.4em 0 .6em}h1{font-size:1.9em}h2{font-size:1.55em}h3{font-size:1.3em}h4{font-size:1.12em}'
@@ -26,7 +27,7 @@ const WORD_RUN = /[\p{L}\p{N}_]+(?:['\u2019\-][\p{L}\p{N}_]+)*/gu;
 /* 站内相对地址 → 绝对地址(仅 / 开头、非 // 协议相对) */
 export function absoluteUrls(html) {
   let base = '';
-  try { base = String(window.LRY_EDITOR_EXPORT_BASE || (window.location && window.location.origin) || '').replace(/\/$/, ''); } catch (e) { base = ''; }
+  try { base = String(window.RY_EDITOR_EXPORT_BASE || (window.location && window.location.origin) || '').replace(/\/$/, ''); } catch (e) { base = ''; }
   if (!base) return html;
   /* 双引号、单引号的属性值都认(2026-12-12 第 6 轮审计):此前只认双引号,存量内容里单引号写法的站内地址导出后仍是相对地址 */
   return String(html).replace(/\s(src|href)=(["'])(\/[^/"'`\s][^"'\s]*)\2/g, (m, attr, q, url) => ' ' + attr + '="' + base + url + '"');
@@ -38,14 +39,14 @@ export function buildDocument(title, body, forWord) {
     ? '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>' + t + '</title>'
       + '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->'
       + '<style>@page{margin:2cm;}body{max-width:none;margin:0;}</style>'
-    : '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + t + '</title>';
+    : '<!DOCTYPE html><html lang="' + htmlLang() + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + t + '</title>';
   return head + '<style>' + DOC_CSS + '</style></head><body>' + body + '</body></html>';
 }
 
 function docTitle() {
   const input = document.querySelector('input[name=title], input[name=subject], input[name=notetitle]');
-  const raw = (input && input.value) || (document.title || '') || 'lry-export';
-  return raw.replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim().slice(0, 60) || 'lry-export';
+  const raw = (input && input.value) || (document.title || '') || 'ry-export';
+  return raw.replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim().slice(0, 60) || 'ry-export';
 }
 
 function download(name, mime, content) {
@@ -70,39 +71,42 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 
 export function exportHtml(inst) {
   download(docTitle() + '-' + stamp() + '.html', 'text/html;charset=utf-8', buildDocument(docTitle(), exportBody(inst), false));
-  toast('已导出网页文件', 'success');
+  toast(t('已导出网页文件'), 'success');
 }
 
 export function exportWord(inst) {
   download(docTitle() + '-' + stamp() + '.doc', 'application/msword', buildDocument(docTitle(), exportBody(inst), true));
-  toast('已导出 Word 文件', 'success');
+  toast(t('已导出 Word 文件'), 'success');
 }
 
 export function exportText(inst) {
-  download(docTitle() + '-' + stamp() + '.txt', 'text/plain;charset=utf-8', inst.editor.getText({ blockSeparator: '\n\n' }));
-  toast('已导出纯文本', 'success');
+  /* 开着审阅时按定稿导出(建议删除的字不算、批注记号不在)——与 getContent / 状态栏字数同一口径 */
+  const d = typeof inst._outDoc === 'function' ? inst._outDoc() : inst.editor.state.doc;
+  const text = d === inst.editor.state.doc ? inst.editor.getText({ blockSeparator: '\n\n' }) : d.textBetween(0, d.content.size, '\n\n');
+  download(docTitle() + '-' + stamp() + '.txt', 'text/plain;charset=utf-8', text);
+  toast(t('已导出纯文本'), 'success');
 }
 
 export async function exportMarkdown(inst) {
-  try { await ensureShowdown(); } catch (e) { toast('Markdown 组件不可用:' + e.message, 'error'); return false; }
+  try { await ensureShowdown(); } catch (e) { toast(t('Markdown 组件不可用:{message}', { message: e.message }), 'error'); return false; }
   const md = safeHtmlToMd(inst.getContent());
-  if (md === null) { toast('内容转换失败', 'error'); return false; }
+  if (md === null) { toast(t('内容转换失败'), 'error'); return false; }
   download(docTitle() + '-' + stamp() + '.md', 'text/markdown;charset=utf-8', md);
-  toast('已导出 Markdown', 'success');
+  toast(t('已导出 Markdown'), 'success');
   return true;
 }
 
 /* ---------- 导出菜单(工具栏「导出」下拉) ---------- */
 export function openExportMenu(anchor, inst) {
   const item = (label, hint, fn) => h('button', {
-    type: 'button', class: 'lry-menu-item', onclick: () => { closePopover(); fn(); }
-  }, h('span', { class: 'lry-menu-text' }, label), hint ? h('span', { class: 'lry-menu-hint' }, hint) : null);
-  const menu = h('div', { class: 'lry-menu' },
+    type: 'button', class: 'ry-menu-item', onclick: () => { closePopover(); fn(); }
+  }, h('span', { class: 'ry-menu-text' }, label), hint ? h('span', { class: 'ry-menu-hint' }, hint) : null);
+  const menu = h('div', { class: 'ry-menu' },
     item('Markdown', '.md', () => exportMarkdown(inst)),
-    item('网页文件', '.html', () => exportHtml(inst)),
-    item('Word 文档', '.doc', () => exportWord(inst)),
-    item('纯文本', '.txt', () => exportText(inst)));
-  return popover(anchor, menu, { className: 'lry-export-pop' });
+    item(T('网页文件'), '.html', () => exportHtml(inst)),
+    item(T('Word 文档'), '.doc', () => exportWord(inst)),
+    item(T('纯文本'), '.txt', () => exportText(inst)));
+  return popover(anchor, menu, { className: 'ry-export-pop' });
 }
 
 /* ---------- 字数统计 ---------- */
@@ -158,27 +162,27 @@ export function computeStats(doc) {
  */
 export function renderStatsPanel(doc, session) {
   const s = computeStats(doc);
-  const row = (label, value) => h('div', { class: 'lry-stats-row' }, h('span', null, label), h('b', null, String(value)));
-  const box = h('div', { class: 'lry-stats' },
-    row('总字数', s.words),
-    row('中文字符', s.cjk),
-    row('西文单词', s.latin),
-    row('字符数(不含空白)', s.chars),
-    row('字符数(含空白)', s.charsAll),
-    row('段落', s.paragraphs),
-    row('标题', s.headings),
-    row('预估阅读', s.minutes ? s.minutes + ' 分钟' : '—'),
-    h('div', { class: 'lry-tip' }, '中文按字、西文按词计;阅读速度按中文 400 字/分钟、西文 200 词/分钟估算'));
+  const row = (label, value) => h('div', { class: 'ry-stats-row' }, h('span', null, label), h('b', null, String(value)));
+  const box = h('div', { class: 'ry-stats' },
+    row(T('总字数'), s.words),
+    row(T('中文字符'), s.cjk),
+    row(T('西文单词'), s.latin),
+    row(T('字符数(不含空白)'), s.chars),
+    row(T('字符数(含空白)'), s.charsAll),
+    row(T('段落'), s.paragraphs),
+    row(T('标题'), s.headings),
+    row(T('预估阅读'), s.minutes ? t('{n} 分钟', { n: s.minutes }) : '—'),
+    h('div', { class: 'ry-tip' }, T('中文按字、西文按词计;阅读速度按中文 400 字/分钟、西文 200 词/分钟估算')));
   /* 本次写作(2026-12-12):打开编辑器之后新写的字数与用时,面板打开着时每秒走一秒。
      计时器挂在 box.stopClock 上,由调用方在面板关闭时调(popover 的 onClose)——面板关了还在每秒重画就是漏 */
   if (session) {
-    const mine = h('div', { class: 'lry-stats-session' });
+    const mine = h('div', { class: 'ry-stats-session' });
     const draw = () => {
       mine.textContent = '';
       const sec = session.since ? Math.max(0, Math.round((Date.now() - session.since) / 1000)) : 0;
-      mine.appendChild(row('本次新写', '+' + session.added + ' 字'));
-      mine.appendChild(row('本次用时', session.since ? Math.floor(sec / 60) + ' 分 ' + (sec % 60) + ' 秒' : '—'));
-      mine.appendChild(h('div', { class: 'lry-tip' }, '从落下第一个字算起;删改不倒扣,粘贴进来的也算'));
+      mine.appendChild(row(T('本次新写'), t('+{n} 字', { n: session.added })));
+      mine.appendChild(row(T('本次用时'), session.since ? t('{m} 分 {s} 秒', { m: Math.floor(sec / 60), s: sec % 60 }) : '—'));
+      mine.appendChild(h('div', { class: 'ry-tip' }, T('从落下第一个字算起;删改不倒扣,粘贴进来的也算')));
     };
     draw();
     const timer = setInterval(draw, 1000);

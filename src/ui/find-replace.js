@@ -14,10 +14,11 @@
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { h, toast, fixedTopInset } from './dom.js';
+import { t, T, setText } from '../i18n/index.js';
 
 const MAX_MATCHES = 5000;
 const WORD = /[\p{L}\p{N}_]/u;
-const key = new PluginKey('lryFindReplace');
+const key = new PluginKey('ryFindReplace');
 /* 一次查找的正则执行预算(毫秒):超了就停,给出提示(2026-12-12 审计) */
 const REGEX_BUDGET_MS = 400;
 const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
@@ -101,7 +102,7 @@ export function collectMatches(doc, query, opts) {
       return res;
     }
     try { re = new RegExp(q, 'g' + (opts.caseSensitive ? '' : 'i')); }
-    catch (e) { res.error = '正则表达式有误:' + e.message; return res; }
+    catch (e) { res.error = t('正则表达式有误:{message}', { message: e.message }); return res; }
   }
   const t0 = now();
   const caseSensitive = !!opts.caseSensitive;
@@ -143,7 +144,7 @@ export function collectMatches(doc, query, opts) {
       }
     }
   };
-  /* 行内节点里的文字(状态卡 span.lry-status 这类"带内容的行内节点",2026-12-09 晚复审):
+  /* 行内节点里的文字(状态卡 span.ry-status 这类"带内容的行内节点",2026-12-09 晚复审):
      它不是文本块、也不是原子,里面的字是可编辑的正文——此前被当成行内原子一刀切开,
      查找搜不到、「全部替换」替换完提示成功而状态卡里的旧词原样残留 */
   const walkInline = (inlineNode, start, sink) => {
@@ -238,7 +239,7 @@ function findPlugin(st) {
         if (st.decoKey !== sig || st.decoDoc !== state.doc) {
           const decos = [];
           st.matches.forEach((m, i) => decos.push(Decoration.inline(m.from, m.to, {
-            class: i === st.active ? 'lry-find-active' : 'lry-find-match'
+            class: i === st.active ? 'ry-find-active' : 'ry-find-match'
           })));
           st.decos = decos.length ? DecorationSet.create(state.doc, decos) : DecorationSet.empty;
           st.decoKey = sig;
@@ -265,42 +266,42 @@ export function mountFindReplace(inst) {
   };
   ed.registerPlugin(findPlugin(st));
 
-  const qIn = h('input', { type: 'text', class: 'lry-input lry-find-q', placeholder: '查找内容', spellcheck: 'false' });
-  const rIn = h('input', { type: 'text', class: 'lry-input lry-find-r', placeholder: '替换为', spellcheck: 'false' });
-  const countEl = h('span', { class: 'lry-find-count' });
+  const qIn = h('input', { type: 'text', class: 'ry-input ry-find-q', placeholder: T('查找内容'), spellcheck: 'false', 'aria-label': T('查找内容') });
+  const rIn = h('input', { type: 'text', class: 'ry-input ry-find-r', placeholder: T('替换为'), spellcheck: 'false', 'aria-label': T('替换为') });
+  const countEl = h('span', { class: 'ry-find-count' });
   const tg = (k, label, title) => {
     const b = h('button', {
-      type: 'button', class: 'lry-find-tg', title,
-      onclick: () => { st[k] = !st[k]; b.classList.toggle('lry-btn-active', st[k]); search(); }
+      type: 'button', class: 'ry-find-tg', title,
+      onclick: () => { st[k] = !st[k]; b.classList.toggle('ry-btn-active', st[k]); search(); }
     }, label);
     return b;
   };
-  const nav = (label, title, fn) => h('button', { type: 'button', class: 'lry-find-tg lry-find-nav', title, onclick: fn }, label);
-  const rowRep = h('div', { class: 'lry-find-rep' },
+  const nav = (label, title, fn) => h('button', { type: 'button', class: 'ry-find-tg ry-find-nav', title, onclick: fn }, label);
+  const rowRep = h('div', { class: 'ry-find-rep' },
     rIn,
-    h('button', { type: 'button', class: 'lry-btn', onclick: () => replaceOne() }, '替换'),
-    h('button', { type: 'button', class: 'lry-btn lry-btn-primary', onclick: () => replaceAll() }, '全部替换'));
+    h('button', { type: 'button', class: 'ry-btn', onclick: () => replaceOne() }, T('替换')),
+    h('button', { type: 'button', class: 'ry-btn ry-btn-primary', onclick: () => replaceAll() }, T('全部替换')));
   rowRep.hidden = true;
-  const bar = h('div', { class: 'lry-findbar', style: { display: 'none' } },
-    h('div', { class: 'lry-find-row' },
+  const bar = h('div', { class: 'ry-findbar', style: { display: 'none' } },
+    h('div', { class: 'ry-find-row' },
       qIn, countEl,
-      tg('caseSensitive', 'Aa', '区分大小写'),
-      tg('wholeWord', '词', '全词匹配'),
-      tg('regex', '.*', '正则表达式'),
-      nav('↑', '上一个 (Shift+Enter)', () => go(-1)),
-      nav('↓', '下一个 (Enter)', () => go(1)),
+      tg('caseSensitive', 'Aa', T('区分大小写')),
+      tg('wholeWord', T('词'), T('全词匹配')),
+      tg('regex', '.*', T('正则表达式')),
+      nav('↑', T('上一个 (Shift+Enter)'), () => go(-1)),
+      nav('↓', T('下一个 (Enter)'), () => go(1)),
       readOnly ? null : h('button', {
-        type: 'button', class: 'lry-find-tg', title: '展开/收起替换',
+        type: 'button', class: 'ry-find-tg', title: T('展开/收起替换'),
         onclick: () => { rowRep.hidden = !rowRep.hidden; if (!rowRep.hidden) rIn.focus(); }
-      }, '替换'),
-      h('button', { type: 'button', class: 'lry-find-tg', title: '关闭 (Esc)', onclick: () => close(true) }, '×')),
+      }, T('替换')),
+      h('button', { type: 'button', class: 'ry-find-tg', title: T('关闭 (Esc)'), onclick: () => close(true) }, '×')),
     rowRep);
   inst.wrapper.appendChild(bar);
 
   let lastQuery = '';
   let revealTimer = null;
 
-  const contentEl = inst.wrapper.querySelector('.lry-editor-content');
+  const contentEl = inst.wrapper.querySelector('.ry-editor-content');
 
   /* 定位:编辑区顶边露在(站点固定)页头之下 → 贴工具栏下方右侧(随页面滚动);
      顶边被页头遮住或滚出视口 → 固定到页头下方右侧。长文逐个跳匹配时视图会滚走,
@@ -335,9 +336,9 @@ export function mountFindReplace(inst) {
   };
 
   const syncCount = () => {
-    countEl.textContent = st.error ? '正则有误' : (st.matches.length ? (st.active + 1) + ' / ' + st.matches.length : (st.query ? '无结果' : ''));
-    countEl.classList.toggle('lry-find-err', !!st.error);
-    bar.classList.toggle('lry-find-bad', !st.error && !!st.query && !st.matches.length);
+    setText(countEl, 'textContent', st.error ? T('正则有误') : (st.matches.length ? (st.active + 1) + ' / ' + st.matches.length : (st.query ? T('无结果') : '')));
+    countEl.classList.toggle('ry-find-err', !!st.error);
+    bar.classList.toggle('ry-find-bad', !st.error && !!st.query && !st.matches.length);
   };
   st.syncCount = syncCount; /* 停笔重扫的回调在模块级的插件里,经 st 取 */
 
@@ -401,10 +402,10 @@ export function mountFindReplace(inst) {
   };
 
   const replaceOne = () => {
-    if (readOnly) { toast('当前内容为只读,不能替换'); return; }
+    if (readOnly) { toast(t('当前内容为只读,不能替换')); return; }
     ensure();
     const m = st.matches[st.active];
-    if (!m) { toast('没有可替换的匹配', 'error'); return; }
+    if (!m) { toast(t('没有可替换的匹配'), 'error'); return; }
     const rep = repAt(m.from);
     const tr = ed.state.tr.insertText(rep, m.from, m.to);
     /* 下一个匹配从替换文本之后找:替换结果本身命中查询时不会原地打转 */
@@ -418,9 +419,9 @@ export function mountFindReplace(inst) {
   };
 
   const replaceAll = () => {
-    if (readOnly) { toast('当前内容为只读,不能替换'); return; }
+    if (readOnly) { toast(t('当前内容为只读,不能替换')); return; }
     ensure();
-    if (!st.matches.length) { toast('无匹配', 'error'); return; }
+    if (!st.matches.length) { toast(t('无匹配'), 'error'); return; }
     const tr = ed.state.tr;
     let n = 0;
     /* 先去重叠(2026-12-08 审计):查找按"步进 1"收集重叠匹配("aa" 在 "aaa" 里是两处),两处的区间交叠,
@@ -443,7 +444,7 @@ export function mountFindReplace(inst) {
     tr.setMeta(key, { pos: null });
     ed.view.dispatch(tr);
     refresh(st, ed.state.doc, ed.state.selection.from);
-    toast('已替换 ' + n + ' 处', 'success');
+    toast(t('已替换 {n} 处', { n: n }), 'success');
     bump(null); /* 触发装饰重建:旧高亮随即清除,不等停笔重扫 */
     syncCount();
   };

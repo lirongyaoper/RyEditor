@@ -1,28 +1,25 @@
 /**
  * Mermaid 懒加载与渲染(画板 NodeView 用;2026-11-24 自 ui/mermaid-view.js 抽出)。
- * 默认加载随包的 third-party/mermaid.min.js;包根取址见 md/base.js,宿主页可用 window.LRY_EDITOR_BASE 覆写。
+ * 加载随包的 third-party/mermaid/mermaid.min.js(包根取址见 md/base.js,按自身 script src 推断、
+ * window.RY_EDITOR_BASE 可覆写)——与前台渲染器用的是同一份文件、同一套 initialize 配置,
+ * 所以编辑器里画的就是发布后的样子。2026-12-14(2.0)起站内与开源版共用这一份源码,目录结构也统一成带子目录的这一种。
  * 与 showdown/katex/highlight 同策略:文档里出现画板才加载。
- * 初始化配置只有一份(diagram/layout-core.js 的 MERMAID_INIT):前台渲染器加载同一个文件的独立构建,
- * 两边用同一套主题——配置各写一份的话,迟早会不一样,"编辑器里看到的 = 发布后的"就不成立了。
+ * 2026-12-15(阶段 6):出图前的主题初始化、串行队列、30 秒超时与错误临时节点清理统一由 render-kernel/mermaid.js 负责,
+ * 编辑器与前台渲染器共用这一份;这里只保留浏览器端脚本加载与错误文案适配。
  */
-import { MERMAID_INIT } from '../diagram/layout-core.js';
-import { editorBase, loadScript } from '../md/base.js';
+import { mermaidInitFor } from '../diagram/layout-core.js';
+import { thirdPartyBase, loadScript } from '../md/base.js';
+import { renderMermaidQueued, svgFromString } from '../render-kernel/mermaid.js';
 
 let loading = null;
-let queue = Promise.resolve();
-let seq = 0;
 
 export function ensureMermaidLib() {
-  if (window.mermaid) {
-    window.mermaid.initialize(MERMAID_INIT);
-    return Promise.resolve();
-  }
+  if (window.mermaid) return Promise.resolve();
   if (loading) return loading;
-  const url = editorBase() + 'third-party/mermaid.min.js';
+  const url = thirdPartyBase() + 'mermaid/mermaid.min.js';
   /* 单文件 5.7MB,慢网要几十秒:超时给到 90 秒;超时按失败处理并允许重试(2026-12-12 审计) */
   loading = loadScript(url, 90000).then(() => {
     if (!window.mermaid) throw new Error('mermaid 加载异常');
-    window.mermaid.initialize(MERMAID_INIT);
   }).catch((e) => {
     loading = null;
     throw /mermaid 加载/.test(String(e && e.message)) ? e : new Error('mermaid 加载失败:' + url);
@@ -35,42 +32,23 @@ export function isEngineError(e) {
   return /mermaid 加载失败|mermaid 加载异常/.test(String((e && e.message) || e));
 }
 
-/* SVG 字符串 → 元素 */
-export function svgFromString(svg) {
-  const tpl = document.createElement('template');
-  tpl.innerHTML = svg;
-  return tpl.content.firstElementChild;
-}
+export { svgFromString };
 
 /**
- * 渲染一段 Mermaid 源码,返回 { svg 元素, renderId }。
+ * 渲染一段 Mermaid 源码,返回 { svg 元素, renderId }。opts.theme:'dark' 按暗色界面出图(2026-12-15),其余按浅色。
  * 多个画板块同屏时排队串行:mermaid.render 会在 body 里建临时节点,排队互不干扰;
  * 每次用全局唯一的渲染 id(节点组 id、连线 id 都以它为前缀,svg-map.js 据此做映射)。
  * 源码有误时 Promise 拒绝,错误信息交给调用方展示。
  */
-/* 渲染失败时 Mermaid 会把"错误图"(炸弹 + Parse error)留在 body 里的 div#d<渲染id>,不清理就挂在页面底部 */
-function clean(id) {
-  const stray = document.getElementById('d' + id);
-  if (stray && stray.parentNode) stray.parentNode.removeChild(stray);
-}
-
-export function renderMermaidSvg(src) {
-  return ensureMermaidLib().then(() => {
-    const id = 'lrydg' + (++seq);
-    const run = () => {
-      /* 单次渲染限时 30 秒(2026-12-12 审计):渲染在模块级队列里串行,某一段源码让 mermaid 卡住不返回时,
-         同页其余画板全部停在"渲染中"。超时按这一块渲染失败处理,队列继续往后走 */
-      let timer = 0;
-      const guard = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('mermaid 渲染超时,这段图源可能过于复杂')), 30000);
-      });
-      const work = Promise.resolve().then(() => window.mermaid.render(id, src)).then((r) => {
-        if (!r || !r.svg) throw new Error('mermaid 渲染结果为空');
-        return { svg: svgFromString(r.svg), renderId: id };
-      });
-      return Promise.race([work, guard]).then((r) => { clearTimeout(timer); clean(id); return r; }, (e) => { clearTimeout(timer); clean(id); throw e; });
-    };
-    queue = queue.then(run, run);
-    return queue;
-  });
+export function renderMermaidSvg(src, opts) {
+  const theme = opts && opts.theme === 'dark' ? 'dark' : 'light';
+  return ensureMermaidLib().then(() => renderMermaidQueued(window, src, {
+    theme,
+    idPrefix: 'rydg',
+    layoutReady: true,
+    layout: { mermaidInitFor },
+    timeoutMs: 30000,
+    timeoutMessage: 'mermaid 渲染超时,这段图源可能过于复杂',
+    emptyMessage: 'mermaid 渲染结果为空'
+  })).then((r) => ({ svg: svgFromString(r.svgText), renderId: r.renderId }));
 }

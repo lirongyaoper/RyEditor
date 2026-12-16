@@ -1,14 +1,14 @@
 /**
  * 列表样式(v1.6.1,2026-12-08):有序列表的序号样式 / 起始编号,无序列表的项目符号。
  *
- * 存储契约(三处同改:编辑器 / 前台 lry-content-render.css / 服务端 remove_xss 白名单):
+ * 存储契约(三处同改:编辑器 / 前台 ry-content-render.css / 服务端 remove_xss 白名单):
  *   有序:<ol type="a" start="3" style="list-style-type:lower-alpha"> —— type / start 是 HTML 标准属性,
- *        官方 OrderedList 节点原生支持;序号类型同时写进行内样式,原因见 LryOrderedList 处的说明。
+ *        官方 OrderedList 节点原生支持;序号类型同时写进行内样式,原因见 RyOrderedList 处的说明。
  *        remove_xss 富文本模式对 ol 放行这两个属性(值各按固定格式校验),行内样式白名单放行
  *        list-style-type 的固定关键字。
- *   无序:<ul class="lry-list-circle|square|dash"> —— 官方 BulletList 没有属性,这里扩展出 listStyle;
- *        lry- 前缀类名过 remove_xss 的类名白名单,被剥也只是退回默认圆点,语义不损。
- * 不带属性 / 类名时按嵌套层级逐级换标记(无序 ● ○ ■,有序 1. a. i.),见 lry-editor.css「列表样式」。
+ *   无序:<ul class="ry-list-circle|square|dash"> —— 官方 BulletList 没有属性,这里扩展出 listStyle;
+ *        ry- 前缀类名过 remove_xss 的类名白名单,被剥也只是退回默认圆点,语义不损。
+ * 不带属性 / 类名时按嵌套层级逐级换标记(无序 ● ○ ■,有序 1. a. i.),见 ry-editor.css「列表样式」。
  */
 import { mergeAttributes } from '@tiptap/core';
 import { BulletList, OrderedList } from '@tiptap/extension-list';
@@ -26,23 +26,23 @@ export const ORDERED_TYPES = [
   { id: 'i', label: '小写罗马', sample: 'i.' },
   { id: 'I', label: '大写罗马', sample: 'I.' }
 ];
-/* 默认样式下各级的标记(与 lry-editor.css / lry-content-render.css 的层级规则一致) */
+/* 默认样式下各级的标记(与 ry-editor.css / ry-content-render.css 的层级规则一致) */
 const LEVEL_MARKERS = { orderedList: ['1', 'a', 'i'], bulletList: ['disc', 'circle', 'square'] };
 export const START_MAX = 99999;
 
 /** 项目符号 → 类名;默认圆点不带类名 */
 export function bulletListClass(style) {
-  return style && style !== 'disc' ? 'lry-list-' + style : null;
+  return style && style !== 'disc' ? 'ry-list-' + style : null;
 }
 /** 类名 / 旧式 <ul type="square"> → 项目符号 */
 export function bulletStyleOf(el) {
-  const m = /\blry-list-(circle|square|dash)\b/.exec(String((el && el.getAttribute('class')) || ''));
+  const m = /\bry-list-(circle|square|dash)\b/.exec(String((el && el.getAttribute('class')) || ''));
   if (m) return m[1];
   const t = String((el && el.getAttribute('type')) || '').toLowerCase();
   return t === 'circle' || t === 'square' ? t : null;
 }
 
-export const LryBulletList = BulletList.extend({
+export const RyBulletList = BulletList.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
@@ -89,7 +89,7 @@ function orderedTypeFromStyle(el) {
  *     所以序列化时同时写行内 list-style-type:行内样式不分大小写、不依赖任何皮肤样式表,
  *     邮件 / RSS 这类不带样式表的场合也是对的(老 UEditor 也是这么存的);type 照留,给认它的工具用。
  */
-export const LryOrderedList = OrderedList.extend({
+export const RyOrderedList = OrderedList.extend({
   addAttributes() {
     const parent = this.parent ? this.parent() : {};
     return {

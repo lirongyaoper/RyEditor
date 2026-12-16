@@ -3,70 +3,82 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>lry-editor — 开源多文稿编辑器 Demo</title>
-<link rel="stylesheet" href="../dist/lry-editor.css">
+<title>ry-editor — 开源多文稿编辑器 Demo</title>
+<link rel="stylesheet" href="../dist/ry-editor.css">
 <style>
 body { font-family: system-ui, -apple-system, sans-serif; max-width: 980px; margin: 24px auto; padding: 0 16px; color: #2b2f36; }
 h1 { font-size: 22px; } .sub { color: #8a919c; font-size: 13px; margin-bottom: 18px; }
 .banner { background: #f0f7ff; border: 1px solid #cfe5ff; border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 16px; }
+.bar { display: flex; gap: 16px; align-items: center; font-size: 13px; margin-bottom: 8px; }
+.bar label { color: #5a626e; }
 #editor1 { }
 button.lang { float: right; font-size: 12px; }
 </style>
 </head>
 <body>
-<h1>lry-editor <button class="lang" onclick="location.href='index.en.html'">English demo</button></h1>
-<div class="sub">Tiptap 内核 · Markdown 双向分栏 · 可视化自由画板(mermaid) · 选项卡 / 书签卡 / 脚注 · 列表样式 · 块拖拽 · 专注与打字机模式 · 历史版本 · 公式编辑 · 编辑态代码高亮 · 预览所见即所得 · 行柄菜单 · 斜杠面板 · AI 面板(适配器)</div>
-<div class="banner">本页 <b>零后端</b>:默认 <code>memory</code> 适配器(图片存 dataURI,AI 走演示 mock);书签卡片的「获取信息」在本页返回<b>演示数据</b>(不联网)。接真实后端见 README「适配器」一节 <code>LRYEditor.createUrlAdapter({...})</code>。</div>
+<h1>ry-editor <span style="font-size:13px;font-weight:normal;color:#8a919c">v2.0</span></h1>
+<div class="sub">Tiptap 内核 · 与 lryper.com 站内编辑器同一份源码 · Markdown 双向分栏 · 可视化自由画板(mermaid) · 选项卡 / 书签卡 / 脚注 · 表格行列手柄 · 多块选择 · 审阅与批注 · 内联 AI 改写 · 深色主题 · 中英文界面 · 按需分块</div>
+<div class="bar">
+  <label>界面主题</label>
+  <label><input type="radio" name="theme" value="light" checked onchange="setTheme(this.value)">浅色</label>
+  <label><input type="radio" name="theme" value="dark" onchange="setTheme(this.value)">深色</label>
+  <label><input type="radio" name="theme" value="auto" onchange="setTheme(this.value)">跟随系统</label>
+  <label style="margin-left:12px">界面语言</label>
+  <label><input type="radio" name="locale" value="zh-CN" checked onchange="setLocale(this.value)">中文</label>
+  <label><input type="radio" name="locale" value="en-US" onchange="setLocale(this.value)">English</label>
+</div>
+<div class="banner">本页 <b>零后端</b>:默认 <code>memory</code> 适配器(图片存 dataURI,AI 走演示 mock);书签卡片的「获取信息」在本页返回<b>演示数据</b>(不联网)。接真实后端见 README「适配器」一节 <code>RyEditor.createUrlAdapter({...})</code>。英文语言包按需加载:选 English 时才去取 <code>dist/locales/en-US.js</code>。</div>
 <div id="editor1"></div>
 <div style="margin-top:14px;font-size:12px;color:#8a919c">当前内容(实时):</div>
 <textarea id="out" style="width:100%;height:110px;margin-top:6px;font:12px/1.6 monospace;border:1px solid #dfe3ea;border-radius:8px;padding:8px" readonly></textarea>
 
-<script src="../dist/lry-editor.js"></script>
+<script src="../dist/ry-editor.js"></script>
 <script>
-(function () {
-  /* memoryAdapter 由编辑器脚本异步挂到 LRYEditor 上:等它就绪再派生本页的适配器 */
-  function whenReady(fn) { (function wait() { LRYEditor.memoryAdapter ? fn() : setTimeout(wait, 20); })(); }
-  whenReady(function () {
-    var inst = LRYEditor.create({
-      mount: '#editor1',
-      textarea: 'demo_content',
-      height: 460,
-      /* 上传 / 在线管理 / 图转存沿用 memory 适配器,只补一个 bookmarkMeta:
-         抓取网页信息在真实项目里由服务端完成(内网地址、重定向、体积都要在服务端拦),
-         这里返回演示数据,方便直接看到「获取信息」回填标题与简介的效果 */
-      adapter: Object.assign({}, LRYEditor.memoryAdapter, {
-        bookmarkMeta: function (url) {
-          return Promise.resolve({
-            url: url,
-            title: '演示数据:本页不联网抓取',
-            desc: '这是适配器 bookmarkMeta(url) 返回的内容。接真实后端时用 LRYEditor.createUrlAdapter({ bookmarkMetaUrl: "…" }),由服务端抓取真实的标题与简介。',
-            icon: ''
-          });
-        }
-      }),
-      value: '<h2>欢迎使用 lry-editor</h2>'
-        + '<p>这是开源版编辑器:左侧悬停任意行出现 <b>「+」行柄</b>,支持 37 项行操作;行首 <b>⋮⋮</b> 可拖拽重排(或 Alt+↑/↓);空行输入 <code>/</code> 唤起<b>斜杠面板</b>(54 张卡片);工具栏「MD」进入 <b>Markdown 双向分栏</b>;F8 专注模式、F9 打字机模式。</p>'
-        + '<p>试试这些块:</p>'
-        + '<div class="lry-cols lry-cols-2"><div class="lry-col"><p>左栏布局</p></div><div class="lry-col"><p>右栏布局</p></div></div>'
-        + '<div class="lry-tabs"><div class="lry-tabs-nav"><span class="lry-tab lry-tab-on">选项卡一</span><span class="lry-tab">选项卡二</span></div><div class="lry-tabpane"><p>选项卡:点击页签切换,双击页签改名,选中后在上下文条里增删、左右移动。</p></div><div class="lry-tabpane"><p>这是第二个面板的内容。</p></div></div>'
-        + '<div class="lry-bookmark"><a class="lry-bookmark-link" href="https://github.com/" target="_blank" rel="noopener"><span class="lry-bookmark-text"><span class="lry-bookmark-title">书签卡片:链接即卡片</span><span class="lry-bookmark-desc">斜杠菜单 /书签卡片 插入;对话框里点「获取信息」自动回填标题与简介(由适配器提供)。</span><span class="lry-bookmark-url">github.com</span></span></a></div>'
-        + '<ul class="lry-task"><li class="lry-task-item lry-task-done"><span class="lry-task-check">☑</span><div class="lry-task-body"><p>已完成任务</p></div></li><li class="lry-task-item"><span class="lry-task-check">☐</span><div class="lry-task-body"><p>待办任务</p></div></li></ul>'
-        + '<ol start="3" type="a" style="list-style-type: lower-alpha;"><li>列表样式:有序列表可选序号样式与起始编号</li><li>光标放进列表,点工具栏列表按钮旁的小箭头</li></ol>'
-        + '<ul class="lry-list-dash"><li>无序列表可选项目符号(实心圆 / 空心圆 / 方块 / 短横线)</li></ul>'
-        + '<blockquote class="lry-card lry-card-info"><p>高亮块:点击内部即可在上下文条中一键切换 信息 / 成功 / 警示 / 危险 四色。</p></blockquote>'
-        + '<p>行内状态胶囊:<span class="lry-status lry-status-info">进行中</span>（点击可五态切换），选中文字按 <kbd>`</kbd> 转行内代码、按 <kbd>（</kbd> 智能包裹，或在工具栏「自动排版」一键优化中英文空格。</p>'
-        + '<p>链接按 <b>Ctrl/⌘ + 点击</b>在新窗口打开;工具栏「预览」看到的就是排版后的样子。</p>'
-        + '<p>公式:<span class="lry-math">\\(E=mc^2\\)</span>(点击或双击可编辑);脚注:一句话的出处可以放在这里<sup class="lry-fn">1</sup>(Ctrl+Alt+F 插入,上下文条可跳转、删除并自动重排编号)。</p>'
-        + '<pre class="lry-mermaid">graph TD\nA[开始] --> B{条件?}\nB -->|是| C[处理]\nB -->|否| D[结束]</pre>'
-        + '<pre class="brush:js;toolbar:false;theme:monokai;lry-code-wrap" title="greet.js">// 代码块:编辑时即有语法高亮,顶栏可切换语言、填文件名、开关自动换行\nfunction greet(name) {\n  return "你好, " + name + "!";\n}</pre>'
-        + '<div class="lry-footnotes"><p class="lry-fn-def"><sup class="lry-fn-label">1</sup> 脚注定义放在文末的脚注区;删除正文里的引用后,其余脚注会自动重排编号。</p></div>'
-    });
-    var out = document.getElementById('out');
-    var sync = function () { out.value = inst.getContent(); };
-    inst.on('contentChange', sync);
-    sync();
-  });
-})();
+/* 审阅开着、修订默认关:create({ review }) 才会装审阅这一套(状态栏多一个「审阅」入口:批注、版本对比、随时打开修订);
+   存库的正文始终是定稿,不带修订记号 */
+var inst = RyEditor.create({
+  mount: '#editor1',
+  textarea: 'demo_content',
+  height: 460,
+  /* 上传 / 在线管理 / 图转存沿用 memory 适配器,只补一个 bookmarkMeta:
+     抓取网页信息在真实项目里由服务端完成(内网地址、重定向、体积都要在服务端拦),
+     这里返回演示数据,方便直接看到「获取信息」回填标题与简介的效果 */
+  adapter: Object.assign({}, RyEditor.memoryAdapter, {
+    bookmarkMeta: function (url) {
+      return Promise.resolve({
+        url: url,
+        title: '演示数据:本页不联网抓取',
+        desc: '这是适配器 bookmarkMeta(url) 返回的内容。接真实后端时用 RyEditor.createUrlAdapter({ bookmarkMetaUrl: "…" }),由服务端抓取真实的标题与简介。',
+        icon: ''
+      });
+    }
+  }),
+  review: { trackChanges: false },
+  value: '<h2>欢迎使用 ry-editor</h2>'
+    + '<p>左侧悬停任意行出现 <b>「+」行柄</b>;行首 <b>⋮⋮</b> 可拖拽重排(或 Alt+↑/↓);空行输入 <code>/</code> 唤起<b>斜杠面板</b>;工具栏「MD」进入 <b>Markdown 双向分栏</b>;F8 专注模式、F9 打字机模式。</p>'
+    + '<p><b>2.0 新增</b>:鼠标移到表格单元格上,行的左侧、单元格右上各浮出一个手柄——点一下选中整行 / 整列并出菜单,按住拖动排序,按住 Shift 再拖连续多选;<b>Shift 点行柄</b>(或 Shift+Alt+↑↓)选中多个整块后,可整体上移 / 下移 / 转引用 / 转两栏 / 折叠 / 删除;选中文字后的划词条与斜杠面板里有「<b>AI 改写</b>」(本页没接模型,点了会有提示);页面上方可切换<b>深色主题</b>与<b>英文界面</b>。</p>'
+    + '<p>试试这些块:</p>'
+    + '<div class="ry-cols ry-cols-2"><div class="ry-col"><p>左栏布局</p></div><div class="ry-col"><p>右栏布局</p></div></div>'
+    + '<div class="ry-tabs"><div class="ry-tabs-nav"><span class="ry-tab ry-tab-on">选项卡一</span><span class="ry-tab">选项卡二</span></div><div class="ry-tabpane"><p>选项卡:点击页签切换,双击页签改名,选中后在上下文条里增删、左右移动。</p></div><div class="ry-tabpane"><p>这是第二个面板的内容。</p></div></div>'
+    + '<div class="ry-bookmark"><a class="ry-bookmark-link" href="https://github.com/" target="_blank" rel="noopener"><span class="ry-bookmark-text"><span class="ry-bookmark-title">书签卡片:链接即卡片</span><span class="ry-bookmark-desc">斜杠菜单 /书签卡片 插入;对话框里点「获取信息」自动回填标题与简介(由适配器提供)。</span><span class="ry-bookmark-url">github.com</span></span></a></div>'
+    + '<ul class="ry-task"><li class="ry-task-item ry-task-done"><span class="ry-task-check">☑</span><div class="ry-task-body"><p>已完成任务</p></div></li><li class="ry-task-item"><span class="ry-task-check">☐</span><div class="ry-task-body"><p>待办任务</p></div></li></ul>'
+    + '<table style="width:100%;"><tbody><tr><td>把鼠标移到这一格</td><td>行左侧、单元格右上各有一个手柄</td><td>点手柄选中、拖动排序</td></tr><tr><td>R2C1</td><td>R2C2</td><td>R2C3</td></tr></tbody></table>'
+    + '<ol start="3" type="a" style="list-style-type: lower-alpha;"><li>列表样式:有序列表可选序号样式与起始编号</li><li>光标放进列表,点工具栏列表按钮旁的小箭头</li></ol>'
+    + '<ul class="ry-list-dash"><li>无序列表可选项目符号(实心圆 / 空心圆 / 方块 / 短横线)</li></ul>'
+    + '<blockquote class="ry-card ry-card-info"><p>高亮块:点击内部即可在上下文条中一键切换 信息 / 成功 / 警示 / 危险 四色。</p></blockquote>'
+    + '<p>行内状态胶囊:<span class="ry-status ry-status-info">进行中</span>(点击可五态切换),选中文字按 <kbd>`</kbd> 转行内代码、按 <kbd>(</kbd> 智能包裹,或在工具栏「自动排版」一键优化中英文空格。</p>'
+    + '<p>链接按 <b>Ctrl/⌘ + 点击</b>在新窗口打开;工具栏「预览」用的是随包构建的前台渲染器,看到的就是发布后的样子。</p>'
+    + '<p>公式:<span class="ry-math">\\(E=mc^2\\)</span>(点击或双击可编辑);脚注:一句话的出处可以放在这里<sup class="ry-fn">1</sup>(Ctrl+Alt+F 插入,上下文条可跳转、删除并自动重排编号)。</p>'
+    + '<pre class="ry-mermaid">graph TD\nA[开始] --> B{条件?}\nB -->|是| C[处理]\nB -->|否| D[结束]</pre>'
+    + '<pre class="brush:js;toolbar:false;theme:monokai;ry-code-wrap" title="greet.js">// 代码块:编辑时即有语法高亮,顶栏可切换语言、填文件名、开关自动换行;配色随主题重画\nfunction greet(name) {\n  return "你好, " + name + "!";\n}</pre>'
+    + '<div class="ry-footnotes"><p class="ry-fn-def"><sup class="ry-fn-label">1</sup> 脚注定义放在文末的脚注区;删除正文里的引用后,其余脚注会自动重排编号。</p></div>'
+});
+function setTheme(v) { inst.setTheme(v); }
+function setLocale(v) { inst.setLocale(v); }
+var out = document.getElementById('out');
+var sync = function () { out.value = inst.getContent(); };
+inst.on('contentChange', sync);
+sync();
 </script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 /**
  * 自由元素(文字 / 图形 / 连线 / 贴纸 / 图片)的模型小工具(v1.4.1)。纯函数,不碰 DOM。
  *
- * 元素存在图源码末尾的布局块里(layout.items),由 layout-core.js 的 renderItems 画进 g.lry-items;
+ * 元素存在图源码末尾的布局块里(layout.items),由 layout-core.js 的 renderItems 画进 g.ry-items;
  * 这里管的是:新元素的默认样子、id、克隆、缩放时矩形怎么变。鼠标交互在 diagram-canvas.js。
  *
  * 每个元素带 id(i1、i2…):选中 / 拖动 / 缩放都按 id 找,重渲染之后选中状态还在。

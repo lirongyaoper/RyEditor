@@ -19,11 +19,12 @@ import { parseFlow, serializeFlow, nextNodeId, SHAPES, EDGE_TYPES, FLOW_LABELS, 
 import { svgEl, nodeRect, labelRect, toCanvasPoint, mapFlowSvg, rectIn } from './svg-map.js';
 import { nodeRectOf } from './layout-core.js';
 import { getItem, itemBox } from './items.js';
+import { t } from '../i18n/index.js';
 
 /* 配色档(浅色底,默认主题的深色字可读);null = 主题默认 */
 const FILLS = [null, '#E8F1FF', '#FFF1DE', '#E6F7EC', '#FDE8EC', '#EFE9FF', '#EFF1F4'];
 /* 色块图标:fill 经解析白名单校验,这里再转义属性敏感字符兜底(2026-12-09 审计,防注入事件属性) */
-const swatch = (fill) => '<span class="lry-diagram-swatch' + (fill ? '' : ' lry-diagram-swatch-none') + '"' + (fill ? ' style="background:' + String(fill).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])) + '"' : '') + '></span>';
+const swatch = (fill) => '<span class="ry-diagram-swatch' + (fill ? '' : ' ry-diagram-swatch-none') + '"' + (fill ? ' style="background:' + String(fill).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])) + '"' : '') + '></span>';
 const r2 = (v) => Math.round(v * 100) / 100;
 
 export class FlowEditor extends DiagramCanvas {
@@ -49,11 +50,11 @@ export class FlowEditor extends DiagramCanvas {
     this.setupScene(svg, 'flow'); /* 认图 + 落布局(自由摆放的节点归位、连线重画) */
     this.placeSpawned();
     this.ov = this.newOverlay();
-    const base = svgEl('g', { class: 'lry-ov-static' }, this.ov);
-    this.dyn = svgEl('g', { class: 'lry-ov-dyn' }, this.ov);
+    const base = svgEl('g', { class: 'ry-ov-static' }, this.ov);
+    this.dyn = svgEl('g', { class: 'ry-ov-dyn' }, this.ov);
     /* 连线命中区:加宽的透明线叠在原连线上 */
     this.edgePaths.forEach((p, i) => {
-      if (p) svgEl('path', { d: p.getAttribute('d'), class: 'lry-ov-edgehit', 'data-edge': i }, base);
+      if (p) svgEl('path', { d: p.getAttribute('d'), class: 'ry-ov-edgehit', 'data-edge': i }, base);
     });
     this.ctx.onState({ empty: !this.model.nodes.length });
     this.refresh();
@@ -85,7 +86,7 @@ export class FlowEditor extends DiagramCanvas {
       const g = this.nodeEls[sel.ref];
       if (!g) { if (!this.pending) this.loseSelection(); }
       else {
-        this.box(this.dyn, nodeRect(g), 'lry-ov-selbox', 3);
+        this.box(this.dyn, nodeRect(g), 'ry-ov-selbox', 3);
         /* 选中节点的移动抓手:纵向图放左侧、横向图放上方,不和出入手柄(底 / 顶、右 / 左)打架 */
         const nd = this.scene && this.scene.byKey[sel.ref];
         if (nd && !this.editing) {
@@ -97,7 +98,7 @@ export class FlowEditor extends DiagramCanvas {
       const p = this.edgePaths[sel.index];
       if (!p) { if (!this.pending) this.loseSelection(); }
       else {
-        svgEl('path', { d: p.getAttribute('d'), class: 'lry-ov-edgesel', 'vector-effect': 'non-scaling-stroke' }, this.dyn);
+        svgEl('path', { d: p.getAttribute('d'), class: 'ry-ov-edgesel', 'vector-effect': 'non-scaling-stroke' }, this.dyn);
         const d = p.getAttribute('d');
         const nums = (String(d || '').match(/-?[\d.]+/g) || [0, 0, 0, 0]).map(Number);
         const ends = [
@@ -122,8 +123,8 @@ export class FlowEditor extends DiagramCanvas {
     const c = this.connect;
     if (c) {
       const end = c.targetEl ? nodeRect(c.targetEl) : null;
-      svgEl('line', { x1: c.x, y1: c.y, x2: end ? end.cx : c.pt.x, y2: end ? end.cy : c.pt.y, class: 'lry-ov-rubber', 'vector-effect': 'non-scaling-stroke', 'stroke-dasharray': (6 / this.k) + ' ' + (4 / this.k) }, this.dyn);
-      if (end) this.box(this.dyn, end, 'lry-ov-target', 3);
+      svgEl('line', { x1: c.x, y1: c.y, x2: end ? end.cx : c.pt.x, y2: end ? end.cy : c.pt.y, class: 'ry-ov-rubber', 'vector-effect': 'non-scaling-stroke', 'stroke-dasharray': (6 / this.k) + ' ' + (4 / this.k) }, this.dyn);
+      if (end) this.box(this.dyn, end, 'ry-ov-target', 3);
     }
     if (this.sel) this.placeTools();
     this.drawExtra(); /* 多选框、自由元素的手柄、框选矩形、工具的草稿(见 canvas-tools.js) */
@@ -152,7 +153,7 @@ export class FlowEditor extends DiagramCanvas {
 
   handleOver(e) {
     const t = e.target;
-    const h = t.closest && t.closest('.lry-ov-handle');
+    const h = t.closest && t.closest('.ry-ov-handle');
     if (h && h.getAttribute('data-ref')) { this.setHover(h.getAttribute('data-ref')); return; }
     const g = t.closest && t.closest('g.node');
     const id = g ? this.idOf(g) : null;
@@ -165,13 +166,13 @@ export class FlowEditor extends DiagramCanvas {
     const to = e.relatedTarget;
     /* 移到本节点的手柄上(手柄画在节点外侧)不算离开 */
     if (to && g.contains(to)) return;
-    if (to && to.closest && to.closest('.lry-ov-handle') && to.closest('.lry-ov-handle').getAttribute('data-ref') === this.idOf(g)) return;
+    if (to && to.closest && to.closest('.ry-ov-handle') && to.closest('.ry-ov-handle').getAttribute('data-ref') === this.idOf(g)) return;
     this.setHover(null);
   }
 
   pointerDown(e) {
     if (this.commonDown(e)) return; /* 工具条上的工具、自由元素、空白处框选(见 canvas-tools.js) */
-    const h = e.target.closest('.lry-ov-handle');
+    const h = e.target.closest('.ry-ov-handle');
     if (h) {
       e.preventDefault();
       const act = h.getAttribute('data-act');
@@ -182,7 +183,7 @@ export class FlowEditor extends DiagramCanvas {
       else if (act === 'move') { const nd = this.scene && this.scene.byKey[ref]; if (nd) this.dragNode(e, nd, { kind: 'node', ref }); }
       return;
     }
-    const hit = e.target.closest('.lry-ov-edgehit');
+    const hit = e.target.closest('.ry-ov-edgehit');
     if (hit) { this.select({ kind: 'edge', index: +hit.getAttribute('data-edge') }); return; }
     const li = this.edgeIndexAt(e.target); /* 点在连线文字上:同样选中这条连线 */
     if (li >= 0) { this.select({ kind: 'edge', index: li }); return; }
@@ -203,7 +204,7 @@ export class FlowEditor extends DiagramCanvas {
       if (id && this.model.byId[id]) this.editNode(this.model.byId[id]);
       return;
     }
-    const hit = e.target.closest('.lry-ov-edgehit');
+    const hit = e.target.closest('.ry-ov-edgehit');
     const li = this.edgeIndexAt(document.elementFromPoint(e.clientX, e.clientY)); /* 双击连线文字 */
     if (hit) this.editEdgeLabel(+hit.getAttribute('data-edge'));
     else if (li >= 0) this.editEdgeLabel(li);
@@ -293,11 +294,11 @@ export class FlowEditor extends DiagramCanvas {
   }
 
   link(a, b) {
-    if (a === b) { this.ctx.toast('不能连到节点自己'); return; }
+    if (a === b) { this.ctx.toast(t('不能连到节点自己')); return; }
     const ma = this.model.byId[a];
     const mb = this.model.byId[b];
     if (!ma || !mb) return;
-    if (this.model.edges.some((e) => e.from === a && e.to === b)) { this.ctx.toast('这两个节点之间已有连线'); return; }
+    if (this.model.edges.some((e) => e.from === a && e.to === b)) { this.ctx.toast(t('这两个节点之间已有连线')); return; }
     this.mutate('连线', (m) => { flowAddEdge(m, { from: a, to: b, type: 'arrow', label: '' }, ma, mb); });
     this.select({ kind: 'edge', index: this.model.edges.length - 1 });
   }
@@ -307,9 +308,9 @@ export class FlowEditor extends DiagramCanvas {
     if (!e) return;
     const from = end === 'from' ? target : e.from;
     const to = end === 'to' ? target : e.to;
-    if (from === to) { this.ctx.toast('不能连到节点自己'); return; }
+    if (from === to) { this.ctx.toast(t('不能连到节点自己')); return; }
     if (!this.model.byId[from] || !this.model.byId[to]) return;
-    if (this.model.edges.some((x, i) => i !== index && x.from === from && x.to === to)) { this.ctx.toast('这两个节点之间已有连线'); return; }
+    if (this.model.edges.some((x, i) => i !== index && x.from === from && x.to === to)) { this.ctx.toast(t('这两个节点之间已有连线')); return; }
     this.mutate('改接连线', (m) => { flowReconnect(m, index, from, to); });
   }
 
@@ -328,7 +329,7 @@ export class FlowEditor extends DiagramCanvas {
   shift(node, dir) {
     if (!node) return;
     const done = this.mutate('同层换序', (m) => { flowShift(m, node, dir); });
-    if (!done) this.ctx.toast(dir < 0 ? '已经在同层最上方' : '已经在同层最下方');
+    if (!done) this.ctx.toast(dir < 0 ? t('已经在同层最上方') : t('已经在同层最下方'));
   }
 
   setDirection(d) {
@@ -414,7 +415,7 @@ export class FlowEditor extends DiagramCanvas {
       if (!node) return null;
       const patch = (label, fn) => this.mutate(label, (mm) => { if (mm.byId[node.id]) fn(mm.byId[node.id]); });
       return [
-        { label: '添加下游', title: '添加下游节点并连线 (Tab)', icon: MINI.plus, onPick: () => this.addLinked(node.id, 'out') },
+        { label: '添加下游', title: '添加下游节点并连线 (Tab)', icon: MINI.plus, quick: true, onPick: () => this.addLinked(node.id, 'out') },
         { label: '改文字', title: '修改文字 (Enter 或双击)', icon: MINI.edit, onPick: () => this.editNode(node) },
         {
           key: 'shape', label: '形状', title: '切换形状', icon: MINI.shape[SHAPES[node.shape] ? node.shape : 'rect'],
@@ -426,7 +427,7 @@ export class FlowEditor extends DiagramCanvas {
         {
           key: 'fill', label: '配色', title: '节点底色', icon: swatch(node.fill),
           panel: FILLS.map((f) => ({
-            title: f ? '底色 ' + f : '主题默认', icon: swatch(f), active: (node.fill || null) === f,
+            title: f ? t('底色 {f}', {  f: f }) : '主题默认', icon: swatch(f), active: (node.fill || null) === f,
             onPick: () => patch('节点配色', (n) => { n.fill = f; })
           }))
         },
@@ -500,12 +501,12 @@ export class FlowEditor extends DiagramCanvas {
   /* 粘贴:节点换新 id,连线的两端跟着换;位置整体平移(贴到右键点的地方,或原位偏 24) */
   applyPaste(payload, at) {
     if (payload.kind !== 'flow') {
-      if (!(payload.items || []).length) { this.ctx.toast('只能粘贴到流程图画板(剪贴板里是' + ({ mind: '思维导图', class: '类图' }[payload.kind] || '别的') + ')'); return false; }
+      if (!(payload.items || []).length) { this.ctx.toast(t('只能粘贴到流程图画板(剪贴板里是{kind})', { kind: t(({ mind: '思维导图', class: '类图' }[payload.kind] || '别的')) })); return false; }
       const off = this.pasteOffset(payload, at);
       this.pasteItems(payload, off, null, null);
       this.repaintItems();
       this.commitLayout('粘贴', { norender: true });
-      this.ctx.toast('已粘贴 ' + this.countCopied(payload));
+      this.ctx.toast(t('已粘贴 {countCopied}', {  countCopied: this.countCopied(payload) }));
       return true;
     }
     const off = this.pasteOffset(payload, at);
@@ -531,7 +532,7 @@ export class FlowEditor extends DiagramCanvas {
     const sel = newIds.map((id) => ({ kind: 'node', ref: id })).concat(made.map((it) => ({ kind: 'item', ref: it.id })));
     this.selExtra = sel.slice(0, -1);
     this.sel = sel[sel.length - 1] || null;
-    this.ctx.toast('已粘贴 ' + this.countCopied(payload));
+    this.ctx.toast(t('已粘贴 {countCopied}', {  countCopied: this.countCopied(payload) }));
     return true;
   }
 

@@ -1,17 +1,32 @@
 # 适配器(Adapter)约定
 
-RyEditor 的所有服务端交互(上传/在线管理/远程抓图/AI/书签卡网页信息)都通过 adapter 对象注入。内置两个:`memory`(默认,demo 用)与 `createUrlAdapter` 工厂。本文定义自定义适配器的完整契约。
+RyEditor 的所有服务端交互(上传/在线管理/远程抓图/AI/书签卡网页信息)都通过 adapter 对象注入。内置三个:
 
-两种注入方式:全局 `LRYEditor.setAdapter(obj)`,或按实例 `LRYEditor.create({ adapter: obj })`(优先于全局)。拖入/粘贴上传、对话框上传、在线管理、图转存、粘贴外链图自动转存、lite 贴图、书签卡「获取信息」——**实例的每一个入口都走该实例自己的 adapter**;没传 `adapter` 的实例才用全局。
+- `memory`——图片转 dataURI 存在内存里,AI 是演示 mock;**开源构建的默认**,不接后端也能开箱即用
+- `createUrlAdapter(opts)`——对接"按地址访问"的通用后端(端点前缀、CSRF 头、字段名都可配)
+- `createRyphpAdapter(opts)`——对接 RyPHP 宿主:接口都在附件模块下,地址取页面注入的 `window.RY_EDITOR_SERVER`(模块目录可在后台改名,所以不写死)
+
+本文定义适配器的完整契约。TypeScript 接口见 `types/index.d.ts` 的 `EditorAdapter` / `UrlAdapterOptions` / `RyphpAdapterOptions`。
+
+## 取哪个适配器
+
+优先级:**实例配置 `create({ adapter })` > 全局 `RyEditor.setAdapter(obj)` > 默认**。`adapter` 可以传对象,也可以写内置名字 `'memory'` / `'ryphp'`。
+
+默认值这样定(2.0 起,站内与开源是同一份源码,只差这里的编译期常量):
+
+1. 页面注入了 `window.RY_EDITOR_SERVER`(附件模块的根相对地址,如 `/attachment`)——用 RyPHP 适配器,两个构建版本都一样(把开源包嵌进 RyPHP 类宿主时省掉一次 `setAdapter`);
+2. 没注入:开源构建(本仓库、npm 包)用内存适配器;站内构建仍是 RyPHP 适配器,只是基址没注入时用到上传 / AI 才明确报错——不能悄悄回落到把图片存成 `data:` 地址的内存适配器。
+
+拖入/粘贴上传、对话框上传、在线管理、图转存、粘贴外链图自动转存、lite 贴图、书签卡「获取信息」、AI 面板与内联 AI 改写——**实例的每一个入口都走该实例自己的 adapter**;没传 `adapter` 的实例才用全局。
 
 ## 方法总表
 
 | 方法 | 必需 | 签名 | 返回 |
 |---|---|---|---|
-| upload | ✓ | `(file: File, onProgress?: (pct)=>void, extra: {filetype, module}) => Promise<UploadResult>` | `{ url, title?, size?, filetype? }` |
-| list | ✓ | `(filetype: 1\|2, start: number) => Promise<ListResult>` | `{ list: [{url, title?, mtime?}], total }` |
-| catch | ✓ | `(sources: string[]) => Promise<CatchResult>` | `{ state: 'SUCCESS'\|'ERROR', list: [{state, url?, source}] }` |
-| ai | ✓ | `(messages, {signal?, onDelta?}) => Promise<string>` | 模型完整文本;`onDelta(delta)` 可接收流式增量 |
+| upload | ✓ | `(file: File, onProgress?: (pct)=>void, extra: {filetype, module, signal?}) => Promise<UploadResult>` | `{ url, title?, size?, filetype? }` |
+| list | ✓ | `(filetype: 1\|2, start: number, signal?) => Promise<ListResult>` | `{ list: [{url, title?, mtime?}], total }` |
+| catch | ✓ | `(sources: string[], signal?) => Promise<CatchResult>` | `{ state: 'SUCCESS'\|'ERROR', list: [{state, url?, source}] }` |
+| ai | ✓ | `(messages, {signal?, onDelta?, onChunk?}) => Promise<string>` | 模型完整文本;`onDelta(delta)` 可接收流式增量;`onChunk()` 每收到一批字节通知一次 |
 | uploadChunk | 可选 | `(file, {filetype, module, onProgress, signal?}) => Promise<UploadResult>` | 同 upload;`createUrlAdapter` 显式配置 `chunkUrl` 或 `chunked:true` 后,>5MB 文件自动走 init/part/finish |
 | bookmarkMeta | 可选 | `(url: string, signal?) => Promise<{url, title, desc, icon}>` | 书签卡对话框点「获取信息」时调用;不提供时对话框明确提示手动填写 |
 | autoCatchRemote | 可选属性 | `true` / `false`(非方法) | 为 `true` 时启用「粘贴外链图自动转存」;不声明 = 不启用 |
@@ -54,9 +69,10 @@ RyEditor 的所有服务端交互(上传/在线管理/远程抓图/AI/书签卡�
 ### ai(messages, options)
 
 - 入参为 OpenAI 兼容消息数组;返回模型完整文本
-- `options.signal`:取消请求(关闭 AI 面板时会 abort)
+- `options.signal`:取消请求(关闭 AI 面板、停止内联 AI 改写时会 abort)
 - `options.onDelta(delta)`:流式增量回调;不实现时适配器可在完成后一次性返回完整字符串
-- 流式:内部消费 SSE(参考 `createUrlAdapter` 中 aiUrl 实现,支持 OpenAI `delta.content` 与 `{type:'data'}` 两种帧,并正确处理跨网络包的半包)。v1.10.2 起按 SSE 规范解析:事件之间以空行分隔,同一事件的多行 `data:` 拼成一个载荷,注释行与 `event:` / `id:` / `retry:` 忽略;流在最后一个事件后没打空行就结束,这个事件照样处理;解析不出 JSON 的载荷当纯文本增量;`{type:'error'}` 的载荷按失败处理;HTTP 200 但响应体里一个 `data:` 行都没有(网关直接回一段 JSON / 纯文本)时,把整个响应体当内容。**端点需要在事件之间留空行**(OpenAI 兼容端点都是这样;此前事件之间只隔一个换行也能解析,现在会被当成同一事件的多行 data)。自己实现流式的适配器不受影响:`onDelta` 给什么就上屏什么
+- `options.onChunk()`:每收到一批字节通知一次(面板用它判断"服务端开始回了",内联 AI 改写用它喂空转看门狗)
+- 流式:内部消费 SSE(解析在 `src/ai/sse.js` 的 `readSseStream`,`createUrlAdapter` 与 RyPHP 适配器共用;支持 OpenAI `delta.content` 与 `{type:'data'}` 两种帧,并正确处理跨网络包的半包)。v1.10.2 起按 SSE 规范解析:事件之间以空行分隔,同一事件的多行 `data:` 拼成一个载荷,注释行与 `event:` / `id:` / `retry:` 忽略;流在最后一个事件后没打空行就结束,这个事件照样处理;解析不出 JSON 的载荷当纯文本增量;`{type:'error'}` 的载荷按失败处理;HTTP 200 但响应体里一个 `data:` 行都没有(网关直接回一段 JSON / 纯文本)时,把整个响应体当内容。**端点需要在事件之间留空行**(OpenAI 兼容端点都是这样;此前事件之间只隔一个换行也能解析,现在会被当成同一事件的多行 data)。自己实现流式的适配器不受影响:`onDelta` 给什么就上屏什么
 - AI 面板对输出做 mermaid 头部识别(可跳过前置 `%%` 指令/注释)自动转为画板块
 - 结果的插入方式按内容判定:含 Markdown 结构(标题/列表/代码围栏,含 ```` ```mermaid ```` 围栏)的结果转为富文本块插入;纯文本按文本插入,其中的 `<div>` 之类不会被当成标签
 
@@ -80,13 +96,13 @@ RyEditor 的所有服务端交互(上传/在线管理/远程抓图/AI/书签卡�
 ## createUrlAdapter 配置项
 
 ```js
-LRYEditor.createUrlAdapter({
+RyEditor.createUrlAdapter({
   base: '/api/editor',     // 端点前缀:拼 /upload /list /catch
   suffix: '',              // 路径式端点的后缀,如 '.html' → /attachment/api/upload.html
   listUrl: '',             // 显式覆盖(可省)
   catchUrl: '',           // 显式覆盖(可省)
   aiUrl: '',               // AI SSE 端点(OpenAI 兼容)
-  bookmarkMetaUrl: '',     // 书签卡「获取信息」端点(POST 表单 url);也可用页面全局 LRY_BOOKMARK_META_API 指定
+  bookmarkMetaUrl: '',     // 书签卡「获取信息」端点(POST 表单 url);也可用页面全局 RY_BOOKMARK_META_API 指定
   autoCatchRemote: true,   // 粘贴外链图时自动走 catch 转存(默认开;后端没做抓取就关掉)
   chunkUrl: '',            // 分片端点(显式配置后启用 uploadChunk)
   chunked: false,          // 或 true:使用 base + /upload_chunk
@@ -122,3 +138,13 @@ async uploadChunk(file, { onProgress }) {
   return (await r.json()).data;
 }
 ```
+
+## createRyphpAdapter(内置,对接 RyPHP)
+
+接口都在页头注入的附件模块根地址 `window.RY_EDITOR_SERVER` 下(每次发请求时现取,模块目录改名后刷新页面即可):上传 `<附件模块>/api/upload.html`、分片 `api/upload_chunk.html`(init / part / finish 三段式,5MB 一片,串行 + 单片重试 3 次)、在线管理 `editor/list.html`、转存外链图 `editor/catch.html`、AI `editor/ai.html`(SSE)、书签信息 `editor/meta.html`。鉴权用登录态 + CSRF(请求头 `X-CSRF-TOKEN` 与表单字段 `lry_csrf_token` 各带一份,令牌取 `window.LRY_CSRF_TOKEN` 或 `window.lry_csrf_token`)。
+
+`createRyphpAdapter({ server, api, bookmarkMetaUrl, csrfToken })` 可逐项覆盖(测试 / 特殊部署用);`window.RY_EDITOR_API`(参数式入口的基址,形如 `index.php?m=…&c=…`)可覆写上传两个接口的地址。没有注入基址时直接报错,不回落到任何默认目录。
+
+## 出错时怎么提示
+
+适配器的方法抛出 `Error` 时,编辑器用提示条展示 `e.message`(抛的不是 `Error` 对象——比如 `throw '字符串'`——则只提示「操作失败」);界面语言切到英文后,内置适配器自己的报错文案跟着走,自定义适配器给的是哪种语言就显示哪种。上传结果的 `url` 过不了编辑器地址白名单时(见上「upload」一节),对应的插入命令返回 `false`、文档不变。

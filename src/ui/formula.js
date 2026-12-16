@@ -10,9 +10,11 @@
  */
 import { h, dialog, toast, field } from './dom.js';
 import { katexReady, loadKatex, MAX_TEX_CHARS } from './katex.js';
+import { renderKatex } from '../render-kernel/math.js';
 import { MATH_TYPES } from './math-nodeview.js';
 import { isBlankParagraph, slotRange, settleAfterBlock } from './insert-slot.js';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
+import { t, T, setText, asT } from '../i18n/index.js';
 
 /* 符号面板:label=按钮显示,tex=写入源码(首个 {} 为待填位:有选区时填入选区,否则选中待替换),
    title=悬停说明 */
@@ -88,12 +90,12 @@ export function applyMath(ed, tex, block, editing, placement) {
   let result = null;
   ed.chain().focus().command(({ tr }) => {
     const nodes = tr.doc.type.schema.nodes;
-    const fresh = nodes[wantBlock ? 'lryMathBlock' : 'lryMathInline'].create({ tex });
+    const fresh = nodes[wantBlock ? 'ryMathBlock' : 'ryMathInline'].create({ tex });
     /* 编辑位置越界/目标已不在 一律按新插入处理 */
     const cur = editing ? safeNodeAt(tr.doc, editing.pos) : null;
     if (cur && MATH_TYPES.includes(cur.type.name)) {
       const pos = editing.pos;
-      if ((cur.type.name === 'lryMathBlock') === wantBlock) {
+      if ((cur.type.name === 'ryMathBlock') === wantBlock) {
         /* 同形态:只改属性。被选中的节点被替换后 PM 会把节点选区降级成光标,须显式恢复 */
         tr.setNodeMarkup(pos, undefined, { tex });
         tr.setSelection(NodeSelection.create(tr.doc, pos));
@@ -149,7 +151,7 @@ export function applyMath(ed, tex, block, editing, placement) {
       const $from = tr.doc.resolve(from);
       if ($from.parent.type.spec.code) {
         /* 代码块内:行内公式放不进去;块级公式落到代码块之后,不拆散代码 */
-        if (!wantBlock) { toast('代码块内不能插入行内公式', 'error'); return false; }
+        if (!wantBlock) { toast(t('代码块内不能插入行内公式'), 'error'); return false; }
         from = to = $from.after($from.depth);
       } else if (wantBlock && tr.selection.empty && isBlankParagraph($from.parent)) {
         /* 空段落里插块级公式:占据这一段(直接插入会把空段落从中间断开,上方留一个空行) */
@@ -171,7 +173,7 @@ export function applyMath(ed, tex, block, editing, placement) {
 export function setMathForm(ed, block) {
   const sel = ed.state.selection;
   if (!(sel instanceof NodeSelection) || MATH_TYPES.indexOf(sel.node.type.name) < 0) return false;
-  if ((sel.node.type.name === 'lryMathBlock') === !!block) return false;
+  if ((sel.node.type.name === 'ryMathBlock') === !!block) return false;
   return applyMath(ed, sel.node.attrs.tex, block, { pos: sel.from, node: sel.node }) !== null;
 }
 
@@ -184,7 +186,7 @@ export function selectedMath(ed) {
 
 /**
  * 打开公式对话框。
- * @param {object} target  LRYEditor 实例或 Tiptap Editor
+ * @param {object} target  RyEditor 实例或 Tiptap Editor
  * @param {{mode?:'inline'|'block', blockPos?:number}} [opts]  初始形式;blockPos=行柄入口的锚块位置
  */
 export function openFormulaDialog(target, opts) {
@@ -193,48 +195,47 @@ export function openFormulaDialog(target, opts) {
   /* 带锚块位置的行柄入口永远是"新插入":上一个公式编辑后仍处于选中态,不能因此把它当成编辑对象 */
   const editing = opts.blockPos === undefined ? selectedMath(ed) : null;
 
-  const ta = h('textarea', { class: 'lry-input lry-formula-src', rows: 4, spellcheck: 'false',
-    placeholder: '输入 LaTeX,如 E=mc^2、\\frac{a}{b}、\\sum_{i=1}^n i' });
+  const ta = h('textarea', { class: 'ry-input ry-formula-src', rows: 4, spellcheck: 'false',
+    placeholder: T('输入 LaTeX,如 E=mc^2、\\frac{a}{b}、\\sum_{i=1}^n i') });
   ta.value = editing ? editing.node.attrs.tex : '';
-  let block = editing ? editing.node.type.name === 'lryMathBlock' : opts.mode !== 'inline';
+  let block = editing ? editing.node.type.name === 'ryMathBlock' : opts.mode !== 'inline';
 
-  const preview = h('div', { class: 'lry-formula-preview' });
+  const preview = h('div', { class: 'ry-formula-preview' });
   let renderSeq = 0;
   const render = () => {
     const seq = ++renderSeq;
     const tex = ta.value.trim();
-    if (!tex) { preview.classList.remove('lry-formula-error'); preview.innerHTML = '<span class="lry-formula-empty">实时预览——输入 LaTeX 或点下方符号</span>'; return; }
+    if (!tex) { preview.classList.remove('ry-formula-error'); setText(preview, 'innerHTML', T('<span class="ry-formula-empty">实时预览——输入 LaTeX 或点下方符号</span>')); return; }
     if (!katexReady()) {
-      preview.classList.remove('lry-formula-error');
-      preview.textContent = '正在加载公式引擎…';
+      preview.classList.remove('ry-formula-error');
+      setText(preview, 'textContent', T('正在加载公式引擎…'));
       loadKatex().then(() => { if (seq === renderSeq) render(); })
-        .catch(() => { if (seq === renderSeq) { preview.textContent = '公式引擎加载失败,无法预览(不影响插入)'; preview.classList.add('lry-formula-error'); } });
+        .catch(() => { if (seq === renderSeq) { setText(preview, 'textContent', T('公式引擎加载失败,无法预览(不影响插入)')); preview.classList.add('ry-formula-error'); } });
       return;
     }
     /* 超长源码不交给 KaTeX(见 katex.js 的 MAX_TEX_CHARS);确定时同样拦下 */
     if (tex.length > MAX_TEX_CHARS) {
-      preview.textContent = '公式源码超过 ' + MAX_TEX_CHARS + ' 个字符,无法渲染——请检查是否误粘贴了大段文字';
-      preview.classList.add('lry-formula-error');
+      setText(preview, 'textContent', t('公式源码超过 {MAX_TEX_CHARS} 个字符,无法渲染——请检查是否误粘贴了大段文字', {  MAX_TEX_CHARS: MAX_TEX_CHARS }));
+      preview.classList.add('ry-formula-error');
       return;
     }
     try {
       preview.innerHTML = '';
       const span = document.createElement('span');
-      /* maxSize / maxExpand 与公式 NodeView、服务端渲染三处对齐(2026-12-09 晚复审):
-         对话框预览是同一份用户输入的第三个渲染口,此前唯独这里没封顶——\rule{99999999em} 把页面撑到数千万像素 */
-      window.katex.render(tex, span, { throwOnError: true, displayMode: block, output: 'html', maxSize: 50, maxExpand: 500 });
+      /* 与公式 NodeView、前台渲染器同一个渲染入口(render-kernel/math.js):同一套安全上限与 KaTeX 选项 */
+      span.innerHTML = renderKatex(tex, { display: block, output: 'html', throwOnError: true });
       preview.appendChild(span);
-      preview.classList.remove('lry-formula-error');
+      preview.classList.remove('ry-formula-error');
     } catch (e) {
-      preview.textContent = '公式有误:' + e.message;
-      preview.classList.add('lry-formula-error');
+      setText(preview, 'textContent', t('公式有误:{message}', {  message: e.message }));
+      preview.classList.add('ry-formula-error');
     }
   };
 
   /* 形式:行内 / 块级 分段开关 */
-  const segInline = h('button', { type: 'button', class: 'lry-seg-btn', onclick: () => setForm(false) }, '行内公式');
-  const segBlock = h('button', { type: 'button', class: 'lry-seg-btn', onclick: () => setForm(true) }, '块级公式');
-  const setForm = (b) => { block = b; segInline.classList.toggle('lry-seg-on', !b); segBlock.classList.toggle('lry-seg-on', b); render(); };
+  const segInline = h('button', { type: 'button', class: 'ry-seg-btn', onclick: () => setForm(false) }, T('行内公式'));
+  const segBlock = h('button', { type: 'button', class: 'ry-seg-btn', onclick: () => setForm(true) }, T('块级公式'));
+  const setForm = (b) => { block = b; segInline.classList.toggle('ry-seg-on', !b); segBlock.classList.toggle('ry-seg-on', b); render(); };
   setForm(block);
 
   /* 符号面板:点选写入源码;按下不抢焦点,保住输入框的光标/选区。
@@ -243,7 +244,7 @@ export function openFormulaDialog(target, opts) {
     const s = ta.selectionStart, e = ta.selectionEnd;
     const picked = s !== e ? ta.value.slice(s, e) : '';
     let out = tex;
-    if (picked && out.indexOf('{}') >= 0) out = out.replace('{}', '{' + picked + '}'); /* 选区内容填进花括号里 */
+    if (picked && out.indexOf('{}') >= 0) out = out.replace('{}', () => '{' + picked + '}'); /* 选区内容填进花括号里(函数形式:选区里的 $& / $' 不当替换指令展开) */
     const hole = out.indexOf('{}');
     ta.setRangeText(out, s, e, 'end');
     const caret = !picked && hole >= 0 ? s + hole + 1 : s + out.length;
@@ -251,22 +252,22 @@ export function openFormulaDialog(target, opts) {
     ta.focus();
     render();
   };
-  const tabs = h('div', { class: 'lry-tabs lry-formula-tabs' });
-  const grid = h('div', { class: 'lry-formula-grid' });
+  const tabs = h('div', { class: 'ry-tabs ry-formula-tabs' });
+  const grid = h('div', { class: 'ry-formula-grid' });
   let tabIdx = 0;
   const drawPalette = () => {
-    [...tabs.children].forEach((c, i) => c.classList.toggle('lry-tab-active', i === tabIdx));
+    [...tabs.children].forEach((c, i) => c.classList.toggle('ry-tab-active', i === tabIdx));
     grid.textContent = '';
     PALETTE[tabIdx][1].forEach((sym) => {
       grid.appendChild(h('button', {
-        type: 'button', class: 'lry-formula-sym', title: sym.title,
+        type: 'button', class: 'ry-formula-sym', title: asT(sym.title),
         onmousedown: (ev) => ev.preventDefault(),
         onclick: () => pick(sym.tex)
-      }, sym.label));
+      }, asT(sym.label)));
     });
   };
   PALETTE.forEach(([name], i) => {
-    tabs.appendChild(h('button', { type: 'button', class: 'lry-tab', onclick: () => { tabIdx = i; drawPalette(); } }, name));
+    tabs.appendChild(h('button', { type: 'button', class: 'ry-tab', onclick: () => { tabIdx = i; drawPalette(); } }, asT(name)));
   });
   drawPalette();
   ta.addEventListener('input', render);
@@ -276,8 +277,8 @@ export function openFormulaDialog(target, opts) {
 
   const confirm = () => {
     const tex = ta.value.trim();
-    if (!tex) { toast('请输入公式', 'error'); return false; }
-    if (tex.length > MAX_TEX_CHARS) { toast('公式源码超过 ' + MAX_TEX_CHARS + ' 个字符,请检查是否误粘贴了大段文字', 'error'); return false; }
+    if (!tex) { toast(t('请输入公式'), 'error'); return false; }
+    if (tex.length > MAX_TEX_CHARS) { toast(t('公式源码超过 {MAX_TEX_CHARS} 个字符,请检查是否误粘贴了大段文字', {  MAX_TEX_CHARS: MAX_TEX_CHARS }), 'error'); return false; }
     /* 命令被拒时保持打开、LaTeX 不丢(2026-12-08 审计):此前无论如何都关——光标在代码块里选"行内公式",
        提示"代码块内不能插入行内公式"的同时对话框没了,刚敲的公式跟着没了 */
     const applied = applyMath(ed, tex, block, editing, opts.blockPos === undefined ? null : { blockPos: opts.blockPos });
@@ -287,16 +288,16 @@ export function openFormulaDialog(target, opts) {
     return true;
   };
   const api = dialog({
-    owner: ed.lryInst || null,
+    owner: ed.ryInst || null,
     title: editing ? '编辑公式' : '插入公式', width: '560px',
-    body: h('div', { class: 'lry-formula' },
-      field('LaTeX 源码', ta),
-      h('div', { class: 'lry-formula-palette' }, tabs, grid),
-      h('div', { class: 'lry-field' },
-        h('span', { class: 'lry-field-label' }, '形式'),
-        h('div', { class: 'lry-seg' }, segInline, segBlock)),
-      field('预览', preview),
-      h('div', { class: 'lry-tip' }, 'Ctrl / ⌘ + Enter 确认;发布后与预览一致。常用:上下标 ^ _ 、分式 \\frac{}{}、根式 \\sqrt{}')),
+    body: h('div', { class: 'ry-formula' },
+      field(T('LaTeX 源码'), ta),
+      h('div', { class: 'ry-formula-palette' }, tabs, grid),
+      h('div', { class: 'ry-field' },
+        h('span', { class: 'ry-field-label' }, T('形式')),
+        h('div', { class: 'ry-seg' }, segInline, segBlock)),
+      field(T('预览'), preview),
+      h('div', { class: 'ry-tip' }, T('Ctrl / ⌘ + Enter 确认;发布后与预览一致。常用:上下标 ^ _ 、分式 \\frac{}{}、根式 \\sqrt{}'))),
     okText: editing ? '更新' : '插入',
     onOk() { return confirm(); }
   });

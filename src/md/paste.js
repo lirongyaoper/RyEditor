@@ -9,6 +9,7 @@ import { leaveCodeBlock } from '../ui/insert-slot.js';
 import { toast } from '../ui/dom.js';
 import { ensureShowdown, safeMdToHtml, normalizeYuqueHtml } from './ensure.js';
 import { PASTE_KIND } from './paste-meta.js';
+import { t } from '../i18n/index.js';
 
 /* 以常见命令开头 / 像代码或配置的行(2026-12-08 审计新增,供下面两条判定用) */
 const CMD_LINE = /^\s*(?:\$\s*)?(?:sudo\s+)?(?:pip\d?|npm|npx|pnpm|yarn|python\d?|node|php|java|git|curl|wget|apt(?:-get)?|yum|dnf|brew|docker|systemctl|service|mysql|cd|ls|cp|mv|rm|mkdir|touch|chmod|chown|echo|export|cat|grep|sed|awk|tar|zip|unzip|ssh|scp|make|cmake|cargo|go|gcc|g\+\+|composer)\s/;
@@ -95,7 +96,7 @@ export async function insertMarkdownText(inst, text) {
     out = safeMdToHtml(text);
   } catch (e) { out = null; }
   if (out === null) {
-    console.warn('[lry-editor] Markdown 转换失败,回退原文', text.slice(0, 80));
+    console.warn('[ry-editor] Markdown 转换失败,回退原文', text.slice(0, 80));
     inst.editor.chain().command(leaveCodeBlock).insertContent(text).run();
     return false;
   }
@@ -152,7 +153,7 @@ function badRate(text) {
  * 不合法再看是不是 UTF-16(隔一个字节就是 0),最后按 GBK 解——解出来乱码率仍超过 2% 的报错,不插乱码。
  */
 export async function readMarkdownFile(file) {
-  if (file.size && file.size > MAX_MD_FILE_BYTES) throw new Error('文件超过 ' + Math.round(MAX_MD_FILE_BYTES / 1048576) + 'MB,过大文件请拆分后导入');
+  if (file.size && file.size > MAX_MD_FILE_BYTES) throw new Error(t('文件超过 {round}MB,过大文件请拆分后导入', {  round: Math.round(MAX_MD_FILE_BYTES / 1048576) }));
   const buf = new Uint8Array(await readBuffer(file));
   let label = 'utf-8', strip = 0;
   if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) strip = 3;
@@ -181,7 +182,7 @@ export async function readMarkdownFile(file) {
   if (text === null) text = '';
   if (badRate(text) > 0.02) throw new Error('无法识别文件编码(不是 UTF-8 / UTF-16 / GBK),请另存为 UTF-8 后再导入');
   const run = longestPunctRun(text);
-  if (run) throw new Error('文件里有连续 ' + run.count + ' 个相同的标点"' + run.ch + '",不像正常的 Markdown,已停止导入');
+  if (run) throw new Error(t('文件里有连续 {count} 个相同的标点"{ch}",不像正常的 Markdown,已停止导入', {  count: run.count,  ch: run.ch }));
   return text.replace(/^\uFEFF/, '');
 }
 
@@ -195,7 +196,7 @@ export async function importMarkdownFile(inst, file) {
   } catch (e) {
     if (inst.editor.isDestroyed) return false;
     /* 读不进来要有提示(2026-12-12 第 6 轮审计):此前只把文件名当文字插进去,原因一句不说 */
-    toast('导入 ' + file.name + ' 失败:' + e.message, 'error');
+    toast(t('导入 {name} 失败:{message}', {  name: file.name,  message: e.message }), 'error');
     inst.editor.chain().insertContent(file.name).run();
     return false;
   }
@@ -373,7 +374,7 @@ export function handleMarkdownPaste(inst, event, clipboardData) {
 
   event.preventDefault();
   insertMarkdownText(inst, text).catch((e) => {
-    console.warn('[lry-editor] markdown 粘贴转换失败,回退原文', e);
+    console.warn('[ry-editor] markdown 粘贴转换失败,回退原文', e);
     inst.editor.chain().insertContent(text).run();
   });
   return true;

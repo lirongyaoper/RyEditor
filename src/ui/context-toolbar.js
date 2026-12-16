@@ -18,6 +18,7 @@ import { CellSelection } from '@tiptap/pm/tables';
 import { h, dialog, field, textField, toast, fixedTopInset, copyText } from './dom.js';
 import { ICONS } from './icons.js';
 import { DIALOGS, openImageDialog } from './dialogs.js';
+import { CALLOUT_TYPES, ALERT_TO_CARD, STATUS_PRESETS } from '../contract/rules.js';
 import { openColorPanel } from './color.js';
 import { setCellBackground } from './table-ops.js';
 import { uploadFile } from '../upload.js';
@@ -26,6 +27,8 @@ import { openFormulaDialog, setMathForm } from './formula.js';
 import { openBookmarkDialog, openRenameTabDialog } from './block-dialogs.js';
 import { findTabsAt } from '../extensions/tabs.js';
 import { footnoteContextAt, jumpToFootnoteDef, jumpToFootnoteRef, removeFootnoteAndRenumber, fnN } from './footnote.js';
+import { t, T, asT } from '../i18n/index.js';
+import { paintTheme } from './theme.js';
 
 /* ---------------- 判定(纯函数) ---------------- */
 
@@ -67,14 +70,9 @@ function tablePosOf($from) {
   return null;
 }
 
-/* 语雀高亮块(lry-card-*)与 GitHub 提示块(lry-alert-*)的识别与切换(v1.6.0) */
-export const CALLOUT_TYPES = [
-  { key: 'info', label: '信息', color: '#0969DA' },
-  { key: 'success', label: '成功', color: '#1A7F37' },
-  { key: 'warning', label: '警示', color: '#BF8700' },
-  { key: 'danger', label: '危险', color: '#CF222E' }
-];
-const ALERT_TO_CARD = { note: 'info', tip: 'success', important: 'info', warning: 'warning', caution: 'danger' };
+/* 语雀高亮块(ry-card-*)与 GitHub 提示块(ry-alert-*)的识别与切换(v1.6.0)。
+   类型枚举、默认文案与配色的唯一事实源在 contract/rules.js,这里保持原导出名 */
+export { CALLOUT_TYPES, STATUS_PRESETS };
 
 export function findCalloutAt($from) {
   if (!$from) return null;
@@ -82,9 +80,9 @@ export function findCalloutAt($from) {
     const n = $from.node(d);
     if (n.type.name !== 'blockquote') continue;
     const cls = (n.attrs && n.attrs.cls) || '';
-    const cm = /\blry-card-(info|success|warning|danger)\b/.exec(cls);
+    const cm = /\bry-card-(info|success|warning|danger)\b/.exec(cls);
     if (cm) return { pos: $from.before(d), cls, kind: cm[1], isAlert: false };
-    const am = /\blry-alert-(note|tip|important|warning|caution)\b/.exec(cls);
+    const am = /\bry-alert-(note|tip|important|warning|caution)\b/.exec(cls);
     if (am) return { pos: $from.before(d), cls, kind: ALERT_TO_CARD[am[1]] || 'info', isAlert: true };
   }
   return null;
@@ -101,29 +99,22 @@ function nodeOfTypeAt(ed, pos, typeName) {
 export function setCalloutType(ed, pos, kind) {
   const node = nodeOfTypeAt(ed, pos, 'blockquote');
   if (!node) return false;
-  /* 只换样式记号(lry-card-* / lry-alert-*),其余类原样保留(2026-12-09 晚复审):存量内容的高亮块上
+  /* 只换样式记号(ry-card-* / ry-alert-*),其余类原样保留(2026-12-09 晚复审):存量内容的高亮块上
      常带着 theme-dark 之类的主题类,此前整串覆盖,在上下文条里切一下样式主题类就丢了 */
-  const kept = String(node.attrs.cls || '').split(/\s+/).filter((c) => c && !/^(?:lry-card|lry-alert)(?:-|$)/.test(c));
-  const cls = kind ? ['lry-card', 'lry-card-' + kind].concat(kept).join(' ') : (kept.join(' ') || null);
+  const kept = String(node.attrs.cls || '').split(/\s+/).filter((c) => c && !/^(?:ry-card|ry-alert)(?:-|$)/.test(c));
+  const cls = kind ? ['ry-card', 'ry-card-' + kind].concat(kept).join(' ') : (kept.join(' ') || null);
   ed.view.dispatch(ed.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, cls }));
   return true;
 }
 
-/* 行内状态胶囊(span.lry-status-*)的识别与 5 态切换(v1.6.0) */
-export const STATUS_PRESETS = [
-  { key: 'info', label: '进行中', color: '#1a66d6' },
-  { key: 'ok', label: '已完成', color: '#1ab394' },
-  { key: 'warn', label: '待办', color: '#d46b08' },
-  { key: 'err', label: '失败', color: '#cf1322' },
-  { key: 'done', label: '已归档', color: '#6b7280' }
-];
+/* 行内状态胶囊(span.ry-status-*)的识别与 5 态切换(v1.6.0) */
 const STATUS_DEFAULT_LABELS = new Set(STATUS_PRESETS.map((s) => s.label));
 
 export function findStatusAt($from) {
   if (!$from) return null;
   for (let d = $from.depth; d > 0; d--) {
     const n = $from.node(d);
-    if (n.type.name === 'lryStatus') {
+    if (n.type.name === 'ryStatus') {
       return { pos: $from.before(d), type: (n.attrs && n.attrs.type) || 'info', text: n.textContent || '' };
     }
   }
@@ -133,7 +124,7 @@ export function findStatusAt($from) {
 export function setStatusType(ed, pos, newType) {
   const preset = STATUS_PRESETS.find((s) => s.key === newType);
   if (!preset) return false;
-  const node = nodeOfTypeAt(ed, pos, 'lryStatus');
+  const node = nodeOfTypeAt(ed, pos, 'ryStatus');
   if (!node) return false;
   const tr = ed.state.tr;
   tr.setNodeMarkup(pos, undefined, { ...node.attrs, type: preset.key });
@@ -160,8 +151,8 @@ export function resolveContext(ed) {
     const name = selection.node.type.name;
     if (name === 'image') return { type: 'image', pos: selection.from };
     if (MATH_TYPES.indexOf(name) >= 0) return { type: 'math', pos: selection.from };
-    if (name === 'lryBookmark') return { type: 'bookmark', pos: selection.from, href: selection.node.attrs.href || '' };
-    if (name === 'lryFnSup') return { type: 'footnote', kind: 'ref', n: fnN(selection.node.attrs), pos: selection.from };
+    if (name === 'ryBookmark') return { type: 'bookmark', pos: selection.from, href: selection.node.attrs.href || '' };
+    if (name === 'ryFnSup') return { type: 'footnote', kind: 'ref', n: fnN(selection.node.attrs), pos: selection.from };
     return null;
   }
   if (selection.empty) {
@@ -186,24 +177,32 @@ export function resolveContext(ed) {
 }
 
 /** 编辑器内大图灯箱预览(WP4):Esc / 点击遮罩 / 右上角关闭 */
-export function openImagePreview(src, caption) {
+export function openImagePreview(src, caption, inst) {
   if (!src) return null;
-  const overlay = h('div', { class: 'lry-lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': '图片预览' });
+  const overlay = h('div', { class: 'ry-lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': T('图片预览') });
+  const prevFocus = document.activeElement;   /* 无障碍(2026-12-15):关掉预览后焦点回到原来的地方 */
   const close = () => {
     document.removeEventListener('keydown', onKey, true);
+    if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') setTimeout(() => { try { prevFocus.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 0);
     if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
   };
-  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
-  const closeBtn = h('button', { type: 'button', class: 'lry-lightbox-close', 'aria-label': '关闭预览', title: '关闭 (Esc)', onclick: close }, '×');
-  const img = h('img', { src, alt: caption || '', class: 'lry-lightbox-img' });
-  const inner = h('div', { class: 'lry-lightbox-box' },
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+    /* 预览里只有「关闭」一个能落焦点的地方:Tab 留在它上面,不跑到被盖住的页面上 */
+    if (e.key === 'Tab') { e.preventDefault(); closeBtn.focus(); }
+  };
+  const closeBtn = h('button', { type: 'button', class: 'ry-lightbox-close', 'aria-label': T('关闭预览'), title: T('关闭 (Esc)'), onclick: close }, '×');
+  const img = h('img', { src, alt: caption || '', class: 'ry-lightbox-img' });
+  const inner = h('div', { class: 'ry-lightbox-box' },
     img,
-    caption ? h('div', { class: 'lry-lightbox-cap' }, caption) : null
+    caption ? h('div', { class: 'ry-lightbox-cap' }, caption) : null
   );
   overlay.appendChild(closeBtn);
   overlay.appendChild(inner);
   overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
   document.addEventListener('keydown', onKey, true);
+  setTimeout(() => { try { closeBtn.focus(); } catch (e) { /* ignore */ } }, 0);   /* 打开即把焦点交给「关闭」 */
+  paintTheme(overlay, inst);   /* 主题(2026-12-15):按调用它的实例写(没给就浅色) */
   document.body.appendChild(overlay);
   return { close, el: overlay };
 }
@@ -217,7 +216,7 @@ function imageMetrics(inst) {
   const dom = node ? ed.view.nodeDOM(sel.from) : null;
   const img = dom && dom.querySelector ? dom.querySelector('img') : null;
   /* 可用宽度 = 编辑区 clientWidth 减去左右内边距(含行柄「+」占的 30px 左内边距) */
-  const content = inst.wrapper.querySelector('.lry-editor-content');
+  const content = inst.wrapper.querySelector('.ry-editor-content');
   const pm = content && content.querySelector('.ProseMirror');
   let cw = 0;
   if (pm && pm.clientWidth) {
@@ -285,7 +284,7 @@ function imageTools(inst) {
       input.remove();
       window.removeEventListener('focus', onFocus);
       if (!f) return;
-      toast('上传中…');
+      toast(t('上传中…'));
       try {
         const r = await uploadFile(f, { filetype: 1, module: inst.options.module, signal: inst._uploadCtrl && inst._uploadCtrl.signal }, inst);
         if (ed.isDestroyed) return;
@@ -297,14 +296,14 @@ function imageTools(inst) {
             if (d < best) { best = d; target = p; }
           }
         });
-        if (target < 0) { toast('原图已不在文档中,未应用替换', 'error'); return; }
+        if (target < 0) { toast(t('原图已不在文档中,未应用替换'), 'error'); return; }
         const attrs = ed.state.doc.nodeAt(target).attrs;
         /* 宽高清掉:旧尺寸是按原图比例量的,留给新图会变形 */
         ed.chain().command(({ tr }) => {
           tr.setNodeMarkup(target, null, { ...attrs, src: r.url, width: null, height: null });
           return true;
         }).setNodeSelection(target).run();
-        toast('图片已替换', 'success');
+        toast(t('图片已替换'), 'success');
       } catch (e) { if (!ed.isDestroyed) toast(e.message, 'error'); }
     });
     inst.wrapper.appendChild(input);
@@ -312,12 +311,12 @@ function imageTools(inst) {
   };
   const caption = () => {
     const n = node();
-    const altIn = textField('替代文本(读屏/图裂时显示)', n ? n.attrs.alt || '' : '');
-    const titleIn = textField('描述(鼠标悬停提示)', n ? n.attrs.title || '' : '');
+    const altIn = textField(T('替代文本(读屏/图裂时显示)'), n ? n.attrs.alt || '' : '');
+    const titleIn = textField(T('描述(鼠标悬停提示)'), n ? n.attrs.title || '' : '');
     dialog({
       owner: inst,
-      title: '图片说明', width: '420px',
-      body: h('div', null, field('替代文本', altIn), field('描述', titleIn)),
+      title: T('图片说明'), width: '420px',
+      body: h('div', null, field(T('替代文本'), altIn), field(T('描述'), titleIn)),
       onOk() { set({ alt: altIn.value.trim() || null, title: titleIn.value.trim() || null }); }
     });
   };
@@ -332,7 +331,7 @@ function imageTools(inst) {
     { label: '75%', title: '宽度 75%', active: () => sizeActive(0.75), run: () => applySize(0.75) },
     { label: '100%', title: '宽度 100%', active: () => sizeActive(1), run: () => applySize(1) },
     '|',
-    { icon: 'preview', title: '大图预览', run: () => { const n = node(); if (n && n.attrs.src) openImagePreview(n.attrs.src, n.attrs.alt || n.attrs.title || ''); } },
+    { icon: 'preview', title: '大图预览', run: () => { const n = node(); if (n && n.attrs.src) openImagePreview(n.attrs.src, n.attrs.alt || n.attrs.title || '', inst); } },
     { icon: 'caption', title: '说明文字', run: caption },
     { icon: 'upload', title: '替换图片', run: replace },
     { icon: 'trash', title: '删除图片', run: () => ed.chain().deleteSelection().run() }
@@ -343,12 +342,12 @@ function bookmarkTools(inst, ctx) {
   const ed = inst.editor;
   const href = ctx.href || '';
   return [
-    { href, label: href || '(空书签)', title: '在新标签页打开:' + href },
+    { href, label: href || '(空书签)', title: t('在新标签页打开:{href}', { href: href }) },
     '|',
     { icon: 'edit', title: '编辑书签', run: () => openBookmarkDialog(inst, { edit: true }) },
     {
       icon: 'copy', title: '复制链接', run: () => {
-        copyText(href).then(() => toast('链接已复制', 'success'), () => toast('复制失败', 'error'));
+        copyText(href).then(() => toast(t('链接已复制'), 'success'), () => toast(t('复制失败'), 'error'));
       }
     },
     { icon: 'trash', title: '删除书签', run: () => ed.chain().deleteSelection().run() }
@@ -390,8 +389,8 @@ function footnoteTools(inst, ctx) {
   const ed = inst.editor;
   return [
     ctx.kind === 'ref'
-      ? { label: '写定义 [' + ctx.n + ']', title: '跳到文末脚注定义', run: () => jumpToFootnoteDef(ed, ctx.n) }
-      : { label: '回引用 [' + ctx.n + ']', title: '跳回正文脚注引用', run: () => jumpToFootnoteRef(ed, ctx.n) },
+      ? { label: t('写定义 [{n}]', { n: ctx.n }), title: '跳到文末脚注定义', run: () => jumpToFootnoteDef(ed, ctx.n) }
+      : { label: t('回引用 [{n}]', { n: ctx.n }), title: '跳回正文脚注引用', run: () => jumpToFootnoteRef(ed, ctx.n) },
     '|',
     { icon: 'trash', title: '删除此脚注并重排编号', run: () => removeFootnoteAndRenumber(ed, ctx.n) }
   ];
@@ -401,12 +400,12 @@ function linkTools(inst, ctx) {
   const ed = inst.editor;
   const href = ctx.href || '';
   return [
-    { href, label: href || '(空链接)', title: '在新标签页打开:' + href },
+    { href, label: href || '(空链接)', title: t('在新标签页打开:{href}', { href: href }) },
     '|',
     { icon: 'edit', title: '编辑链接 (Ctrl+K)', run: () => DIALOGS.link(inst) },
     {
       icon: 'copy', title: '复制地址', run: () => {
-        copyText(href).then(() => toast('地址已复制', 'success'), () => toast('复制失败', 'error'));
+        copyText(href).then(() => toast(t('地址已复制'), 'success'), () => toast(t('复制失败'), 'error'));
       }
     },
     {
@@ -426,7 +425,7 @@ function mathTools(inst) {
   const ed = inst.editor;
   const isBlock = () => {
     const s = ed.state.selection;
-    return s instanceof NodeSelection && s.node.type.name === 'lryMathBlock';
+    return s instanceof NodeSelection && s.node.type.name === 'ryMathBlock';
   };
   return [
     { icon: 'edit', title: '编辑公式 (双击或回车)', run: () => openFormulaDialog(inst) },
@@ -503,12 +502,12 @@ function calloutTools(inst, ctx) {
   const ed = inst.editor;
   const cur = () => findCalloutAt(ed.state.selection.$from) || ctx;
   return [
-    ...CALLOUT_TYPES.map((t) => ({
-      dot: t.color,
-      label: t.label,
-      title: '切换高亮块样式:' + t.label,
-      active: () => { const c = cur(); return !!(c && !c.isAlert && c.kind === t.key); },
-      run: () => { const c = cur(); if (c) setCalloutType(ed, c.pos, t.key); }
+    ...CALLOUT_TYPES.map((ct) => ({   /* 循环变量不叫 t:这个名字留给取文案的函数 */
+      dot: ct.color,
+      label: ct.label,
+      title: t('切换高亮块样式:{label}', { label: ct.label }),
+      active: () => { const c = cur(); return !!(c && !c.isAlert && c.kind === ct.key); },
+      run: () => { const c = cur(); if (c) setCalloutType(ed, c.pos, ct.key); }
     })),
     '|',
     {
@@ -539,7 +538,7 @@ function statusTools(inst, ctx) {
     ...STATUS_PRESETS.map((s) => ({
       dot: s.color,
       label: s.label,
-      title: '切换状态:' + s.label,
+      title: t('切换状态:{label}', { label: s.label }),
       active: () => { const c = cur(); return !!(c && (c.type || c.statusType) === s.key); },
       run: () => { const c = cur(); if (c) setStatusType(ed, c.pos, s.key); }
     })),
@@ -576,10 +575,11 @@ export function contextTools(inst, ctx) {
  */
 export function mountContextToolbar(inst) {
   const ed = inst.editor;
-  const bar = h('div', { class: 'lry-ctxbar' });
+  const bar = h('div', { class: 'ry-ctxbar' });
   /* 按钮按下不抢焦点、不丢选区 */
   bar.addEventListener('mousedown', (e) => e.preventDefault());
   bar.style.display = 'none';
+  paintTheme(bar, inst);   /* 主题(2026-12-15) */
   (inst.options.doc || document).body.appendChild(bar);
 
   let ctxType = null;
@@ -608,29 +608,30 @@ export function mountContextToolbar(inst) {
     bar.textContent = '';
     tools = contextTools(inst, ctx);
     tools.forEach((t) => {
-      if (t === '|') { bar.appendChild(h('span', { class: 'lry-bubble-sep' })); return; }
+      if (t === '|') { bar.appendChild(h('span', { class: 'ry-bubble-sep' })); return; }
       let btn;
       if (t.href !== undefined) {
         btn = h('a', {
-          class: 'lry-ctx-link', href: t.href || '#', title: t.title,
+          class: 'ry-ctx-link', href: t.href || '#', title: asT(t.title),
           onclick: (e) => {
             e.preventDefault();
             if (t.href) window.open(t.href, '_blank', 'noopener');
           }
-        }, t.label);
+        }, asT(t.label));
       } else {
+        /* 界面语言:各工具表里的 title / label 是中文原文,显示时才取文案(循环变量叫 t,取文案用 inst.t / asT) */
         btn = h('button', {
-          type: 'button', class: 'lry-bubble-btn' + (t.label ? ' lry-ctx-txt' : '') + (t.flip ? ' lry-ctx-flip' : ''),
-          title: t.title || t.label, 'aria-label': t.title || t.label || '',
+          type: 'button', class: 'ry-bubble-btn' + (t.label ? ' ry-ctx-txt' : '') + (t.flip ? ' ry-ctx-flip' : ''),
+          title: asT(t.title || t.label), 'aria-label': asT(t.title || t.label || ''),
           disabled: t.disabled || false,
           onclick: (e) => {
             e.preventDefault();
-            try { t.run(ed, inst, btn); } catch (err) { console.error('[lry-editor] 上下文工具条命令异常', err); toast('操作失败:' + err.message, 'error'); }
+            try { t.run(ed, inst, btn); } catch (err) { console.error('[ry-editor] 上下文工具条命令异常', err); toast(inst.t('操作失败:{message}', { message: err.message }), 'error'); }
           }
         },
-        t.dot ? h('span', { class: 'lry-ctx-dot', style: { background: t.dot } }) : null,
-        t.icon ? h('span', { class: 'lry-bubble-icon', html: ICONS[t.icon] || '' }) : null,
-        t.label ? h('span', null, t.label) : null);
+        t.dot ? h('span', { class: 'ry-ctx-dot', style: { background: t.dot } }) : null,
+        t.icon ? h('span', { class: 'ry-bubble-icon', html: ICONS[t.icon] || '' }) : null,
+        t.label ? h('span', null, asT(t.label)) : null);
       }
       t._btn = btn;
       bar.appendChild(btn);
@@ -641,7 +642,7 @@ export function mountContextToolbar(inst) {
     if (!t._btn || !t.active) return;
     let on = false;
     try { on = !!t.active(); } catch (e) { on = false; }
-    t._btn.classList.toggle('lry-bubble-on', on);
+    t._btn.classList.toggle('ry-bubble-on', on);
   });
 
   const place = (rect) => {
@@ -653,7 +654,7 @@ export function mountContextToolbar(inst) {
     let left = rect.left + Math.min(rect.width, 600) / 2 - bw / 2;
     left = Math.max(8, Math.min(left, vw - bw - 8));
     /* 不得盖住工具栏与站点固定页头:上边界取两者下沿的较大值 */
-    const content = inst.wrapper.querySelector('.lry-editor-content');
+    const content = inst.wrapper.querySelector('.ry-editor-content');
     const minTop = Math.max(8, fixedTopInset() + 4, content ? content.getBoundingClientRect().top + 4 : 8);
     let top = rect.top - bh - 8;
     if (top < minTop) {
@@ -686,14 +687,14 @@ export function mountContextToolbar(inst) {
   const onDown = (e) => { clickedLink = !!(e.target.closest && e.target.closest('a[href]')); };
   const onDblClick = (e) => {
     /* 书签卡片:双击打开编辑对话框 */
-    const bm = e.target.closest && e.target.closest('.lry-bookmark');
+    const bm = e.target.closest && e.target.closest('.ry-bookmark');
     if (bm && inst.options.readonly !== true && ed.view.dom.contains(bm)) {
       const pos = posOfNodeDom(ed, bm);
       if (pos !== null) { ed.chain().setNodeSelection(pos).run(); openBookmarkDialog(inst, { edit: true }); }
       return;
     }
     /* 公式:双击进入公式对话框(KaTeX 渲染后的内部结构任意一处双击均可) */
-    const math = e.target.closest && e.target.closest('.lry-math');
+    const math = e.target.closest && e.target.closest('.ry-math');
     if (math && inst.options.readonly !== true && ed.view.dom.contains(math)) {
       const pos = posOfNodeDom(ed, math);
       if (pos !== null) { ed.chain().setNodeSelection(pos).run(); openFormulaDialog(inst); }
@@ -701,7 +702,7 @@ export function mountContextToolbar(inst) {
     }
     const img = e.target.closest && e.target.closest('img');
     if (!img || inst.options.readonly === true) return;
-    const wrap = img.closest('.lry-imgwrap') || img;
+    const wrap = img.closest('.ry-imgwrap') || img;
     const dom = ed.view.dom;
     if (!dom.contains(wrap)) return;
     const pos = posOfNodeDom(ed, wrap);

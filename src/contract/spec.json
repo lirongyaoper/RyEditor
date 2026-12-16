@@ -1,0 +1,473 @@
+{
+  "schemaVersion": 2,
+  "editorVersion": "2.0.0",
+  "toc": {
+    "className": "ry-toc",
+    "title": "目录",
+    "markerText": "[TOC]",
+    "markerRegex": {
+      "source": "^\\[toc\\]$",
+      "flags": "i"
+    },
+    "blankChars": [
+      "\u00a0",
+      "\u200b",
+      "\ufeff"
+    ],
+    "emptyListLabel": "（无标题）",
+    "emptyHeadingLabel": "（无标题文字）",
+    "isMarker": [
+      "[TOC]",
+      "[toc]",
+      "[Toc]",
+      "\u00a0[TOC]\u00a0",
+      " [TOC] ",
+      "　[toc]　",
+      "\t[Toc]\n"
+    ],
+    "notMarker": [
+      "[TOC]x",
+      "x[TOC]",
+      "[TO]",
+      "[ TOC ]",
+      "",
+      "[TOC ][TOC]",
+      "[toc] [toc]",
+      "[]",
+      "[TOC\u200b]",
+      "\u200b[TOC]x"
+    ]
+  },
+  "pagebreak": {
+    "className": "ry-pagebreak",
+    "attr": "data-ry-pagebreak",
+    "markerText": "_ry_content_page_"
+  },
+  "anchor": {
+    "regex": {
+      "source": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+      "flags": ""
+    },
+    "valid": [
+      "a",
+      "abc",
+      "A1_b-2",
+      "Sec_1-x",
+      "top",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    "invalid": [
+      "",
+      "1abc",
+      "-abc",
+      "_abc",
+      "a b",
+      "a\"b",
+      "a'b",
+      "a<b>",
+      "a.b",
+      "a/b",
+      "中文",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+  },
+  "codeBlock": {
+    "wrapClass": "ry-code-wrap",
+    "langIdRegex": {
+      "source": "^[a-z0-9+#._-]{1,16}$",
+      "flags": "i"
+    },
+    "langs": {
+      "as3": "ActionScript",
+      "bash": "Bash/Shell",
+      "c": "C",
+      "cpp": "C/C++",
+      "csharp": "C#",
+      "css": "CSS",
+      "dart": "Dart",
+      "delphi": "Delphi/Pascal",
+      "diff": "Diff",
+      "dockerfile": "Dockerfile",
+      "erlang": "Erlang",
+      "go": "Go",
+      "gradle": "Gradle",
+      "groovy": "Groovy",
+      "haskell": "Haskell",
+      "html": "HTML",
+      "http": "HTTP",
+      "ini": "INI/TOML",
+      "java": "Java",
+      "js": "JavaScript",
+      "json": "JSON",
+      "julia": "Julia",
+      "kotlin": "Kotlin",
+      "latex": "LaTeX",
+      "less": "Less",
+      "lua": "Lua",
+      "makefile": "Makefile",
+      "matlab": "Matlab",
+      "markdown": "Markdown",
+      "nginx": "Nginx",
+      "objectivec": "Objective-C",
+      "perl": "Perl",
+      "php": "PHP",
+      "plain": "纯文本",
+      "powershell": "PowerShell",
+      "properties": "Properties",
+      "protobuf": "Protobuf",
+      "python": "Python",
+      "r": "R",
+      "ruby": "Ruby",
+      "rust": "Rust",
+      "scala": "Scala",
+      "scss": "SCSS",
+      "sql": "SQL",
+      "swift": "Swift",
+      "ts": "TypeScript",
+      "vb": "VB",
+      "vbnet": "VB.net",
+      "wasm": "WebAssembly",
+      "xml": "XML",
+      "yaml": "YAML",
+      "apache": "Apache",
+      "cmake": "CMake",
+      "clojure": "Clojure",
+      "elixir": "Elixir",
+      "graphql": "GraphQL"
+    },
+    "brushToHljs": {
+      "as3": "actionscript",
+      "js": "javascript",
+      "cpp": "cpp",
+      "csharp": "csharp",
+      "html": "xml",
+      "xml": "xml",
+      "ts": "typescript",
+      "plain": "plaintext",
+      "plaintext": "plaintext",
+      "delphi": "delphi",
+      "objectivec": "objectivec",
+      "vbnet": "vbnet",
+      "vb": "vbnet",
+      "scss": "scss",
+      "less": "less",
+      "yaml": "yaml",
+      "json": "json",
+      "dockerfile": "dockerfile",
+      "makefile": "makefile",
+      "ini": "ini",
+      "properties": "ini",
+      "graphql": "graphql",
+      "wasm": "x86asm",
+      "ps": "powershell",
+      "pl": "perl",
+      "c#": "csharp",
+      "c++": "cpp",
+      "md": "markdown"
+    },
+    "samples": [
+      {
+        "cls": "brush:js;toolbar:false;",
+        "node": {
+          "brush": "js",
+          "theme": ""
+        },
+        "parts": {
+          "brush": "js",
+          "theme": ""
+        }
+      },
+      {
+        "cls": "brush:python;toolbar:false;theme:monokai;",
+        "node": {
+          "brush": "python",
+          "theme": "monokai"
+        },
+        "parts": {
+          "brush": "python",
+          "theme": "monokai"
+        }
+      },
+      {
+        "cls": "brush:plain;toolbar:false;ry-code-wrap",
+        "node": {
+          "brush": "plain",
+          "theme": ""
+        },
+        "parts": {
+          "brush": "plain",
+          "theme": ""
+        }
+      },
+      {
+        "cls": "brush:c++;toolbar:false;",
+        "node": {
+          "brush": "c++",
+          "theme": ""
+        },
+        "parts": {
+          "brush": "c++",
+          "theme": ""
+        }
+      },
+      {
+        "cls": "brush:c#;toolbar:false;",
+        "node": {
+          "brush": "c#",
+          "theme": ""
+        },
+        "parts": {
+          "brush": "c#",
+          "theme": ""
+        }
+      },
+      {
+        "cls": "brush:js",
+        "node": {
+          "brush": "js",
+          "theme": ""
+        },
+        "parts": {
+          "brush": "js",
+          "theme": ""
+        }
+      },
+      {
+        "cls": "brush:js;toolbar:false;theme:",
+        "node": {
+          "brush": "js",
+          "theme": ""
+        },
+        "parts": {
+          "brush": "js",
+          "theme": ""
+        }
+      },
+      {
+        "cls": "theme:x",
+        "node": {
+          "brush": "plain",
+          "theme": "x"
+        },
+        "parts": {
+          "brush": "",
+          "theme": "x"
+        }
+      },
+      {
+        "cls": "",
+        "node": {
+          "brush": "plain",
+          "theme": ""
+        },
+        "parts": {
+          "brush": "",
+          "theme": ""
+        }
+      }
+    ]
+  },
+  "math": {
+    "inlineClass": "ry-math",
+    "blockClass": "ry-math-block",
+    "maxTexChars": 5000,
+    "katexLimits": {
+      "maxSize": 50,
+      "maxExpand": 500
+    }
+  },
+  "url": {
+    "schemes": [
+      "http",
+      "https",
+      "mailto",
+      "tel",
+      "ftp"
+    ],
+    "dataImageMimes": [
+      "png",
+      "jpeg",
+      "jpg",
+      "gif",
+      "webp",
+      "bmp"
+    ],
+    "allowed": [
+      "https://example.com/a?b=1&c=2#d",
+      "http://example.com",
+      "HTTPS://EXAMPLE.COM/UPPER",
+      "mailto:a@b.c",
+      "tel:+8613800000000",
+      "ftp://example.com/f.txt",
+      "/relative/path",
+      "../up/one",
+      "#anchor",
+      "//cdn.example.com/x.png",
+      "",
+      "data:image/png;base64,iVBORw0KGgo=",
+      "data:image/png,abc",
+      "data:image/jpeg;base64,/9j/",
+      "data:image/jpg;base64,/9j/",
+      "data:image/gif;base64,R0lGOD",
+      "data:image/webp;base64,UklGR",
+      "data:image/bmp;base64,Qk",
+      "/uploads/a b.png",
+      "/uploads/x(1).png",
+      "/uploads/图片.png",
+      "https://example.com/%E4%B8%AD?q=%6a"
+    ],
+    "rejected": [
+      "javascript:alert(1)",
+      "JavaScript:alert(1)",
+      "JAVASCRIPT:alert(1)",
+      " javascript:alert(1)",
+      "\tjavascript:alert(1)",
+      "javascript\t:alert(1)",
+      "vbscript:msgbox(1)",
+      "jscript:alert(1)",
+      "livescript:x",
+      "ecmascript:x",
+      "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==",
+      "data:image/svg+xml;base64,PHN2Zz4=",
+      "data:image/svg+xml,abc",
+      "data:application/javascript,alert(1)",
+      "data:text/javascript,alert(1)",
+      "data:image/png",
+      "data:image/pngx,abc",
+      "file:///etc/passwd",
+      "blob:https://x/abc",
+      "filesystem:http://x/temporary/a",
+      "about:blank",
+      "chrome://settings",
+      "view-source:http://x",
+      "ws://x",
+      "wss://x"
+    ]
+  },
+  "blocks": {
+    "calloutCards": [
+      "info",
+      "success",
+      "warning",
+      "danger"
+    ],
+    "calloutAlerts": [
+      "note",
+      "tip",
+      "important",
+      "warning",
+      "caution"
+    ],
+    "alertToCard": {
+      "note": "info",
+      "tip": "success",
+      "important": "info",
+      "warning": "warning",
+      "caution": "danger"
+    },
+    "statusTypes": [
+      "ok",
+      "info",
+      "warn",
+      "err",
+      "done"
+    ],
+    "classNames": {
+      "toc": [
+        "ry-toc"
+      ],
+      "math": [
+        "ry-math",
+        "ry-math-block"
+      ],
+      "pagebreak": [
+        "ry-pagebreak"
+      ],
+      "codeBlock": [
+        "ry-code-wrap"
+      ],
+      "diagram": [
+        "ry-mermaid"
+      ],
+      "fold": [
+        "ry-fold",
+        "ry-fold-close",
+        "ry-fold-head",
+        "ry-fold-body"
+      ],
+      "cols": [
+        "ry-cols",
+        "ry-cols-2",
+        "ry-cols-3",
+        "ry-col"
+      ],
+      "tabs": [
+        "ry-tabs",
+        "ry-tabs-nav",
+        "ry-tab",
+        "ry-tab-on",
+        "ry-tabpane"
+      ],
+      "status": [
+        "ry-status",
+        "ry-status-ok",
+        "ry-status-info",
+        "ry-status-warn",
+        "ry-status-err",
+        "ry-status-done"
+      ],
+      "callout": [
+        "ry-card",
+        "ry-card-info",
+        "ry-card-success",
+        "ry-card-warning",
+        "ry-card-danger",
+        "ry-alert",
+        "ry-alert-note",
+        "ry-alert-tip",
+        "ry-alert-important",
+        "ry-alert-warning",
+        "ry-alert-caution"
+      ],
+      "fileCard": [
+        "ry-filecard",
+        "ry-filecard-icon",
+        "ry-filecard-link",
+        "ry-filecard-act"
+      ],
+      "taskList": [
+        "ry-task",
+        "ry-task-item",
+        "ry-task-done",
+        "ry-task-check",
+        "ry-task-body"
+      ],
+      "footnote": [
+        "ry-fn",
+        "ry-fn-label",
+        "ry-fn-def",
+        "ry-footnotes"
+      ],
+      "bookmark": [
+        "ry-bookmark",
+        "ry-bookmark-link",
+        "ry-bookmark-text",
+        "ry-bookmark-title",
+        "ry-bookmark-desc",
+        "ry-bookmark-url",
+        "ry-bookmark-icon"
+      ],
+      "listStyle": [
+        "ry-list-circle",
+        "ry-list-square",
+        "ry-list-dash"
+      ],
+      "legacy": [
+        "edui-faked-video"
+      ]
+    }
+  },
+  "server": {
+    "classWhitelistRegex": "^(?:brush:[a-z0-9#+._-]{1,16}(?:;toolbar:(?:true|false))?(?:;theme:[a-z0-9_-]{1,32})?(?:;(?:lry|ry)-code-wrap)?;?|theme:[a-z0-9_-]{1,32}|(?:lry|ry)-[a-z0-9-]{1,30}|edui-faked-video)$"
+  }
+}

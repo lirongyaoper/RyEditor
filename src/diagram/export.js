@@ -152,7 +152,7 @@ function sanitizeExportSvg(root) {
  */
 export async function svgForExport(svg) {
   const clone = svg.cloneNode(true);
-  clone.querySelectorAll('.lry-ov, .lry-ov-old').forEach((n) => n.remove());
+  clone.querySelectorAll('.ry-ov, .ry-ov-old').forEach((n) => n.remove());
   ['data-tool', 'tabindex'].forEach((a) => clone.removeAttribute(a));
   const vb = (svg.getAttribute('viewBox') || '0 0 1 1').split(/\s+/).map(parseFloat);
   const w = vb[2] > 0 ? vb[2] : 1, h = vb[3] > 0 ? vb[3] : 1;
@@ -229,7 +229,7 @@ export async function exportDiagramSvg(svg, baseName) {
  * @returns {Promise<{kind:'png'|'svg', width?:number, height?:number}>}
  */
 export async function exportDiagramImage(svg, baseName) {
-  const name = (baseName || 'lry-editor') + '-' + stamp();
+  const name = (baseName || 'ry-editor') + '-' + stamp();
   try {
     const r = await renderDiagramImage(svg, 2);
     downloadBlob(r.blob, name + '.png');

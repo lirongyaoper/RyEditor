@@ -1,7 +1,7 @@
 /**
  * 任务清单 HTML → 契约形态(纯 DOM 变换,无框架依赖;full / lite 两个包共用)。
  *
- * 契约:ul.lry-task > li.lry-task-item[.lry-task-done] > span.lry-task-check(☑/☐) + div.lry-task-body
+ * 契约:ul.ry-task > li.ry-task-item[.ry-task-done] > span.ry-task-check(☑/☐) + div.ry-task-body
  * 来源有三种写法,这里都认:
  *   - showdown 产物:<li class="task-list-item"><input type="checkbox" checked>文字
  *   - GitHub / Typora 等导出:同上(li.task-list-item + 勾选框)
@@ -18,7 +18,7 @@ export function normalizeTaskLists(html) {
   const dom = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
   /* 列表声明了自己是任务清单、里面的项却没标(Tiptap 系编辑器混着写):按任务项处理,
      否则这一项被当成普通列表项,解析出来多出一个空任务项 */
-  dom.body.querySelectorAll('ul[data-type="taskList"] > li:not([data-type="taskItem"]), ul.lry-task > li:not(.lry-task-item)').forEach((li) => {
+  dom.body.querySelectorAll('ul[data-type="taskList"] > li:not([data-type="taskItem"]), ul.ry-task > li:not(.ry-task-item)').forEach((li) => {
     li.setAttribute('data-type', 'taskItem');
   });
   /* 带 task-list-item 类的,或者声明了自己是任务项的(li[data-type="taskItem"],Tiptap 系编辑器)都算。
@@ -33,9 +33,9 @@ export function normalizeTaskLists(html) {
   items.forEach((li) => {
     let done = /\b(?:task-list-item-checked|completed)\b/.test(li.getAttribute('class') || '');
     const body = dom.createElement('div');
-    body.setAttribute('class', 'lry-task-body');
+    body.setAttribute('class', 'ry-task-body');
     /* 已经是契约形态的正文容器:内容提出来即可 */
-    const oldBody = li.querySelector(':scope > div.lry-task-body');
+    const oldBody = li.querySelector(':scope > div.ry-task-body');
     if (oldBody) {
       while (oldBody.firstChild) body.appendChild(oldBody.firstChild);
       oldBody.parentNode.removeChild(oldBody);
@@ -47,7 +47,7 @@ export function normalizeTaskLists(html) {
         li.removeChild(n);
         continue;
       }
-      if (n.nodeType === 1 && n.tagName === 'SPAN' && /\blry-task-check\b/.test(n.getAttribute('class') || '')) {
+      if (n.nodeType === 1 && n.tagName === 'SPAN' && /\bry-task-check\b/.test(n.getAttribute('class') || '')) {
         if ((n.textContent || '').indexOf('☑') >= 0) done = true;
         li.removeChild(n);
         continue;
@@ -81,17 +81,17 @@ export function normalizeTaskLists(html) {
       }
     }
     const check = dom.createElement('span');
-    check.setAttribute('class', 'lry-task-check');
+    check.setAttribute('class', 'ry-task-check');
     check.textContent = done ? '☑' : '☐';
     li.appendChild(check);
     li.appendChild(body);
-    li.setAttribute('class', 'lry-task-item' + (done ? ' lry-task-done' : ''));
+    li.setAttribute('class', 'ry-task-item' + (done ? ' ry-task-done' : ''));
     const ul = li.parentElement;
     if (ul && ul.tagName === 'UL') lists.add(ul);
   });
   lists.forEach((ul) => {
     const cls = (ul.getAttribute('class') || '').split(/\s+/).filter(Boolean);
-    if (cls.indexOf('lry-task') < 0) cls.unshift('lry-task');
+    if (cls.indexOf('ry-task') < 0) cls.unshift('ry-task');
     ul.setAttribute('class', cls.join(' '));
   });
   return dom.body.innerHTML;

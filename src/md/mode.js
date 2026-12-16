@@ -19,12 +19,19 @@ import { STARTER } from '../diagram/kind.js';
 function normalizeMermaidHtml(html) {
   return normalizeLegacyHtml(html, document);
 }
-import { DOMParser as PMParser, DOMSerializer } from '@tiptap/pm/model';
-import { h, popover, closePopover, toast, copyText } from '../ui/dom.js';
+import { DOMParser as PMParser, DOMSerializer, Fragment } from '@tiptap/pm/model';
+import { cleanDoc } from '../review/track.js';
+import { h, popover, closePopover, toast, copyText, lsGet } from '../ui/dom.js';
 import { insertMarkdownText, readMarkdownFile } from './paste.js';
 import { normalizeLegacyHtml, padListLead, padListLeadHtml } from '../legacy/normalize.js';
+import { t, T, setText, setAttr } from '../i18n/index.js';
 
-const VIEW_KEY = 'lry-editor-md-view';
+/* 存库定稿(2026-12-15,审阅):Markdown 源码从定稿转——修订壳与批注记号不进源码 */
+function outHtml(inst) {
+  return typeof inst._outHtml === 'function' ? inst._outHtml() : inst.editor.getHTML();
+}
+
+const VIEW_KEY = 'ry-editor-md-view';
 /* 源码栏用的转换选项:段首 &nbsp; 缩进原样保留(分栏是同一份文稿的另一个视图,见 enter) */
 const MD_SOURCE_OPTS = { preserveLeadingNbsp: true };
 
@@ -49,7 +56,7 @@ export function mountMarkdownMode(inst) {
     /* 只读实例不进分栏(2026-12-12 审计):工具栏按钮与 Ctrl+/ 早就不给只读实例用,可 mdApi.toggle() 是公开接口——
        宿主页的"预览态"实例一旦被脚本触发,源码栏照样能改写只读文档 */
     if (!inst.editor.isEditable) {
-      toast('当前内容为只读,不能进入 Markdown 分栏');
+      toast(t('当前内容为只读,不能进入 Markdown 分栏'));
       return false;
     }
     /* 并发守卫(2026-12-09 晚复审):showdown 首次加载要等一会儿,用户觉得"没反应"再按一次 Ctrl+/,
@@ -65,41 +72,41 @@ export function mountMarkdownMode(inst) {
     entering = false;
     /* showdown 不可用:明确报错,绝不进入半瘫分栏 */
     if (sdError) {
-      toast('Markdown 模式不可用:' + sdError.message, 'error');
+      toast(t('Markdown 模式不可用:{message}', { message: sdError.message }), 'error');
       return false;
     }
     const wrap = inst.wrapper;
-    const contentEl = wrap.querySelector('.lry-editor-content');
+    const contentEl = wrap.querySelector('.ry-editor-content');
     /* 分栏是同一份文稿的另一个视图,源码栏改一个字后是整篇重新转换:段首的 &nbsp; 缩进(老文章的
        首行缩进写法)必须原样保留,否则改一个字、全文的段首缩进都没了。导出 .md 文件仍按默认清除 */
-    const md = safeHtmlToMd(inst.editor.getHTML(), MD_SOURCE_OPTS);
+    const md = safeHtmlToMd(outHtml(inst), MD_SOURCE_OPTS);
     if (md === null) {
-      toast('内容转换失败,未进入分栏(编辑器内容未受影响)', 'error');
+      toast(t('内容转换失败,未进入分栏(编辑器内容未受影响)'), 'error');
       return false;
     }
 
     const bar = document.createElement('div');
-    bar.className = 'lry-md-bar';
-    bar.innerHTML = '<span class="lry-md-badge">MD</span>'
-      + '<span class="lry-md-title">Markdown 分栏编辑</span>'
-      + '<span class="lry-md-tip">左侧源码 / 右侧富文本,实时同步</span>'
-      + '<button type="button" class="lry-btn lry-md-layout-btn" title="切换并排/上下堆叠">⇕ 堆叠</button>'
-      + '<button type="button" class="lry-btn lry-md-exit">退出分栏</button>';
+    bar.className = 'ry-md-bar';
+    setText(bar, 'innerHTML', t('<span class="ry-md-badge">MD</span>'
+      + '<span class="ry-md-title">Markdown 分栏编辑</span>'
+      + '<span class="ry-md-tip">左侧源码 / 右侧富文本,实时同步</span>'
+      + '<button type="button" class="ry-btn ry-md-layout-btn" title="切换并排/上下堆叠">⇕ 堆叠</button>'
+      + '<button type="button" class="ry-btn ry-md-exit">退出分栏</button>'));
 
     const pane = document.createElement('div');
-    pane.className = 'lry-md-pane';
+    pane.className = 'ry-md-pane';
     /* 源码栏:gutter(每行「+」行柄)+ textarea(行高严格对齐 13px/1.7) */
     const srcwrap = document.createElement('div');
-    srcwrap.className = 'lry-md-srcwrap';
+    srcwrap.className = 'ry-md-srcwrap';
     const gutter = document.createElement('div');
-    gutter.className = 'lry-md-gutter';
+    gutter.className = 'ry-md-gutter';
     const ta = document.createElement('textarea');
-    ta.className = 'lry-md-src';
+    ta.className = 'ry-md-src';
     ta.spellcheck = false;
     ta.value = md;
     lastSrc = md;
     syncSrc = md;
-    ta.placeholder = '# 标题\n\n**加粗**、`代码`、- 列表、> 引用、```代码块```、$公式$、==高亮==';
+    setText(ta, 'placeholder', T('# 标题\n\n**加粗**、`代码`、- 列表、> 引用、```代码块```、$公式$、==高亮=='));
     srcwrap.appendChild(gutter);
     srcwrap.appendChild(ta);
     pane.appendChild(srcwrap);
@@ -118,9 +125,9 @@ export function mountMarkdownMode(inst) {
         for (let i = 0; i < lines; i++) {
           const b = document.createElement('button');
           b.type = 'button';
-          b.className = 'lry-md-rowbtn';
-          b.title = '行操作';
-          b.setAttribute('aria-label', '第 ' + (i + 1) + ' 行操作');
+          b.className = 'ry-md-rowbtn';
+          setText(b, 'title', T('行操作'));
+          setAttr(b, 'aria-label', t('第 {line} 行操作', { line: i + 1 }));
           b.textContent = '+';
           b.dataset.line = String(i);
           b.addEventListener('mousedown', (e) => {
@@ -219,19 +226,19 @@ export function mountMarkdownMode(inst) {
     };
     syncGutter();
 
-    wrap.classList.add('lry-md-mode');
+    wrap.classList.add('ry-md-mode');
     contentEl.parentNode.insertBefore(bar, contentEl);
     contentEl.parentNode.insertBefore(pane, contentEl);
     pane.appendChild(contentEl); /* 预览栏 = 编辑器本体(移动不重载) */
 
     /* 布局记忆:<640px 默认堆叠,其余并排;可手动切换并记忆 */
     let savedView = null;
-    try { savedView = localStorage.getItem(VIEW_KEY); } catch (e) { savedView = null; }
+    try { savedView = lsGet(VIEW_KEY); } catch (e) { savedView = null; }
     let stacked = (wrap.clientWidth < 640) ? savedView !== 'side' : savedView === 'stack';
-    const layoutBtn = bar.querySelector('.lry-md-layout-btn');
+    const layoutBtn = bar.querySelector('.ry-md-layout-btn');
     const applyView = () => {
-      wrap.classList.toggle('lry-md-stack', stacked);
-      layoutBtn.textContent = stacked ? '⇔ 并排' : '⇕ 堆叠';
+      wrap.classList.toggle('ry-md-stack', stacked);
+      setText(layoutBtn, 'textContent', stacked ? T('⇔ 并排') : T('⇕ 堆叠'));
       setTimeout(syncGutter, 30);
     };
     layoutBtn.addEventListener('click', () => {
@@ -240,7 +247,7 @@ export function mountMarkdownMode(inst) {
       applyView();
     });
     applyView();
-    bar.querySelector('.lry-md-exit').addEventListener('click', () => exit());
+    bar.querySelector('.ry-md-exit').addEventListener('click', () => exit());
 
     els = { bar, pane, ta, gutter, syncGutter, contentEl };
 
@@ -287,7 +294,7 @@ export function mountMarkdownMode(inst) {
            AI 结果插入、书签卡信息回填都是异步落地的(2026-12-12 审计)。此前这里直接不管:随后 renderToPreview
            按旧源码整篇回灌,刚插进来的那一块从编辑器和源码栏里同时消失。现在先把它并进源码栏 */
         if (!mergeIntoSource(syncSrc, true)) {
-          toast('预览侧刚插入的内容与源码栏正在修改的位置重叠,未能并入源码栏(可按 Ctrl+Z 撤销源码栏的修改后重试)', 'error');
+          toast(t('预览侧刚插入的内容与源码栏正在修改的位置重叠,未能并入源码栏(可按 Ctrl+Z 撤销源码栏的修改后重试)'), 'error');
         }
         return;
       }
@@ -318,7 +325,7 @@ export function mountMarkdownMode(inst) {
   function mergeIntoSource(before, typing) {
     if (!els) return false;
     const typed = els.ta.value;
-    const fresh = safeHtmlToMd(inst.editor.getHTML(), MD_SOURCE_OPTS);
+    const fresh = safeHtmlToMd(outHtml(inst), MD_SOURCE_OPTS);
     if (fresh === null || typeof before !== 'string') return false;
     let a = 0;
     const min1 = Math.min(before.length, typed.length);
@@ -360,7 +367,7 @@ export function mountMarkdownMode(inst) {
     if (html === null) {
       if (!convertFailNotified) {
         convertFailNotified = true;
-        toast('Markdown 转换失败,本次修改未同步到预览(内容未受影响)', 'error');
+        toast(t('Markdown 转换失败,本次修改未同步到预览(内容未受影响)'), 'error');
       }
       return; /* 绝不动编辑器 */
     }
@@ -372,7 +379,7 @@ export function mountMarkdownMode(inst) {
 
   function previewToSource() {
     if (!active || srcDirty || !els) return;
-    const md = safeHtmlToMd(inst.editor.getHTML(), MD_SOURCE_OPTS);
+    const md = safeHtmlToMd(outHtml(inst), MD_SOURCE_OPTS);
     if (md === null) return;
     const pos = els.ta.selectionStart;
     const atEnd = pos >= els.ta.value.length;
@@ -422,19 +429,67 @@ export function mountMarkdownMode(inst) {
       newDoc = null;
     }
     const oldDoc = ed.state.doc;
+    const reviewOn = !!(inst.reviewApi && typeof inst.reviewApi.trackingOn === 'function' && inst.reviewApi.trackingOn());
+    /* 审阅开着时文档里可能有修订记号与"删除/新增"容器:它们不是正文。比较与定位都按"接受全部建议后的定稿"
+       来算,同时记下每个定稿顶层块对应的真实文档范围——这样源码里的改动只会在改到的那一块上产生新建议,
+       已有的建议原样留着,不会被当成整块变更重新包一层 */
+    let cleanMap = null;
+    if (reviewOn) {
+      const top = [];
+      oldDoc.forEach((node, pos) => top.push({ node, pos, to: pos + node.nodeSize }));
+      const blocks = [];
+      let ok = true;
+      for (const item of top) {
+        let cleaned = [];
+        try {
+          const n = item.node;
+          /* 待删除容器(整块建议删除):定稿里它整个不在,不贡献任何定稿块。
+             不能拿单个容器去 cleanDoc——临时文档里删光整篇会被 ProseMirror 补回一个空段落 */
+          if (n.type.name === 'rySuggestionBlock' && n.attrs.kind === 'del') continue;
+          const tmp = ed.schema.nodes.doc.create(null, [n]);
+          cleaned = cleanDoc({ doc: tmp, schema: ed.schema }).doc.content.content;
+          /* 普通块里的字被建议删光时,临时文档也会被补一个空段落;它实际应视为没有内容(除非原本就是空段落) */
+          if (n.type.name !== 'rySuggestionBlock' && cleaned.length === 1 && cleaned[0].type.name === 'paragraph'
+            && !cleaned[0].content.size && !(n.type.name === 'paragraph' && !n.content.size)) cleaned = [];
+        } catch (e) { ok = false; break; }
+        cleaned.forEach((node) => blocks.push({ node, from: item.pos, to: item.to }));
+      }
+      if (ok) cleanMap = blocks;
+    }
     /* 用来比较的旧文档:序列化一遍再用同一个解析器读回来,与新内容走同一套规范化
        (属性的默认值、标记的归并这些"写法差异"两侧就一致了) */
     let base = oldDoc;
-    try {
-      const holder = document.createElement('div');
-      const serializer = DOMSerializer.fromSchema(ed.schema);
-      oldDoc.forEach((node) => { holder.appendChild(serializer.serializeNode(node)); });
-      const canon = parser.parse(holder);
-      if (canon.childCount === oldDoc.childCount) base = canon;
-    } catch (e) { /* 比较就按原节点 */ }
+    if (cleanMap) {
+      try {
+        const tmpDoc = ed.schema.nodes.doc.create(null, cleanMap.map((b) => b.node));
+        const holder = document.createElement('div');
+        const serializer = DOMSerializer.fromSchema(ed.schema);
+        tmpDoc.forEach((node) => { holder.appendChild(serializer.serializeNode(node)); });
+        const canon = parser.parse(holder);
+        if (canon.childCount === cleanMap.length) base = canon;
+        else cleanMap = null;
+      } catch (e) { cleanMap = null; }
+    }
+    if (!cleanMap) {
+      try {
+        const holder = document.createElement('div');
+        const serializer = DOMSerializer.fromSchema(ed.schema);
+        oldDoc.forEach((node) => { holder.appendChild(serializer.serializeNode(node)); });
+        const canon = parser.parse(holder);
+        if (canon.childCount === oldDoc.childCount) base = canon;
+      } catch (e) { /* 比较就按原节点 */ }
+    }
     const fallback = () => {
       suppressPreviewSync = true;
-      ed.commands.setContent(newHtml);
+      if (reviewOn && newDoc) {
+        /* 审阅开着:整篇替换走普通事务(不带 preventUpdate 标记),修订插件会把它记成建议,而不是当程序换稿跳过 */
+        try {
+          const content = newDoc.childCount ? newDoc.content : Fragment.from(ed.schema.nodes.paragraph.create());
+          ed.view.dispatch(ed.state.tr.replaceWith(0, oldDoc.content.size, content));
+        } catch (e) { ed.commands.setContent(newHtml); }
+      } else {
+        ed.commands.setContent(newHtml);
+      }
       suppressPreviewSync = false;
     };
     if (!newDoc || !newDoc.childCount) { fallback(); return; }
@@ -450,15 +505,54 @@ export function mountMarkdownMode(inst) {
     const delCount = oldLen - p - s;
     /* 纯插入(未删任何旧块):直接插入,不动其余块 */
     if (delCount === 0) {
-      const insertPos = p === oldLen ? oldDoc.content.size : posOfTopBlock(ed, p);
-      if (insertPos === null) { fallback(); return; }
+      let insertPos;
+      if (cleanMap) insertPos = p === oldLen ? oldDoc.content.size : (cleanMap[p] ? cleanMap[p].from : null);
+      else insertPos = p === oldLen ? oldDoc.content.size : posOfTopBlock(ed, p);
+      if (insertPos === null || insertPos === undefined) { fallback(); return; }
       suppressPreviewSync = true;
       ed.view.dispatch(ed.state.tr.insert(insertPos, nodes));
       suppressPreviewSync = false;
       return;
     }
-    const from = posOfTopBlock(ed, p);
-    const to = posOfTopBlockEnd(ed, oldLen - s - 1);
+    let from, to;
+    if (cleanMap) {
+      const intervals = [];
+      for (let i = p; i < oldLen - s; i++) {
+        const b = cleanMap[i];
+        if (!b) { fallback(); return; }
+        const last = intervals[intervals.length - 1];
+        if (!last || last.from !== b.from || last.to !== b.to) intervals.push({ from: b.from, to: b.to });
+      }
+      if (!intervals.length) { fallback(); return; }
+      /* 各段在真实文档里连续(常见情形):一次替换 */
+      const contiguous = intervals.every((x, i) => i === 0 || x.from === intervals[i - 1].to);
+      suppressPreviewSync = true;
+      if (contiguous) {
+        from = intervals[0].from;
+        to = intervals[intervals.length - 1].to;
+        if (!nodes.length) {
+          if (p + s > 0) ed.view.dispatch(ed.state.tr.delete(from, to));
+          else fallback();
+        } else {
+          ed.view.dispatch(ed.state.tr.replaceWith(from, to, nodes));
+        }
+      } else {
+        /* 改动跨过了被待处理建议隔开的块:逐段处理(后段先删),不动中间夹着的建议容器 */
+        const tr = ed.state.tr;
+        if (!nodes.length) {
+          for (let k = intervals.length - 1; k >= 0; k--) tr.delete(intervals[k].from, intervals[k].to);
+          if (tr.docChanged) ed.view.dispatch(tr); else fallback();
+        } else {
+          for (let k = intervals.length - 1; k >= 1; k--) tr.delete(intervals[k].from, intervals[k].to);
+          tr.replaceWith(intervals[0].from, intervals[0].to, nodes);
+          ed.view.dispatch(tr);
+        }
+      }
+      suppressPreviewSync = false;
+      return;
+    }
+    from = posOfTopBlock(ed, p);
+    to = posOfTopBlockEnd(ed, oldLen - s - 1);
     if (from === null || to === null) { fallback(); return; }
     suppressPreviewSync = true;
     if (!nodes.length) {
@@ -474,7 +568,7 @@ export function mountMarkdownMode(inst) {
      存量文章里定义区在文档中部时,不改一个字同步一次它就搬到了全文最后,后面的正文顺序跟着变。
      定义区内容没变、只是位置变了(文末 → 原来的地方)时把它放回上一个块之后 */
   function keepFootnotePos(oldDoc, next, schema) {
-    const isFn = (n) => n.type.name === 'lryFootnotes';
+    const isFn = (n) => n.type.name === 'ryFootnotes';
     let o = -1, n2 = -1;
     for (let i = oldDoc.childCount - 1; i >= 0; i--) if (isFn(oldDoc.child(i))) { o = i; break; }
     if (o < 0 || o === oldDoc.childCount - 1) return next; /* 原本就在文末(或没有) */
@@ -510,13 +604,16 @@ export function mountMarkdownMode(inst) {
     if (timerSrc) clearTimeout(timerSrc);
     const html = safeMdToHtml(els.ta.value);
     if (html === null) {
-      toast('Markdown 转换失败,源码栏最新修改未能应用', 'error');
+      toast(t('Markdown 转换失败,源码栏最新修改未能应用'), 'error');
       return false;
     }
-    suppressPreviewSync = true;
-    inst.editor.commands.setContent(padListLeadHtml(normalizeMermaidHtml(html)));
-    suppressPreviewSync = false;
+    /* 与防抖同步走同一条块级差分(2026-12-15 审计):此前这里整篇 setContent,
+       审阅开着时会被修订插件当成"程序换稿"跳过——源码刚敲完立刻失焦 / 退出 / 提交,改动就不记修订;
+       现在只替换真正变了的块,改动照常记成建议,也不会动已有的建议 */
+    applyBlockDiff(padListLeadHtml(normalizeMermaidHtml(html)));
     srcDirty = false;
+    syncSrc = els.ta.value;
+    inst.sync();
     return true;
   }
 
@@ -524,7 +621,7 @@ export function mountMarkdownMode(inst) {
     if (!active) return true;
     /* 转换失败时阻止退出:源码栏脏改动会随 DOM 销毁而丢 */
     if (!flushMd()) {
-      toast('请先修复网络/加载问题后再退出,否则源码栏未同步内容将丢失', 'error');
+      toast(t('请先修复网络/加载问题后再退出,否则源码栏未同步内容将丢失'), 'error');
       return false;
     }
     active = false;
@@ -533,7 +630,7 @@ export function mountMarkdownMode(inst) {
     if (previewHandler) inst.editor.off('update', previewHandler);
     const wrap = inst.wrapper;
     const contentEl = els.contentEl;
-    wrap.classList.remove('lry-md-mode', 'lry-md-stack');
+    wrap.classList.remove('ry-md-mode', 'ry-md-stack');
     wrap.insertBefore(contentEl, els.pane); /* 放回 pane 前的原位 */
     if (els.bar.parentNode) els.bar.parentNode.removeChild(els.bar);
     if (els.pane.parentNode) els.pane.parentNode.removeChild(els.pane);
@@ -567,8 +664,8 @@ export function mountMarkdownMode(inst) {
       try {
         return active ? exit() : await enter();
       } catch (e) {
-        console.error('[lry-editor] markdown 模式异常', e);
-        toast('Markdown 模式异常:' + e.message, 'error');
+        console.error('[ry-editor] markdown 模式异常', e);
+        toast(t('Markdown 模式异常:{message}', { message: e.message }), 'error');
         return false;
       }
     },
@@ -585,35 +682,35 @@ export function mountMarkdownMode(inst) {
 export async function importMdDialog(inst) {
   /* 只读实例不提供导入(导入会往文档里插内容;2026-12-12 审计) */
   if (!inst || !inst.editor || inst.editor.isEditable === false) {
-    toast('当前内容为只读,不能导入 Markdown');
+    toast(t('当前内容为只读,不能导入 Markdown'));
     return;
   }
   const { dialog } = await import('../ui/dom.js');
-  try { await ensureShowdown(); } catch (e) { toast('Markdown 组件不可用:' + e.message, 'error'); return; }
-  const fileInput = h('input', { type: 'file', class: 'lry-input', accept: '.md,.markdown,text/markdown' });
+  try { await ensureShowdown(); } catch (e) { toast(t('Markdown 组件不可用:{message}', { message: e.message }), 'error'); return; }
+  const fileInput = h('input', { type: 'file', class: 'ry-input', accept: '.md,.markdown,text/markdown' });
   const ta = document.createElement('textarea');
-  ta.className = 'lry-input';
+  ta.className = 'ry-input';
   ta.rows = 10;
-  ta.placeholder = '粘贴 Markdown 文本…(也支持直接拖入 .md 文件)';
+  setText(ta, 'placeholder', T('粘贴 Markdown 文本…(也支持直接拖入 .md 文件)'));
   const body = h('div', null,
-    h('label', { class: 'lry-field' },
-      h('span', { class: 'lry-field-label' }, 'Markdown 文件（.md / .markdown）'),
+    h('label', { class: 'ry-field' },
+      h('span', { class: 'ry-field-label' }, T('Markdown 文件（.md / .markdown）')),
       fileInput),
-    h('div', { class: 'lry-tip' }, '选择文件后将直接导入编辑器；也可以粘贴或拖入 Markdown 文本。'),
+    h('div', { class: 'ry-tip' }, T('选择文件后将直接导入编辑器；也可以粘贴或拖入 Markdown 文本。')),
     ta);
   const api = dialog({
     owner: inst,
-    title: '导入 Markdown', width: '620px',
+    title: T('导入 Markdown'), width: '620px',
     body,
-    okText: '转换插入',
+    okText: T('转换插入'),
     onOk(api) {
       const md = ta.value.trim();
-      if (!md) { toast('请先选择文件或粘贴内容', 'error'); return false; }
+      if (!md) { toast(t('请先选择文件或粘贴内容'), 'error'); return false; }
       const html = safeMdToHtml(md);
-      if (html === null) { toast('转换失败,内容未插入', 'error'); return false; }
+      if (html === null) { toast(t('转换失败,内容未插入'), 'error'); return false; }
       inst.editor.chain().focus().insertContent(normalizeYuqueHtml(html)).run();
       api.close();
-      toast('已插入', 'success');
+      toast(t('已插入'), 'success');
     }
   });
   fileInput.addEventListener('change', async () => {
@@ -621,27 +718,27 @@ export async function importMdDialog(inst) {
     fileInput.value = '';
     if (!file) return;
     if (!/\.(md|markdown)$/i.test(file.name || '')) {
-      toast('仅支持 .md 或 .markdown 文件', 'error');
+      toast(t('仅支持 .md 或 .markdown 文件'), 'error');
       return;
     }
     let md;
     try {
       md = await readMarkdownFile(file);
     } catch (e) {
-      toast('读取 Markdown 文件失败:' + e.message, 'error');
+      toast(t('读取 Markdown 文件失败:{message}', { message: e.message }), 'error');
       return;
     }
-    if (!md.trim()) { toast('Markdown 文件为空', 'error'); return; }
+    if (!md.trim()) { toast(t('Markdown 文件为空'), 'error'); return; }
     const converted = await insertMarkdownText(inst, md);
     api.close();
     inst.editor.chain().focus().run();
-    toast(converted ? 'Markdown 文件已导入' : 'Markdown 转换失败,已按原文插入', converted ? 'success' : 'error');
+    toast(converted ? t('Markdown 文件已导入') : t('Markdown 转换失败,已按原文插入'), converted ? 'success' : 'error');
   });
   ta.addEventListener('drop', async (e) => {
     const f = e.dataTransfer.files && e.dataTransfer.files[0];
     if (f && /\.(md|markdown)$/i.test(f.name || '')) {
       e.preventDefault();
-      try { ta.value = await readMarkdownFile(f); } catch (err) { toast('读取 Markdown 文件失败:' + err.message, 'error'); }
+      try { ta.value = await readMarkdownFile(f); } catch (err) { toast(t('读取 Markdown 文件失败:{message}', { message: err.message }), 'error'); }
     }
   });
 }
@@ -649,27 +746,27 @@ export async function importMdDialog(inst) {
 /* ---------- 导出(htmlToMarkdown → 下载) ---------- */
 export async function exportMdDialog(inst) {
   const { dialog } = await import('../ui/dom.js');
-  try { await ensureShowdown(); } catch (e) { toast('Markdown 组件不可用:' + e.message, 'error'); return; }
+  try { await ensureShowdown(); } catch (e) { toast(t('Markdown 组件不可用:{message}', { message: e.message }), 'error'); return; }
   const md = safeHtmlToMd(inst.getContent());
-  if (md === null) { toast('内容转换失败', 'error'); return; }
+  if (md === null) { toast(t('内容转换失败'), 'error'); return; }
   const ta = document.createElement('textarea');
-  ta.className = 'lry-input';
+  ta.className = 'ry-input';
   ta.rows = 12;
   ta.value = md;
   ta.readOnly = true;
   dialog({
     owner: inst,
-    title: '导出 Markdown', width: '620px', okText: '下载 .md',
+    title: T('导出 Markdown'), width: '620px', okText: T('下载 .md'),
     body: ta,
     onOk() {
       const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'lry-export-' + new Date().toISOString().slice(0, 10) + '.md';
+      a.download = 'ry-export-' + new Date().toISOString().slice(0, 10) + '.md';
       a.click();
       URL.revokeObjectURL(a.href);
     },
-    cancelText: '关闭'
+    cancelText: T('关闭')
   });
   ta.addEventListener('click', ta.select);
 }
@@ -708,41 +805,41 @@ export function openSrcLineMenu(inst, ta, line, anchor) {
     writeBack(ta, lines, line + 1);
   };
 
-  const G = (t) => h('div', { class: 'lry-row-group' }, t);
-  const I = (label, fn, hint) => h('button', { type: 'button', class: 'lry-menu-item', onclick: () => { closePopover(); try { fn(); } catch (e) { toast('操作失败:' + e.message, 'error'); } } },
-    h('span', { class: 'lry-menu-text' }, label), hint ? h('span', { class: 'lry-menu-hint' }, hint) : null);
+  const G = (t) => h('div', { class: 'ry-row-group' }, t);
+  const I = (label, fn, hint) => h('button', { type: 'button', class: 'ry-menu-item', onclick: () => { closePopover(); try { fn(); } catch (e) { toast(t('操作失败:{message}', { message: e.message }), 'error'); } } },
+    h('span', { class: 'ry-menu-text' }, label), hint ? h('span', { class: 'ry-menu-hint' }, hint) : null);
 
-  const menu = h('div', { class: 'lry-menu lry-row-menu' },
-    G('转换为(markdown 语法)'),
-    [1, 2, 3, 4, 5, 6].map((lv) => I('标题 H' + lv, () => setLinePrefix(ta, line, '#'.repeat(lv) + ' ', /^#{1,6}\s+/), '#'.repeat(lv))),
-    I('高亮块·信息', wrapSingleton(':::info', ':::'), ':::info'),
-    I('高亮块·成功', wrapSingleton(':::success', ':::'), ':::success'),
-    I('高亮块·警示', wrapSingleton(':::warning', ':::'), ':::warning'),
-    I('高亮块·危险', wrapSingleton(':::danger', ':::'), ':::danger'),
+  const menu = h('div', { class: 'ry-menu ry-row-menu' },
+    G(T('转换为(markdown 语法)')),
+    [1, 2, 3, 4, 5, 6].map((lv) => I(t('标题 H{n}', { n: lv }), () => setLinePrefix(ta, line, '#'.repeat(lv) + ' ', /^#{1,6}\s+/), '#'.repeat(lv))),
+    I(T('高亮块·信息'), wrapSingleton(':::info', ':::'), ':::info'),
+    I(T('高亮块·成功'), wrapSingleton(':::success', ':::'), ':::success'),
+    I(T('高亮块·警示'), wrapSingleton(':::warning', ':::'), ':::warning'),
+    I(T('高亮块·危险'), wrapSingleton(':::danger', ':::'), ':::danger'),
     /* 折叠块(2026-11-24):与富文本模式的折叠块同一份契约,容器语法见 md-core 的 extractContainers */
-    I('折叠块', wrapSingleton(':::fold 折叠标题', ':::'), ':::fold'),
-    I('引用', () => setLinePrefix(ta, line, '> ', /^>\s?/), '>'),
-    I('无序列表', () => setLinePrefix(ta, line, '- ', /^[-*]\s+/), '-'),
-    I('有序列表', () => setLinePrefix(ta, line, '1. ', /^\d+\.\s+/), '1.'),
-    I('任务列表', () => setLinePrefix(ta, line, '- [ ] ', /^- \[[ xX]?\]\s+/), '- [ ]'),
-    I('代码块', wrapSingleton('```', '```'), '```'),
-    I('公式(块级)', wrapSingleton('$$', '$$'), '$$'),
+    I(T('折叠块'), wrapSingleton(':::fold 折叠标题', ':::'), ':::fold'),
+    I(T('引用'), () => setLinePrefix(ta, line, '> ', /^>\s?/), '>'),
+    I(T('无序列表'), () => setLinePrefix(ta, line, '- ', /^[-*]\s+/), '-'),
+    I(T('有序列表'), () => setLinePrefix(ta, line, '1. ', /^\d+\.\s+/), '1.'),
+    I(T('任务列表'), () => setLinePrefix(ta, line, '- [ ] ', /^- \[[ xX]?\]\s+/), '- [ ]'),
+    I(T('代码块'), wrapSingleton('```', '```'), '```'),
+    I(T('公式(块级)'), wrapSingleton('$$', '$$'), '$$'),
 
-    G('操作'),
-    I('复制行', () => { copyText(cur()).then(() => toast('已复制该行', 'success'), () => toast('复制失败', 'error')); }),
-    I('剪切行', () => { copyText(cur()).catch(() => {}); const lines = ta.value.split('\n'); lines.splice(line, 1); writeBack(ta, lines, Math.max(0, line - 1)); toast('已剪切', 'success'); }),
-    I('删除行', () => { const lines = ta.value.split('\n'); lines.splice(line, 1); writeBack(ta, lines, Math.max(0, line - 1)); }),
-    I('增加缩进', () => { const lines = ta.value.split('\n'); lines[line] = '  ' + lines[line]; writeBack(ta, lines, line); }),
-    I('减少缩进', () => { const lines = ta.value.split('\n'); lines[line] = lines[line].replace(/^ {1,2}/, ''); writeBack(ta, lines, line); }),
+    G(T('操作')),
+    I(T('复制行'), () => { copyText(cur()).then(() => toast(t('已复制该行'), 'success'), () => toast(t('复制失败'), 'error')); }),
+    I(T('剪切行'), () => { copyText(cur()).catch(() => {}); const lines = ta.value.split('\n'); lines.splice(line, 1); writeBack(ta, lines, Math.max(0, line - 1)); toast(t('已剪切'), 'success'); }),
+    I(T('删除行'), () => { const lines = ta.value.split('\n'); lines.splice(line, 1); writeBack(ta, lines, Math.max(0, line - 1)); }),
+    I(T('增加缩进'), () => { const lines = ta.value.split('\n'); lines[line] = '  ' + lines[line]; writeBack(ta, lines, line); }),
+    I(T('减少缩进'), () => { const lines = ta.value.split('\n'); lines[line] = lines[line].replace(/^ {1,2}/, ''); writeBack(ta, lines, line); }),
 
-    G('插入(下方)'),
-    I('分割线', insertBelow('---'), '---'),
-    I('表格', insertBelow('| 列1 | 列2 |\n| --- | --- |\n|  |  |'), '| |'),
+    G(T('插入(下方)')),
+    I(T('分割线'), insertBelow('---'), '---'),
+    I(T('表格'), insertBelow('| 列1 | 列2 |\n| --- | --- |\n|  |  |'), '| |'),
     /* 与富文本模式的起始模板同一份(diagram/kind.js);围栏在导出侧也带 mermaid 标记,往返不丢画板 */
-    I('画板(流程图)', insertBelow('```mermaid\n' + STARTER.flow + '\n```'), 'mermaid'),
-    I('思维导图', insertBelow('```mermaid\n' + STARTER.mind + '\n```'), 'mindmap'),
+    I(T('画板(流程图)'), insertBelow('```mermaid\n' + STARTER.flow + '\n```'), 'mermaid'),
+    I(T('思维导图'), insertBelow('```mermaid\n' + STARTER.mind + '\n```'), 'mindmap'),
     /* 此前这条缺结尾围栏,未闭合的围栏会把它下面的内容全吞进代码块 */
-    I('UML 类图', insertBelow('```mermaid\n' + STARTER.class + '\n```'), 'uml')
+    I(T('UML 类图'), insertBelow('```mermaid\n' + STARTER.class + '\n```'), 'uml')
   );
-  popover(anchor, menu, { className: 'lry-row-pop' });
+  popover(anchor, menu, { className: 'ry-row-pop' });
 }

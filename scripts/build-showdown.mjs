@@ -8,7 +8,7 @@
  *   ../showdown.js               产物一:全局脚本,挂在 window.showdown 上(编辑器按传统脚本加载的就是它)
  *   ../showdown.esm.js           产物二:ES 模块(打包工具 import 用)
  *
- * 版本号只有一处:src/version.js 的 BUILD。产物的文件头和加载后的 showdown.lryBuild 用的都是它。
+ * 版本号只有一处:src/version.js 的 BUILD。产物的文件头和加载后的 showdown.ryBuild 用的都是它。
  *
  * esbuild 的 build() 在"引入了不存在的导出"这类情况下并不抛错:只是把那个引用换成 void 0,照常产出一份坏文件。
  * 2026-12-13 拆分模块时就静默产出过一个。所以这里一定查 result.errors,有错就失败,不落盘。
@@ -45,7 +45,7 @@ export async function buildShowdown() {
   const versionSrc = fs.readFileSync(path.join(srcDir, 'version.js'), 'utf8');
   const m = /export const BUILD = '([^']+)'/.exec(versionSrc);
   if (!m) throw new Error('src/version.js 里没有 "export const BUILD = \'…\'"');
-  const banner = '/*! showdown v ' + m[1] + ' - lry-editor maintained build on top of upstream 2.1.0 (2022-04-21, MIT, github.com/showdownjs/showdown); changes documented in third-party/showdown/PATCHES.md */';
+  const banner = '/*! showdown v ' + m[1] + ' - ry-editor maintained build on top of upstream 2.1.0 (2022-04-21, MIT, github.com/showdownjs/showdown); changes documented in third-party/showdown/PATCHES.md */';
 
   const esbuild = createRequire(path.join(root, 'package.json'))('esbuild');
   const common = {

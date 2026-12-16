@@ -1,16 +1,16 @@
 /**
- * 契约节点:代码块 / 公式 / 脚注 —— 与前台 lry-content-render.js 及
+ * 契约节点:代码块 / 公式 / 脚注 —— 与前台 ry-content-render.js 及
  * 服务端白名单的 DOM 契约逐字对齐。
  *
  * 代码块:pre class="brush:js;toolbar:false;theme:monokai;"(class 原样保留),
  * 内容为纯文本代码;NodeView 内用 highlight.js 做编辑态高亮(NodeView DOM
  * 不参与 getHTML 序列化,序列化走 renderHTML,契约不破)。
- * 公式:行内 <span class="lry-math">\(tex\)</span>、
- *       块级 <p class="lry-math lry-math-block">\[tex\]</p>。
+ * 公式:行内 <span class="ry-math">\(tex\)</span>、
+ *       块级 <p class="ry-math ry-math-block">\[tex\]</p>。
  *       编辑态由 NodeView 按 KaTeX 渲染(ui/math-nodeview.js),双击/回车进入公式对话框。
- * 脚注:sup.lry-fn / sup.lry-fn-label / p.lry-fn-def(由 LryParagraph cls 承载)
- *       / div.lry-footnotes 容器。
- * 目录:p.lry-toc,文字 [TOC]。原子块,编辑态由 NodeView 画出实时目录(ui/toc-preview.js)。
+ * 脚注:sup.ry-fn / sup.ry-fn-label / p.ry-fn-def(由 RyParagraph cls 承载)
+ *       / div.ry-footnotes 容器。
+ * 目录:p.ry-toc,文字 [TOC]。原子块,编辑态由 NodeView 画出实时目录(ui/toc-preview.js)。
  */
 import { Node } from '@tiptap/core';
 import { TextSelection, NodeSelection } from '@tiptap/pm/state';
@@ -20,13 +20,14 @@ import { mathNodeView, MATH_TYPES } from '../ui/math-nodeview.js';
 import { tocNodeView, isTocMarkerEl } from '../ui/toc-preview.js';
 import { openFormulaDialog } from '../ui/formula.js';
 import { parseBrushClass, buildBrushClass, brushFromDom, CODE_WRAP_RE } from './brush.js';
+import { parseFootnoteNumber } from '../render-kernel/footnotes.js';
 
-/* 缩进单位用制表符:前台 lry-content-render.css 与编辑器均为 tab-size:4,与站内
+/* 缩进单位用制表符:前台 ry-content-render.css 与编辑器均为 tab-size:4,与站内
    PHP 源码风格一致;粘贴进来的空格缩进原样保留不被改写 */
 export const CODE_INDENT = '\t';
 
-/* 公式节点的解析优先级须压过段落规则(同为默认优先级时按扩展顺序,LryParagraph 的裸 <p> 规则
-   排在前面先认领)。此前入库的块级公式 <p class="lry-math lry-math-block"> 载入即被解析成
+/* 公式节点的解析优先级须压过段落规则(同为默认优先级时按扩展顺序,RyParagraph 的裸 <p> 规则
+   排在前面先认领)。此前入库的块级公式 <p class="ry-math ry-math-block"> 载入即被解析成
    普通段落、class 丢失,编辑器里只剩 \[…\] 源码(前台靠裸定界符兜底才显示正常)——2026-11-24 */
 const MATH_PARSE_PRIORITY = 200;
 
@@ -94,7 +95,7 @@ export function indentCode(tr, dir) {
    此处保持原导出名 */
 export { parseBrushClass, buildBrushClass };
 
-export const LryCodeBlock = Node.create({
+export const RyCodeBlock = Node.create({
   name: 'codeBlock',
   group: 'block',
   content: 'text*',
@@ -118,7 +119,7 @@ export const LryCodeBlock = Node.create({
       },
       wrap: {
         default: false,
-        /* 契约形态里紧跟分号("brush:js;toolbar:false;lry-code-wrap"),也可能是空白分隔的独立类名:
+        /* 契约形态里紧跟分号("brush:js;toolbar:false;ry-code-wrap"),也可能是空白分隔的独立类名:
            只用 classList 认不出前者 */
         parseHTML: (el) => CODE_WRAP_RE.test(el.getAttribute('class') || ''),
         renderHTML: () => ({})
@@ -130,12 +131,12 @@ export const LryCodeBlock = Node.create({
   },
   renderHTML({ node }) {
     /* 旧 UEditor 序列化不含 <code> 子元素,保持一致避免结构计数漂移;
-       title 走白名单 * 通配属性,wrap 走白名单 lry-code-wrap class。
-       wrap 紧接在 brush 串的分号后(契约形态 "brush:js;toolbar:false;lry-code-wrap"),
+       title 走白名单 * 通配属性,wrap 走白名单 ry-code-wrap class。
+       wrap 紧接在 brush 串的分号后(契约形态 "brush:js;toolbar:false;ry-code-wrap"),
        不再插空格——带空格的写法解析端同样接受 */
     const attrs = {};
     const base = (node.attrs.cls || '').trim();
-    if (node.attrs.wrap) attrs.class = base ? base.replace(/;?\s*$/, ';') + 'lry-code-wrap' : 'lry-code-wrap';
+    if (node.attrs.wrap) attrs.class = base ? base.replace(/;?\s*$/, ';') + 'ry-code-wrap' : 'ry-code-wrap';
     else if (base) attrs.class = base;
     if (node.attrs.title) attrs.title = node.attrs.title;
     return ['pre', attrs, 0];
@@ -261,8 +262,8 @@ export const LryCodeBlock = Node.create({
   }
 });
 
-export const LryMathInline = Node.create({
-  name: 'lryMathInline',
+export const RyMathInline = Node.create({
+  name: 'ryMathInline',
   group: 'inline',
   inline: true,
   atom: true,
@@ -271,7 +272,7 @@ export const LryMathInline = Node.create({
   },
   parseHTML() {
     return [{
-      tag: 'span.lry-math',
+      tag: 'span.ry-math',
       getAttrs: (el) => {
         const text = el.textContent || '';
         const m = /^\\\((.*)\\\)$/s.exec(text.trim());
@@ -281,7 +282,7 @@ export const LryMathInline = Node.create({
     }];
   },
   renderHTML({ node }) {
-    return ['span', { class: 'lry-math' }, '\\(' + node.attrs.tex + '\\)'];
+    return ['span', { class: 'ry-math' }, '\\(' + node.attrs.tex + '\\)'];
   },
   /* 编辑态按 KaTeX 渲染(此前无 NodeView,只见源码);序列化仍走上面的 renderHTML */
   addNodeView() {
@@ -293,15 +294,15 @@ export const LryMathInline = Node.create({
   addCommands() {
     return {
       insertMath: (tex, display) => ({ commands }) => commands.insertContent({
-        type: display ? 'lryMathBlock' : 'lryMathInline',
+        type: display ? 'ryMathBlock' : 'ryMathInline',
         attrs: { tex }
       })
     };
   }
 });
 
-export const LryMathBlock = Node.create({
-  name: 'lryMathBlock',
+export const RyMathBlock = Node.create({
+  name: 'ryMathBlock',
   group: 'block',
   atom: true,
   addAttributes() {
@@ -313,14 +314,14 @@ export const LryMathBlock = Node.create({
       const m = /^\\\[(.*)\\\]$/s.exec(text.trim());
       return { tex: m ? m[1] : text };
     };
-    /* 契约形态是 <p>;前台也认 div.lry-math-block,这里一并吃下、输出统一成 <p> */
+    /* 契约形态是 <p>;前台也认 div.ry-math-block,这里一并吃下、输出统一成 <p> */
     return [
-      { tag: 'p.lry-math-block', getAttrs: attrs, priority: MATH_PARSE_PRIORITY },
-      { tag: 'div.lry-math-block', getAttrs: attrs, priority: MATH_PARSE_PRIORITY }
+      { tag: 'p.ry-math-block', getAttrs: attrs, priority: MATH_PARSE_PRIORITY },
+      { tag: 'div.ry-math-block', getAttrs: attrs, priority: MATH_PARSE_PRIORITY }
     ];
   },
   renderHTML({ node }) {
-    return ['p', { class: 'lry-math lry-math-block' }, '\\[' + node.attrs.tex + '\\]'];
+    return ['p', { class: 'ry-math ry-math-block' }, '\\[' + node.attrs.tex + '\\]'];
   },
   addNodeView() {
     return mathNodeView(true);
@@ -340,15 +341,12 @@ function editMathOnEnter(editor) {
   return true;
 }
 
-/* 脚注引用上标:<sup class="lry-fn">n</sup>(定义行 p.lry-fn-def 走 LryParagraph.cls) */
+/* 脚注引用上标:<sup class="ry-fn">n</sup>(定义行 p.ry-fn-def 走 RyParagraph.cls) */
 /* 编号解析:NaN 才回落 1(2026-12-09 晚复审):此前写的是 parseInt(...) || 1,0 被当假值改成了 1——
    存量 HTML 里编号为 0 的脚注载入再保存就被改号,引用与定义错位 */
-const fnNumber = (el) => {
-  const n = parseInt(el.textContent, 10);
-  return { n: Number.isFinite(n) ? n : 1 };
-};
-export const LryFnSup = Node.create({
-  name: 'lryFnSup',
+const fnNumber = (el) => ({ n: parseFootnoteNumber(el.textContent) });
+export const RyFnSup = Node.create({
+  name: 'ryFnSup',
   group: 'inline',
   inline: true,
   atom: true,
@@ -357,19 +355,19 @@ export const LryFnSup = Node.create({
   },
   parseHTML() {
     return [{
-      tag: 'sup.lry-fn',
+      tag: 'sup.ry-fn',
       getAttrs: fnNumber,
       /* 压过官方 Superscript 的 sup 规则 */
       priority: 1000
     }];
   },
   renderHTML({ node }) {
-    return ['sup', { class: 'lry-fn' }, String(node.attrs.n)];
+    return ['sup', { class: 'ry-fn' }, String(node.attrs.n)];
   }
 });
 
-export const LryFnLabel = Node.create({
-  name: 'lryFnLabel',
+export const RyFnLabel = Node.create({
+  name: 'ryFnLabel',
   group: 'inline',
   inline: true,
   atom: true,
@@ -378,27 +376,27 @@ export const LryFnLabel = Node.create({
   },
   parseHTML() {
     return [{
-      tag: 'sup.lry-fn-label',
+      tag: 'sup.ry-fn-label',
       getAttrs: fnNumber,
       priority: 1000
     }];
   },
   renderHTML({ node }) {
-    return ['sup', { class: 'lry-fn-label' }, String(node.attrs.n)];
+    return ['sup', { class: 'ry-fn-label' }, String(node.attrs.n)];
   }
 });
 
-/* 脚注容器:<div class="lry-footnotes">(块级包裹) */
-export const LryFootnotes = Node.create({
-  name: 'lryFootnotes',
+/* 脚注容器:<div class="ry-footnotes">(块级包裹) */
+export const RyFootnotes = Node.create({
+  name: 'ryFootnotes',
   group: 'block',
   content: 'block+',
   defining: true,
   parseHTML() {
-    return [{ tag: 'div.lry-footnotes' }];
+    return [{ tag: 'div.ry-footnotes' }];
   },
   renderHTML({ HTMLAttributes }) {
-    return ['div', { ...HTMLAttributes, class: 'lry-footnotes' }, 0];
+    return ['div', { ...HTMLAttributes, class: 'ry-footnotes' }, 0];
   }
 });
 
@@ -409,7 +407,7 @@ function insertToc() {
   return ({ state, tr, dispatch, editor }) => {
     /* 只读实例不执行(Tiptap 的命令本身不看可编辑性,UI 入口在只读时进不来,API 调用得自己拦) */
     if (!editor || editor.isEditable === false) return false;
-    const tocType = state.schema.nodes.lryToc;
+    const tocType = state.schema.nodes.ryToc;
     if (!tocType) return false;
     if (!dispatch) return true;
     /* 选区里有内容先删掉,后面只按"光标在哪"处理 */
@@ -451,23 +449,23 @@ function insertToc() {
   };
 }
 
-/* 目录块:<p class="lry-toc">[TOC]</p>(2026-12-13 由带类名的段落改成原子块,缘由见 ui/toc-preview.js 顶部)。
-   只认内容正好是 [TOC] 的;类名还在、文字却不是标记的段落是旧版搅乱之后留下的正文,交给 LryParagraph
+/* 目录块:<p class="ry-toc">[TOC]</p>(2026-12-13 由带类名的段落改成原子块,缘由见 ui/toc-preview.js 顶部)。
+   只认内容正好是 [TOC] 的;类名还在、文字却不是标记的段落是旧版搅乱之后留下的正文,交给 RyParagraph
    (类名在那边的 parseHTML 里摘掉) */
-export const LryToc = Node.create({
-  name: 'lryToc',
+export const RyToc = Node.create({
+  name: 'ryToc',
   group: 'block',
   atom: true,
   parseHTML() {
     return [{
-      tag: 'p.lry-toc',
+      tag: 'p.ry-toc',
       getAttrs: (el) => (isTocMarkerEl(el) ? {} : false),
-      /* 同公式节点:压过 LryParagraph 的裸 p 规则 */
+      /* 同公式节点:压过 RyParagraph 的裸 p 规则 */
       priority: MATH_PARSE_PRIORITY
     }];
   },
   renderHTML() {
-    return ['p', { class: 'lry-toc' }, '[TOC]'];
+    return ['p', { class: 'ry-toc' }, '[TOC]'];
   },
   addNodeView() {
     return tocNodeView();

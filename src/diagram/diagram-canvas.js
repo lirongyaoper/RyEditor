@@ -18,6 +18,7 @@ import { isEngineError } from '../ui/mermaid-loader.js';
 import { emptyLayout, parseLayout, attachLayout, buildScene, disambiguateEdges, applyLayout, setNodePos, rerouteEdges, fitCluster, fitViewBox, placeNear, avoidOverlap, renderItems, rectOf, nodeRectOf } from './layout-core.js';
 import { installCanvasTools } from './canvas-tools.js';
 import { ITEM_LABELS, offsetItem } from './items.js';
+import { t, T, asT, setText } from '../i18n/index.js';
 
 const MIN_ZOOM = 0.4;
 const MAX_ZOOM = 2.5;
@@ -71,6 +72,8 @@ export class DiagramCanvas {
     this.renderSeq = 0;
     this.destroyed = false;
     stage.tabIndex = 0;
+    stage.setAttribute('role', 'application');   /* 无障碍(2026-12-15):读屏软件按应用对待,键位归画布自己解释 */
+    stage.setAttribute('aria-label', t('画布编辑区'));
     /* 容器尺寸变了(窗口缩放、手机转屏):图的基准宽度要重算(见 syncBaseWidth),
        叠加层里的手柄 / 选中框要按新的比例重画。不重画的话它们会一直保持上一次的大小。
        观察的是画布容器而不是放 svg 的那一层——后者的宽度是写死的,窗口变窄时它不会跟着变。
@@ -253,7 +256,7 @@ export class DiagramCanvas {
         const first = raw.split(/\r?\n/)[0].replace(/^Parse error\s*/i, '').trim();
         /* 引擎没加载上来(网络)与源码有误是两回事:前者说"图源有误"会把人引去改源码 */
         const error = isEngineError(e) ? '绘图引擎加载失败,请刷新页面重试'
-          : line ? '第 ' + line[1] + ' 行附近有语法错误' : (first || '语法有误');
+          : line ? t('第 {line} 行附近有语法错误', { line: line[1] }) : (first || '语法有误');
         this.ctx.onState({ busy: false, hasImage: !!this.hasImage, error });
         /* 渲染失败也要清 pendingEdit(2026-12-09 审计):pointerdown 见它即拦,
            子类只在渲染成功时清——引擎加载失败/语法出错后添加节点,画布鼠标操作永久失效 */
@@ -462,7 +465,7 @@ export class DiagramCanvas {
     if (!this.edgePaths || !this.ov) return;
     this.edgePaths.forEach((p, i) => {
       if (!p) return;
-      const hit = this.ov.querySelector('path.lry-ov-edgehit[data-edge="' + i + '"]');
+      const hit = this.ov.querySelector('path.ry-ov-edgehit[data-edge="' + i + '"]');
       if (!hit) return;
       hit.setAttribute('d', p.getAttribute('d') || '');
       const tr = p.getAttribute('transform');
@@ -608,8 +611,8 @@ export class DiagramCanvas {
     let resolve;
     const done = new Promise((r) => { resolve = r; });
     ta.value = value === undefined || value === null ? '' : String(value);
-    ta.placeholder = o.placeholder || '输入文字';
-    ta.className = 'lry-diagram-ta' + (o.multiline ? ' lry-diagram-ta-multi' : '');
+    setText(ta, 'placeholder', asT(o.placeholder || '输入文字'));
+    ta.className = 'ry-diagram-ta' + (o.multiline ? ' ry-diagram-ta-multi' : '');
     ta.hidden = false;
     ta.style.zoom = this.zoom || 1;
     this.ui.tools.hidden = true;
@@ -694,22 +697,22 @@ export class DiagramCanvas {
     if (!defs || !defs.length) { tools.hidden = true; return; }
     const row = (list, cls) => {
       const r = document.createElement('div');
-      r.className = 'lry-diagram-tools-row' + (cls ? ' ' + cls : '');
+      r.className = 'ry-diagram-tools-row' + (cls ? ' ' + cls : '');
       list.forEach((d) => {
         if (!d) return;
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = 'lry-diagram-tool' + (d.active ? ' lry-diagram-tool-on' : '') + (d.danger ? ' lry-diagram-tool-danger' : '') + (d.icon ? ' lry-diagram-tool-icon' : '');
+        b.className = 'ry-diagram-tool' + (d.active ? ' ry-diagram-tool-on' : '') + (d.danger ? ' ry-diagram-tool-danger' : '') + (d.icon ? ' ry-diagram-tool-icon' : '');
         b.title = d.title || d.label || '';
         if (d.icon) b.innerHTML = d.icon;
-        if (d.label) b.appendChild(h('span', { class: 'lry-diagram-tool-text' }, d.label)); /* 窄屏只留图标(见样式) */
+        if (d.label) b.appendChild(h('span', { class: 'ry-diagram-tool-text' }, d.label)); /* 窄屏只留图标(见样式) */
         b.addEventListener('mousedown', (e) => e.preventDefault());
         b.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
           /* 子面板按 key 记忆开合:按钮定义每次重绘都是新对象,不能按引用比较 */
           if (d.panel) { this.openPanel = this.openPanel === d.key ? null : d.key; this.showTools(); return; }
-          try { d.onPick(); } catch (err) { console.error('[lry-editor] 画布操作失败', err); this.ctx.toast('操作失败:' + err.message); }
+          try { d.onPick(); } catch (err) { console.error('[ry-editor] 画布操作失败', err); this.ctx.toast(t('操作失败:{message}', {  message: err.message })); }
         });
         r.appendChild(b);
       });
@@ -717,7 +720,7 @@ export class DiagramCanvas {
     };
     tools.appendChild(row(defs));
     const open = defs.find((d) => d && d.panel && d.key === this.openPanel);
-    if (open) tools.appendChild(row(open.panel, 'lry-diagram-tools-sub'));
+    if (open) tools.appendChild(row(open.panel, 'ry-diagram-tools-sub'));
     tools.hidden = false;
     this.placeTools(anchor);
   }
@@ -890,7 +893,7 @@ export class DiagramCanvas {
     if (e.button !== 0) return;
     /* 点在工具条/编辑框上:不处理 */
     const t = e.target;
-    if (t.closest && (t.closest('.lry-diagram-tools') || t === this.ui.ta)) return;
+    if (t.closest && (t.closest('.ry-diagram-tools') || t === this.ui.ta)) return;
     if (this.editing) { this.endEdit(false); e.preventDefault(); return; } /* 正在改文字:这一下只用来确定 */
     this.touching = e.pointerType === 'touch';
     /* 刚加的节点还没渲染出来(它的编辑框要等图出来才弹):这期间再点 ⊕ 不处理,快速连点两下只加一个 */
@@ -906,7 +909,7 @@ export class DiagramCanvas {
 
   handleDblClick(e) {
     const t = e.target;
-    if (t.closest && t.closest('.lry-diagram-tools')) return;
+    if (t.closest && t.closest('.ry-diagram-tools')) return;
     if (this.itemDblClick(e)) return; /* 自由元素:双击改文字 / 换表情 / 换图片 */
     this.dblClick(e);
   }
@@ -975,11 +978,11 @@ export class DiagramCanvas {
    */
   clearDynamic() {
     if (this.touching && (this.dyn.childNodes.length || (this.hud && this.hud.childNodes.length))) {
-      if (!this.grave) this.grave = svgEl('g', { class: 'lry-ov-old', visibility: 'hidden' }, this.ov);
+      if (!this.grave) this.grave = svgEl('g', { class: 'ry-ov-old', visibility: 'hidden' }, this.ov);
       while (this.dyn.firstChild) this.grave.appendChild(this.dyn.firstChild);
       /* 浮层换过(上一次的浮层已脱离文档):旧的寄存分组不在当前浮层里,重建一个 */
       if (this.hudGrave && this.hudGrave.parentNode !== this.hud) this.hudGrave = null;
-      if (!this.hudGrave) { this.hudGrave = document.createElement('div'); this.hudGrave.className = 'lry-ov-old'; this.hud.appendChild(this.hudGrave); }
+      if (!this.hudGrave) { this.hudGrave = document.createElement('div'); this.hudGrave.className = 'ry-ov-old'; this.hud.appendChild(this.hudGrave); }
       /* 寄存分组建在浮层的最前面,之后新画的手柄都排在它后面——所以要收的是"寄存分组之后"的那些。
          此前从前往后收到寄存分组为止:寄存分组排第一,循环一次都不走,按着的那批手柄一直留在屏上(2026-12-08 审计) */
       while (this.hud.lastChild && this.hud.lastChild !== this.hudGrave) this.hudGrave.appendChild(this.hud.lastChild);
@@ -1005,12 +1008,12 @@ export class DiagramCanvas {
 
   newOverlay() {
     const root = this.svg.querySelector('g') || this.svg;
-    const ov = svgEl('g', { class: 'lry-ov' }, root);
+    const ov = svgEl('g', { class: 'ry-ov' }, root);
     this.syncScale();
     /* 手柄放在 HTML 浮层里(见 handle) */
     if (!this.hud || !this.hud.isConnected) {
       this.hud = document.createElement('div');
-      this.hud.className = 'lry-ov-hud';
+      this.hud.className = 'ry-ov-hud';
       this.stage.appendChild(this.hud);
     }
     return ov;
@@ -1025,7 +1028,7 @@ export class DiagramCanvas {
   handle(ov, x, y, glyph, attrs, size) {
     const d = size || 18;
     const el = document.createElement('div');
-    el.className = 'lry-ov-handle';
+    el.className = 'ry-ov-handle';
     const pt = this.toStageRect({ x, y, w: 0, h: 0 }); /* 相对画布容器的可视区;定位要加上容器自身的滚动量 */
     el.style.left = pt.x + this.stage.scrollLeft + 'px';
     el.style.top = pt.y + this.stage.scrollTop + 'px';
@@ -1048,47 +1051,8 @@ export class DiagramCanvas {
   }
 }
 
-/* 工具条用的小图标(16px 线性,与 ui/icons.js 同风格) */
-export const toolIcon = (paths) => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
-export const MINI = {
-  trash: toolIcon('<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>'),
-  edit: toolIcon('<path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m13.5 7.5 3 3"/>'),
-  up: toolIcon('<path d="m6 14 6-6 6 6"/>'),
-  down: toolIcon('<path d="m6 10 6 6 6-6"/>'),
-  plus: toolIcon('<path d="M12 5v14M5 12h14"/>'),
-  branch: toolIcon('<circle cx="6" cy="12" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8 11l8-4.2M8 13l8 4.2"/>'),
-  sibling: toolIcon('<rect x="4" y="4" width="16" height="6" rx="2"/><rect x="4" y="14" width="16" height="6" rx="2" stroke-dasharray="3 2"/>'),
-  shape: {
-    rect: toolIcon('<rect x="4" y="6" width="16" height="12" rx="1"/>'),
-    rounded: toolIcon('<rect x="4" y="6" width="16" height="12" rx="6"/>'),
-    stadium: toolIcon('<rect x="3" y="7" width="18" height="10" rx="5"/>'),
-    diamond: toolIcon('<path d="M12 4l8 8-8 8-8-8z"/>'),
-    circle: toolIcon('<circle cx="12" cy="12" r="8"/>'),
-    para: toolIcon('<path d="M8 6h12l-4 12H4z"/>'),
-    sub: toolIcon('<rect x="4" y="5" width="16" height="14" rx="1"/><path d="M8 5v14M16 5v14"/>'),
-    db: toolIcon('<path d="M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3z"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>'),
-    hex: toolIcon('<path d="M8 5h8l4 7-4 7H8l-4-7z"/>'),
-    default: toolIcon('<path d="M5 12h14"/>'),
-    square: toolIcon('<rect x="5" y="5" width="14" height="14" rx="1"/>'),
-    bang: toolIcon('<path d="M12 3l2.2 5.6L20 6l-2.6 5.4L22 14l-5.8.6L17 20l-5-3-5 3 0.8-5.4L2 14l4.6-2.6L4 6l5.8 2.6z"/>'),
-    cloud: toolIcon('<path d="M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9a4 4 0 0 1-.5 9z"/>')
-  },
-  line: {
-    arrow: toolIcon('<path d="M4 12h14"/><path d="m14 8 4 4-4 4"/>'),
-    line: toolIcon('<path d="M4 12h16"/>'),
-    dotted: toolIcon('<path d="M4 12h16" stroke-dasharray="3 2.5"/>'),
-    thick: toolIcon('<path d="M4 12h14" stroke-width="3.4"/><path d="m14 8 4 4-4 4"/>'),
-    circle: toolIcon('<path d="M4 12h13"/><circle cx="19" cy="12" r="2.2"/>'),
-    cross: toolIcon('<path d="M4 12h13"/><path d="m16.5 9.5 5 5M21.5 9.5l-5 5"/>')
-  },
-  text: toolIcon('<path d="M5 6h14M12 6v13"/>'),
-  note: toolIcon('<path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 14h5"/>'),
-  braces: toolIcon('<path d="m9 7-5 5 5 5M15 7l5 5-5 5"/>'),
-  swap: toolIcon('<path d="M4 8h13"/><path d="m14 4 4 4-4 4"/><path d="M20 16H7"/><path d="m10 12-4 4 4 4"/>'),
-  card: toolIcon('<path d="M4 5h16v14H4z"/><path d="M8 9h.01M8 12h8M8 15h5"/>'),
-  dirV: toolIcon('<path d="M12 4v14"/><path d="m8 14 4 4 4-4"/>'),
-  dirH: toolIcon('<path d="M4 12h14"/><path d="m14 8 4 4-4 4"/>')
-};
+/* 工具条用的小图标(toolIcon / MINI)已抽到 diagram/mini-icons.js(2026-12-14):节点视图在主包里就要用,这里保持原导出 */
+export { toolIcon, MINI } from './mini-icons.js';
 
 /* 第二层能力(多选 / 工具条 / 自由元素 / 右键菜单 / 剪贴板 / 平移缩放 / 导出)装在原型上,见 canvas-tools.js */
 installCanvasTools(DiagramCanvas);

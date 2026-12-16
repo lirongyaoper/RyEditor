@@ -1,24 +1,26 @@
 /**
  * 语雀式多文稿块(2026-11-15,按 多文稿类型一体.md):
- * 序列化全部走 div/span + lry-* class(服务端 remove_xss(rich) 白名单验证通过:
+ * 序列化全部走 div/span + ry-* class(服务端 remove_xss(rich) 白名单验证通过:
  * 标签白名单无 details/summary、style 白名单无 flex → 布局全靠前台 CSS)。
  *
- * - LryMermaid   <pre class="lry-mermaid">转义图源</pre>(画板:流程/架构/脑图/时序/甘特)
- * - LryFold      <div class="lry-fold[ lry-fold-open]"><div class="lry-fold-head">题
- *                  </div><div class="lry-fold-body">…</div></div>(折叠块)
- * - LryCols/Col  <div class="lry-cols lry-cols-2"><div class="lry-col">…(分栏)
- * - LryStatus    <span class="lry-status lry-status-ok">进行中</span>(状态卡)
- * - LryFileCard  <div class="lry-filecard">📎<a href>名</a></div>(本地文件嵌入卡)
+ * - RyMermaid   <pre class="ry-mermaid">转义图源</pre>(画板:流程/架构/脑图/时序/甘特)
+ * - RyFold      <div class="ry-fold[ ry-fold-open]"><div class="ry-fold-head">题
+ *                  </div><div class="ry-fold-body">…</div></div>(折叠块)
+ * - RyCols/Col  <div class="ry-cols ry-cols-2"><div class="ry-col">…(分栏)
+ * - RyStatus    <span class="ry-status ry-status-ok">进行中</span>(状态卡)
+ * - RyFileCard  <div class="ry-filecard">📎<a href>名</a></div>(本地文件嵌入卡)
  */
 import { Node } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { mermaidNodeView } from '../ui/mermaid-view.js';
 import { STARTER } from '../diagram/kind.js';
 import { existingUrlError } from '../ui/url.js';
+import { STATUS_TYPES } from '../contract/rules.js';
+import { foldClassName, FOLD_HEAD_CLASS, FOLD_BODY_CLASS, colsClassName, colClassName, statusClassName } from '../render-kernel/blocks.js';
 
 /* ---------- 画板:Mermaid 块 ---------- */
-export const LryMermaid = Node.create({
-  name: 'lryMermaid',
+export const RyMermaid = Node.create({
+  name: 'ryMermaid',
   group: 'block',
   atom: true,
   addAttributes() {
@@ -31,11 +33,11 @@ export const LryMermaid = Node.create({
     };
   },
   parseHTML() {
-    return [{ tag: 'pre.lry-mermaid' }];
+    return [{ tag: 'pre.ry-mermaid' }];
   },
   renderHTML({ node }) {
     /* 图源为元素文本(atom 节点以静态文本子节点序列化,PM 负责转义) */
-    return ['pre', { class: 'lry-mermaid' }, node.attrs.src || ''];
+    return ['pre', { class: 'ry-mermaid' }, node.attrs.src || ''];
   },
   addNodeView() {
     return mermaidNodeView();
@@ -56,7 +58,7 @@ export const LryMermaid = Node.create({
    规则按落点区分:点在标题文字上 = 进去改标题;点在标题栏其它地方(左侧箭头区、标题短时右侧的空白)= 切换折叠。
    判断用标题文字的实际矩形(Range.getClientRects);空标题时整条标题栏都是切换区。 */
 function onTitleText(event) {
-  const head = event.target && event.target.closest ? event.target.closest('.lry-fold-head') : null;
+  const head = event.target && event.target.closest ? event.target.closest('.ry-fold-head') : null;
   if (!head) return true;
   const range = head.ownerDocument.createRange();
   range.selectNodeContents(head);
@@ -70,50 +72,49 @@ function onTitleText(event) {
 /* 在 tr 里把 foldPos 处的折叠块切换开合;收起时把光标挪到标题开头(正文不可见了,光标不能留在里面) */
 function toggleFoldTr(tr, foldPos) {
   const fold = tr.doc.nodeAt(foldPos);
-  if (!fold || fold.type.name !== 'lryFold') return false;
+  if (!fold || fold.type.name !== 'ryFold') return false;
   const closing = fold.attrs.open !== false;
   tr.setNodeMarkup(foldPos, undefined, Object.assign({}, fold.attrs, { open: !closing }));
   if (closing) tr.setSelection(TextSelection.near(tr.doc.resolve(foldPos + 2)));
   return true;
 }
 
-export const LryFold = Node.create({
-  name: 'lryFold',
+export const RyFold = Node.create({
+  name: 'ryFold',
   group: 'block',
-  content: 'lryFoldHead lryFoldBody',
+  content: 'ryFoldHead ryFoldBody',
   defining: true,
   isolating: true,
   addAttributes() {
     return {
       open: {
         default: true,
-        parseHTML: (el) => !el.classList.contains('lry-fold-close'),
+        parseHTML: (el) => !el.classList.contains('ry-fold-close'),
         renderHTML: () => ({}) /* 序列化以 class 表达,不输出属性 */
       }
     };
   },
   parseHTML() {
-    return [{ tag: 'div.lry-fold' }];
+    return [{ tag: 'div.ry-fold' }];
   },
   renderHTML({ node }) {
-    /* 展开=无标记(默认展开);收起态序列化 lry-fold-close(前台据此收起) */
-    const cls = 'lry-fold' + (node.attrs.open ? '' : ' lry-fold-close');
-    return ['div', { class: cls }, 0];
+    /* 展开=无标记(默认展开);收起态序列化 ry-fold-close(前台据此收起) */
+    return ['div', { class: foldClassName(node.attrs.open) }, 0];
   },
   addCommands() {
     return {
       insertFold: () => ({ commands }) => commands.insertContent({
         type: this.name,
         content: [
-          { type: 'lryFoldHead', content: [{ type: 'text', text: '折叠标题' }] },
-          { type: 'lryFoldBody', content: [{ type: 'paragraph', content: [{ type: 'text', text: '折叠内容…' }] }] }
+          { type: 'ryFoldHead', content: [{ type: 'text', text: '折叠标题' }] },
+          { type: 'ryFoldBody', content: [{ type: 'paragraph', content: [{ type: 'text', text: '折叠内容…' }] }] }
         ]
       }),
       /* 光标所在(或选区所涉)的折叠块切换开合;行柄菜单用它 */
       toggleFold: () => ({ state, tr, dispatch }) => {
         const $from = state.selection.$from;
         for (let d = $from.depth; d > 0; d--) {
-          if ($from.node(d).type.name !== 'lryFold') continue;
+          if ($from.node(d).type.name !== 'ryFold') continue;
           if (!dispatch) return true;
           return toggleFoldTr(tr, $from.before(d));
         }
@@ -124,7 +125,7 @@ export const LryFold = Node.create({
   addProseMirrorPlugins() {
     /* 标题栏上的单击:落在标题文字之外就切换折叠 */
     const toggleOnHead = (view, _pos, node, nodePos, event) => {
-      if (node.type.name !== 'lryFoldHead' || (event.button !== undefined && event.button !== 0)) return false;
+      if (node.type.name !== 'ryFoldHead' || (event.button !== undefined && event.button !== 0)) return false;
       if (onTitleText(event)) return false;
       const tr = view.state.tr;
       if (!toggleFoldTr(tr, nodePos - 1)) return false;
@@ -132,7 +133,7 @@ export const LryFold = Node.create({
       return true;
     };
     return [new Plugin({
-      key: new PluginKey('lryFoldToggle'),
+      key: new PluginKey('ryFoldToggle'),
       props: {
         handleClickOn: toggleOnHead,
         /* 连点:ProseMirror 把 500ms 内的第二次 / 第三次点击改派给双击 / 三击处理(默认是选词 / 选段),
@@ -150,7 +151,7 @@ export const LryFold = Node.create({
         let hit = null;
         for (let d = $from.depth; d > 0 && !hit; d--) {
           const n = $from.node(d);
-          if (n.type.name !== 'lryFold' || n.attrs.open !== false) continue;
+          if (n.type.name !== 'ryFold' || n.attrs.open !== false) continue;
           const foldPos = $from.before(d);
           if (from >= foldPos + 1 + n.firstChild.nodeSize) hit = { foldPos, node: n }; /* 在标题里:保持收起 */
         }
@@ -164,38 +165,38 @@ export const LryFold = Node.create({
   }
 });
 
-export const LryFoldHead = Node.create({
-  name: 'lryFoldHead',
-  group: '', /* 仅作为 lryFold 子节点,不入顶层 group */
+export const RyFoldHead = Node.create({
+  name: 'ryFoldHead',
+  group: '', /* 仅作为 ryFold 子节点,不入顶层 group */
   content: 'inline*',
   defining: true,
   isolating: true,
   parseHTML() {
-    return [{ tag: 'div.lry-fold-head' }];
+    return [{ tag: 'div.ry-fold-head' }];
   },
   renderHTML() {
-    return ['div', { class: 'lry-fold-head' }, 0];
+    return ['div', { class: FOLD_HEAD_CLASS }, 0];
   }
 });
 
-export const LryFoldBody = Node.create({
-  name: 'lryFoldBody',
+export const RyFoldBody = Node.create({
+  name: 'ryFoldBody',
   group: '',
   content: 'block+',
   defining: true,
   parseHTML() {
-    return [{ tag: 'div.lry-fold-body' }];
+    return [{ tag: 'div.ry-fold-body' }];
   },
   renderHTML() {
-    return ['div', { class: 'lry-fold-body' }, 0];
+    return ['div', { class: FOLD_BODY_CLASS }, 0];
   }
 });
 
 /* ---------- 分栏布局 ---------- */
-export const LryCols = Node.create({
-  name: 'lryCols',
+export const RyCols = Node.create({
+  name: 'ryCols',
   group: 'block',
-  content: 'lryCol+',
+  content: 'ryCol+',
   defining: true,
   isolating: true,
   addAttributes() {
@@ -203,7 +204,7 @@ export const LryCols = Node.create({
       cols: {
         default: 2,
         parseHTML: (el) => {
-          const m = /lry-cols-(\d)/.exec(el.getAttribute('class') || '');
+          const m = /ry-cols-(\d)/.exec(el.getAttribute('class') || '');
           return m ? parseInt(m[1], 10) : 2;
         },
         renderHTML: () => ({}) /* 以 class 表达 */
@@ -211,10 +212,10 @@ export const LryCols = Node.create({
     };
   },
   parseHTML() {
-    return [{ tag: 'div.lry-cols' }];
+    return [{ tag: 'div.ry-cols' }];
   },
   renderHTML({ node }) {
-    return ['div', { class: 'lry-cols lry-cols-' + (node.attrs.cols || 2) }, 0];
+    return ['div', { class: colsClassName(node.attrs.cols || 2) }, 0];
   },
   addCommands() {
     return {
@@ -222,30 +223,29 @@ export const LryCols = Node.create({
         type: this.name,
         attrs: { cols: n === 3 ? 3 : 2 },
         content: Array.from({ length: n === 3 ? 3 : 2 }, () => ({
-          type: 'lryCol', content: [{ type: 'paragraph' }]
+          type: 'ryCol', content: [{ type: 'paragraph' }]
         }))
       })
     };
   }
 });
 
-export const LryCol = Node.create({
-  name: 'lryCol',
+export const RyCol = Node.create({
+  name: 'ryCol',
   group: '',
   content: 'block+',
   defining: true,
   parseHTML() {
-    return [{ tag: 'div.lry-col' }];
+    return [{ tag: 'div.ry-col' }];
   },
   renderHTML() {
-    return ['div', { class: 'lry-col' }, 0];
+    return ['div', { class: colClassName() }, 0];
   }
 });
 
 /* ---------- 状态卡片(行内胶囊) ---------- */
-const STATUS_TYPES = ['ok', 'info', 'warn', 'err', 'done'];
-export const LryStatus = Node.create({
-  name: 'lryStatus',
+export const RyStatus = Node.create({
+  name: 'ryStatus',
   group: 'inline',
   inline: true,
   content: 'inline*',
@@ -254,17 +254,17 @@ export const LryStatus = Node.create({
       type: {
         default: 'info',
         parseHTML: (el) => {
-          const m = /lry-status-([a-z]+)/.exec(el.getAttribute('class') || '');
+          const m = /ry-status-([a-z]+)/.exec(el.getAttribute('class') || '');
           return m && STATUS_TYPES.indexOf(m[1]) >= 0 ? m[1] : 'info';
         }
       }
     };
   },
   parseHTML() {
-    return [{ tag: 'span.lry-status' }];
+    return [{ tag: 'span.ry-status' }];
   },
   renderHTML({ node }) {
-    return ['span', { class: 'lry-status lry-status-' + (node.attrs.type || 'info') }, 0];
+    return ['span', { class: statusClassName(node.attrs.type || 'info') }, 0];
   },
   addCommands() {
     return {
@@ -278,8 +278,8 @@ export const LryStatus = Node.create({
 });
 
 /* ---------- 本地文件嵌入卡 ---------- */
-export const LryFileCard = Node.create({
-  name: 'lryFileCard',
+export const RyFileCard = Node.create({
+  name: 'ryFileCard',
   group: 'block',
   atom: true,
   draggable: true,
@@ -291,7 +291,7 @@ export const LryFileCard = Node.create({
   },
   parseHTML() {
     return [{
-      tag: 'div.lry-filecard',
+      tag: 'div.ry-filecard',
       getAttrs: (el) => {
         const a = el.querySelector('a');
         /* 地址去掉首尾空白(2026-12-12 审计):书签卡 / 附件卡都 trim,文件卡没有——前导空格让 " javascript:"
@@ -304,10 +304,10 @@ export const LryFileCard = Node.create({
     }];
   },
   renderHTML({ node }) {
-    return ['div', { class: 'lry-filecard' },
-      ['span', { class: 'lry-filecard-icon' }, '📎'],
-      ['a', { class: 'lry-filecard-link', href: node.attrs.href, target: '_blank', rel: 'noopener' }, node.attrs.title || '附件'],
-      ['span', { class: 'lry-filecard-act' }, '预览/下载']];
+    return ['div', { class: 'ry-filecard' },
+      ['span', { class: 'ry-filecard-icon' }, '📎'],
+      ['a', { class: 'ry-filecard-link', href: node.attrs.href, target: '_blank', rel: 'noopener' }, node.attrs.title || '附件'],
+      ['span', { class: 'ry-filecard-act' }, '预览/下载']];
   },
   addCommands() {
     return {

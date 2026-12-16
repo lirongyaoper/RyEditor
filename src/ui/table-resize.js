@@ -13,10 +13,11 @@
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { TableMap } from '@tiptap/pm/tables';
+import { T, setText } from '../i18n/index.js';
 
 const MIN_W = 40;
 const MAX_W = 2400;
-const key = new PluginKey('lryTableColResize');
+const key = new PluginKey('ryTableColResize');
 
 function buildHandles(doc) {
   const decos = [];
@@ -31,8 +32,8 @@ function buildHandles(doc) {
         if (rightCol >= map.width - 1) return; /* 表格最右边界不设手柄 */
         decos.push(Decoration.widget(
           pos + 1 + roff + coff + cell.nodeSize - 1,
-          (view, getPos) => { const el = makeHandle(); el.__lryGetPos = getPos; return el; },
-          { side: 1, ignoreSelection: true, key: 'lrycol:' + pos + ':' + r + ':' + rightCol }
+          (view, getPos) => { const el = makeHandle(); el.__ryGetPos = getPos; return el; },
+          { side: 1, ignoreSelection: true, key: 'rycol:' + pos + ':' + r + ':' + rightCol }
         ));
       });
     });
@@ -43,8 +44,8 @@ function buildHandles(doc) {
 
 function makeHandle() {
   const el = document.createElement('div');
-  el.className = 'lry-col-resize';
-  el.title = '拖拽调整列宽';
+  el.className = 'ry-col-resize';
+  setText(el, 'title', T('拖拽调整列宽'));
   el.contentEditable = 'false';
   return el;
 }
@@ -123,7 +124,7 @@ function containsTable(doc) {
     document.removeEventListener('pointercancel', up);
     document.removeEventListener('mousemove', move);
     document.removeEventListener('mouseup', up);
-    view.dom.classList.remove('lry-col-resizing');
+    view.dom.classList.remove('ry-col-resizing');
     targets.forEach((t) => { t.dom.style.width = ''; });
     const tr = view.state.tr;
     const delta = lastW - anchorW;
@@ -143,7 +144,7 @@ function containsTable(doc) {
     });
     if (changed) view.dispatch(tr);
   };
-  view.dom.classList.add('lry-col-resizing');
+  view.dom.classList.add('ry-col-resizing');
   preview(anchorW);
   if (typeof window.PointerEvent === 'function' && event.pointerId !== undefined) {
     document.addEventListener('pointermove', move);
@@ -158,8 +159,8 @@ function containsTable(doc) {
 function handleResizeStart(view, event) {
   if (!view.editable) return false; /* 只读态不接管:手柄不可拖 */
   const t = event.target;
-  if (!t || !t.classList || !t.classList.contains('lry-col-resize')) return false;
-  const getPos = t.__lryGetPos;
+  if (!t || !t.classList || !t.classList.contains('ry-col-resize')) return false;
+  const getPos = t.__ryGetPos;
   if (!getPos) return false;
   let pos = null;
   try { pos = getPos(); } catch (e) { pos = null; }
@@ -184,7 +185,7 @@ export function tableResizePlugin() {
         pointerdown(view, event) { return handleResizeStart(view, event); },
         mousedown(view, event) {
           /* 已由 pointerdown 接管时避免重复开拖(非鼠标 pointer 或支持 PointerEvent 的浏览器) */
-          if (typeof window.PointerEvent === 'function' && view.dom.classList.contains('lry-col-resizing')) return true;
+          if (typeof window.PointerEvent === 'function' && view.dom.classList.contains('ry-col-resizing')) return true;
           return handleResizeStart(view, event);
         }
       }

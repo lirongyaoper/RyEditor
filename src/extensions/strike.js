@@ -4,7 +4,7 @@
  */
 import Strike from '@tiptap/extension-strike';
 
-export const LryStrike = Strike.extend({
+export const RyStrike = Strike.extend({
   parseHTML() {
     return [
       { tag: 's' },

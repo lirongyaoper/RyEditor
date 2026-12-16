@@ -1,14 +1,22 @@
 /**
  * UI 基建:元素构建 / 弹层定位 / 对话框框架(桌面居中,≤640px 底部抽屉)。
  * 原生 JS,零依赖;toast 优先复用页面 layer.msg(lry-api 约定),缺省退 alert。
+ * 界面语言(2026-12-15,2.0):h() 的属性值 / 文本子节点可以是 T('…') 记号,显示时才解析(见 i18n/index.js);
+ * toast / dialog / menuList / selectEl / field 收到的普通字符串按"原文即键"自己翻。
  */
+import { T, isT, asT, resolve, t, bindAttr, bindText, withOwner } from '../i18n/index.js';
+import { paintTheme } from './theme.js';
+
+/* 这些属性的值是给人看的文字:值是记号时登记下来,切换语言原位重写 */
+const TEXT_ATTRS = /^(?:title|placeholder|alt|aria-label|aria-placeholder|aria-description|aria-roledescription|aria-valuetext)$/;
 
 export function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
   if (attrs) {
     Object.keys(attrs).forEach((k) => {
-      const v = attrs[k];
+      let v = attrs[k];
       if (v === null || v === undefined || v === false) return;
+      if (isT(v)) { if (TEXT_ATTRS.test(k)) bindAttr(el, k, v); v = resolve(v); }
       if (k === 'class') el.className = v;
       else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
       else if (k === 'html') el.innerHTML = v;
@@ -20,9 +28,99 @@ export function h(tag, attrs, ...children) {
   }
   children.flat().forEach((c) => {
     if (c === null || c === undefined || c === false) return;
-    el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    if (typeof c === 'string' || isT(c)) {
+      const node = document.createTextNode(resolve(c));
+      if (isT(c)) bindText(node, 'data', c);
+      el.appendChild(node);
+    } else el.appendChild(c);
   });
   return el;
+}
+
+/* ---------------- 无障碍(2026-12-15,2.0) ---------------- */
+/* 最近一次操作是键盘还是指针:弹层、菜单打开时据此决定要不要把焦点移进去——键盘打开的移进去(上下键才用得上),
+   鼠标点开的不动(点完菜单项焦点照旧回编辑区) */
+let lastInputKeyboard = false;
+let inputModeTracked = false;
+function trackInputMode() {
+  if (inputModeTracked || typeof document === 'undefined') return;
+  inputModeTracked = true;
+  const mark = (type, keyboard) => document.addEventListener(type, () => { lastInputKeyboard = keyboard; }, true);
+  mark('keydown', true);
+  mark('pointerdown', false);
+  mark('mousedown', false);
+  mark('touchstart', false);
+}
+trackInputMode();   /* 模块一加载就开始记:第一次用键盘打开菜单之前就得记着,不能等到打开时才来 */
+export function keyboardMode() {
+  trackInputMode();
+  return lastInputKeyboard;
+}
+
+/* 弹层 / 对话框里可以落焦点的元素(文档顺序;隐藏的、禁用的不算) */
+export function focusables(root) {
+  if (!root || !root.querySelectorAll) return [];
+  return Array.from(root.querySelectorAll('[role=menuitem]:not([aria-disabled="true"]), button:not([disabled]):not([aria-disabled="true"]), a[href], input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex="0"]'))
+    .filter((el) => !el.hidden && !el.closest('[hidden]') && el.getAttribute('aria-hidden') !== 'true' && !el.classList.contains('ry-menu-disabled') && el.getAttribute('aria-disabled') !== 'true');
+}
+
+/**
+ * 工具栏的键盘操作(WAI-ARIA 工具栏的写法,2026-12-15):role="toolbar" + 名字;整条工具栏只占一个 Tab 序位
+ * (漫游 tabindex:一个按钮是 0,其余 -1),左右方向键 / Home / End 在按钮间移动焦点,禁用的、收起来的跳过。
+ * 按钮是后来加进来的也行:每次按方向键 / 焦点落进来时现算。
+ */
+export function makeToolbarAccessible(bar, label) {
+  if (!bar) return;
+  bar.setAttribute('role', 'toolbar');
+  /* 名字走登记(bindAttr):语言包后到 / 运行中切换语言时跟着换(2026-12-15 真实浏览器回归抓到:英文包到货后按钮提示换了、工具栏名字没换) */
+  if (label) { bindAttr(bar, 'aria-label', label); bar.setAttribute('aria-label', resolve(label)); }
+  const items = () => Array.from(bar.querySelectorAll('.ry-tool-btn')).filter((b) => !b.disabled && !b.hidden && !b.classList.contains('ry-tool-none') && !b.classList.contains('ry-tool-folded'));
+  const normalize = (keep) => {
+    const list = items();
+    /* 占 Tab 位的:指定的那个;没指定就沿用原来占位的那个;再没有就第一个 */
+    let cur = keep && list.indexOf(keep) >= 0 ? keep : null;
+    if (!cur) cur = list.find((b) => b.getAttribute('tabindex') === '0') || list[0] || null;
+    bar.querySelectorAll('.ry-tool-btn').forEach((b) => b.setAttribute('tabindex', b === cur ? '0' : '-1'));
+  };
+  normalize(null);
+  if (bar.__ryToolbarKeys) return;   /* 同一条工具栏只挂一次按键处理(重复调用只刷新 Tab 位) */
+  bar.__ryToolbarKeys = true;
+  bar.addEventListener('focusin', (e) => { if (e.target && e.target.classList && e.target.classList.contains('ry-tool-btn')) normalize(e.target); });
+  bar.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
+    const list = items();
+    const i = list.indexOf(document.activeElement);
+    if (i < 0) return;
+    let j = -1;
+    if (e.key === 'ArrowRight') j = (i + 1) % list.length;
+    else if (e.key === 'ArrowLeft') j = (i - 1 + list.length) % list.length;
+    else if (e.key === 'Home') j = 0;
+    else if (e.key === 'End') j = list.length - 1;
+    if (j < 0) return;
+    e.preventDefault();
+    list[j].focus();
+    normalize(list[j]);
+  });
+}
+
+/* 读屏播报(2026-12-15):站点自己的提示条(layer.msg / LRY.toast)不带 aria-live,读屏软件不出声。
+   这里另挂一个看不见的播报区,每次提示往里写一句。先清空、下一拍再写:连着两次同一句话也会再播一遍 */
+let liveBox = null;
+export function announce(text) {
+  const d = typeof document !== 'undefined' ? document : null;
+  if (!d || !d.body) return;
+  try {
+    if (!liveBox || !liveBox.parentNode) {
+      liveBox = d.createElement('div');
+      liveBox.className = 'ry-sr-live';
+      liveBox.setAttribute('role', 'status');
+      liveBox.setAttribute('aria-live', 'polite');
+      d.body.appendChild(liveBox);
+    }
+    const msg = text && text.__ryT ? resolve(text) : text;   /* 传进来的是取文案的记号(T())也认:2026-12-15 文案采集器抓到过一条 "[object Object]" */
+    liveBox.textContent = '';
+    setTimeout(() => { if (liveBox) liveBox.textContent = String(msg == null ? '' : msg); }, 30);
+  } catch (e) { /* 没有可挂的地方就算了 */ }
 }
 
 /** 文本转义(只处理 HTML 文本上下文里有意义的三种字符) */
@@ -36,12 +134,15 @@ export function escapeHtml(s) {
 export function toast(msg, type) {
   const w = typeof window !== 'undefined' ? window : null;
   const err = type === 'error';
+  /* 界面语言:传进来的是 T('…') 记号就解析;普通字符串按"原文即键"翻(不是词典里的原文就原样显示) */
+  const text = resolve(isT(msg) ? msg : t(msg));
+  announce(text);
   if (w && w.layer && w.layer.msg) {
-    w.layer.msg(escapeHtml(msg), { icon: err ? 2 : (type === 'success' ? 1 : 0), time: err ? 3500 : 2200 });
+    w.layer.msg(escapeHtml(text), { icon: err ? 2 : (type === 'success' ? 1 : 0), time: err ? 3500 : 2200 });
   } else if (w && w.LRY && w.LRY.toast) {
-    w.LRY.toast(msg, type); /* 站点自己的提示条按纯文本显示:给原文,不转义 */
+    w.LRY.toast(text, type); /* 站点自己的提示条按纯文本显示:给原文,不转义 */
   } else {
-    fallbackToast(msg, type);
+    fallbackToast(text, type);
   }
 }
 
@@ -50,31 +151,31 @@ export function toast(msg, type) {
 let toastBox = null;
 function fallbackToast(msg, type) {
   const d = typeof document !== 'undefined' ? document : null;
-  if (!d || !d.body) { console.log('[lry-editor]', msg); return; }
+  if (!d || !d.body) { console.log('[ry-editor]', msg); return; }
   try {
     if (!toastBox || !toastBox.parentNode) {
       toastBox = d.createElement('div');
-      toastBox.className = 'lry-toast-box';
+      toastBox.className = 'ry-toast-box';
       toastBox.setAttribute('role', 'status');
       toastBox.setAttribute('aria-live', 'polite');
       d.body.appendChild(toastBox);
     }
     const kind = type === 'error' ? 'error' : (type === 'success' ? 'success' : 'info');
     const el = d.createElement('div');
-    el.className = 'lry-toast lry-toast-' + kind;
+    el.className = 'ry-toast ry-toast-' + kind;
     el.textContent = String(msg == null ? '' : msg);
     toastBox.appendChild(el);
     const gone = () => {
-      el.classList.add('lry-toast-out');
+      el.classList.add('ry-toast-out');
       setTimeout(() => {
         if (el.parentNode) el.parentNode.removeChild(el);
         if (toastBox && toastBox.parentNode && !toastBox.childElementCount) { toastBox.parentNode.removeChild(toastBox); toastBox = null; }
       }, 240);
     };
-    setTimeout(() => el.classList.add('lry-toast-show'), 16);
+    setTimeout(() => el.classList.add('ry-toast-show'), 16);
     setTimeout(gone, type === 'error' ? 3500 : 2200);
   } catch (e) {
-    console.log('[lry-editor]', msg);
+    console.log('[ry-editor]', msg);
   }
 }
 
@@ -118,6 +219,45 @@ export function pageKey() {
   try {
     return String(location.pathname || '') + String(location.search || '');
   } catch (e) { return ''; }
+}
+
+/* ---------------- localStorage 的读口(2026-12-15 更名) ----------------
+   键名随这次更名从 lry-* 换成了 ry-*(草稿与历史快照 ry-autosave-、标题折叠状态 ry-hfold-、偏好 ry-editor-*),
+   存储的格式与页面身份算法都没变。可用户浏览器里按旧键存着的没提交的草稿还在:只读新键,那些草稿就再也找不回来。
+   读新键读不到就回读旧键;读到了就搬到新键下并删掉旧键(整份搬过去,不在 5MB 的配额里占两份;
+   写不进去——配额满、隐私模式——就留着旧键,这次照样把旧值交出去)。删除走 lsRemove,新旧一起清。
+   只认这回改名改过的三类前缀,别的键原样。 */
+const LEGACY_LS_RE = /^(?:ry-(?:autosave|hfold)-|ry-editor-)/;
+
+/** 新键对应的旧键(ry-autosave-… → lry-autosave-…);不是这回改名改过的键返回 null */
+export function legacyStorageKey(key) {
+  return typeof key === 'string' && LEGACY_LS_RE.test(key) ? 'l' + key : null;
+}
+
+/** localStorage.getItem 的替代:新键优先,读不到回读旧键并迁移 */
+export function lsGet(key) {
+  let v;
+  try { v = localStorage.getItem(key); } catch (e) { return null; }
+  if (v !== null) return v;
+  const old = legacyStorageKey(key);
+  if (!old) return null;
+  try {
+    v = localStorage.getItem(old);
+    if (v === null) return null;
+    if (writeJsonOK(key, v)) localStorage.removeItem(old);
+  } catch (e) { /* ignore */ }
+  return v;
+}
+
+/** localStorage.removeItem 的替代:新旧两个键一起删(「放弃」草稿之后旧键不能再冒出来) */
+export function lsRemove(key) {
+  try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+  const old = legacyStorageKey(key);
+  if (old) { try { localStorage.removeItem(old); } catch (e) { /* ignore */ } }
+}
+
+function writeJsonOK(key, v) {
+  try { localStorage.setItem(key, v); return true; } catch (e) { return false; }
 }
 
 /* ---------------- 弹层 / 对话框的归属(2026-12-12 审计) ----------------
@@ -189,8 +329,22 @@ export function popover(anchorEl, content, opts) {
   const owner = ownerOf(anchorEl) || ownerOf(typeof document !== 'undefined' ? document.activeElement : null);
   closePopover();
   const onClose = opts && typeof opts.onClose === 'function' ? opts.onClose : null;
-  const wrap = h('div', { class: 'lry-popover' + (opts && opts.className ? ' ' + opts.className : '') }, content);
+  /* 无障碍(2026-12-15):菜单的容器由 menuList 自己标 role="menu";其它面板(取色 / 表情 / 表格网格…)当非模态对话框,
+     名字取触发器的(按钮的 aria-label / 提示) */
+  const isMenu = !!(content && content.classList && content.classList.contains('ry-menu'));
+  const popName = anchorEl && anchorEl.nodeType === 1 ? (anchorEl.getAttribute('aria-label') || anchorEl.getAttribute('title') || '') : '';
+  const wrap = h('div', Object.assign({ class: 'ry-popover' + (opts && opts.className ? ' ' + opts.className : '') },
+    isMenu ? {} : { role: 'dialog' }, popName && !isMenu ? { 'aria-label': popName } : {}), content);
+  paintTheme(wrap, owner);   /* 主题(2026-12-15):浮层挂在 body 下,继承不到外框的主题属性 */
   document.body.appendChild(wrap);
+  /* 直接用 h() 搭的菜单(工具栏下拉 / 行柄菜单 / 画布菜单):补上菜单 / 菜单项 / 分隔线的角色(menuList 搭的已经有了) */
+  if (isMenu) {
+    if (!content.getAttribute('role')) content.setAttribute('role', 'menu');
+    content.querySelectorAll('.ry-menu-item:not([role])').forEach((b) => b.setAttribute('role', 'menuitem'));
+    content.querySelectorAll('.ry-menu-sep:not([role])').forEach((b) => b.setAttribute('role', 'separator'));
+  }
+  /* 键盘打开的(回车 / 空格):焦点移到第一项,上下键才用得上;鼠标点开的不动 */
+  if (keyboardMode()) setTimeout(() => { if (destroyed) return; const f = focusables(wrap)[0]; if (f) f.focus(); }, 0);
   const at = opts && opts.at;
   /* 触发器不可见 / 已脱离文档:沿"是哪个弹层把它弹出来的"回落位——那个弹层的触发器
      (「更多」按钮、行柄「+」)优先,其次那个弹层自身的位置(斜杠面板),都没有才退到
@@ -213,7 +367,7 @@ export function popover(anchorEl, content, opts) {
       wrap.style.top = top + 'px';
       return;
     }
-    if (isMobile()) { wrap.classList.add('lry-popover-sheet'); return; }
+    if (isMobile()) { wrap.classList.add('ry-popover-sheet'); return; }
     /* 现量触发器;它不可见(收进「更多」)或已脱离文档(行柄菜单里的项)就用打开时的矩形,再扣掉滚动量 */
     const rect = rectOf(anchorEl) || (base && { left: base.left - dx, top: base.top - dy, right: base.right - dx, bottom: base.bottom - dy, width: base.width, height: base.height });
     if (!rect) {
@@ -258,6 +412,27 @@ export function popover(anchorEl, content, opts) {
       closePopover();
     }
   };
+  /* 弹层里的方向键(2026-12-15):上下键 / Home / End 在能落焦点的项之间移动;菜单里按 Tab = 离开,菜单随之收起。
+     文本框里的方向键是它自己的(移动光标),不拦 */
+  const onWrapKey = (e) => {
+    const t = e.target;
+    if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Tab') { if (isMenu) closePopover(); return; }
+    if (!/^(ArrowDown|ArrowUp|Home|End)$/.test(e.key)) return;
+    if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+    const list = focusables(wrap);
+    if (!list.length) return;
+    const i = list.indexOf(document.activeElement);
+    let j = i;
+    if (e.key === 'ArrowDown') j = i < 0 || i === list.length - 1 ? 0 : i + 1;
+    else if (e.key === 'ArrowUp') j = i <= 0 ? list.length - 1 : i - 1;
+    else if (e.key === 'Home') j = 0;
+    else j = list.length - 1;
+    e.preventDefault();
+    e.stopPropagation();
+    list[j].focus();
+  };
+  wrap.addEventListener('keydown', onWrapKey);
   let destroyed = false;
   setTimeout(() => {
     /* 同一拍里开又关(委托触发、菜单接力)时,这里会在销毁之后才跑:监听挂上去就再也摘不掉,
@@ -285,7 +460,20 @@ export function popover(anchorEl, content, opts) {
       document.removeEventListener('touchstart', onDoc);
       document.removeEventListener('keydown', onKey, true);
       window.removeEventListener('scroll', onScroll, { capture: true });
+      wrap.removeEventListener('keydown', onWrapKey);
+      /* 焦点归还(2026-12-15):焦点还在弹层里(Esc 关掉、或点了一项之后)就交还给触发它的那个按钮。
+         往后推一拍、而且只在"焦点没有别的去处"时才还:菜单项的动作可能自己安排了焦点——开了对话框(稍后把焦点收进输入框)、
+         或把焦点交给了编辑区(行菜单「公式」插完公式光标要留在正文里)。立刻还、无条件还的话,对话框记下的"触发元素"就成了行柄,
+         关对话框时又把焦点抢回行柄上,接着打字没反应(browser-v13 的 1.14,2026-12-15 全量回归抓到) */
+      const hadFocus = wrap.contains(document.activeElement);
       if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      if (hadFocus && anchorEl && anchorEl.isConnected && typeof anchorEl.focus === 'function') {
+        setTimeout(() => {
+          const cur = document.activeElement;
+          if (cur && cur !== document.body && !wrap.contains(cur)) return;   /* 已经有去处了,不抢 */
+          try { anchorEl.focus({ preventScroll: true }); } catch (e) { /* 触发器已经不在了 */ }
+        }, 0);
+      }
       /* 关闭回调:无论因何关闭(外部点击/滚动/单例替换/显式关闭)都会触发,
          供触发方同步"开/合"状态(如代码块语言按钮) */
       if (onClose) onClose();
@@ -363,9 +551,9 @@ export function copyRich(html, text) {
  */
 export function dialog(opts) {
   const prevFocus = typeof document !== 'undefined' ? document.activeElement : null;
-  const titleId = 'lry-dlg-title-' + (++dialogSeq);
-  const body = typeof opts.body === 'string' ? h('div', { html: opts.body }) : opts.body;
-  const overlay = h('div', { class: 'lry-dialog-overlay' });
+  const titleId = 'ry-dlg-title-' + (++dialogSeq);
+  const body = typeof opts.body === 'string' ? h('div', { html: t(opts.body) }) : opts.body;
+  const overlay = h('div', { class: 'ry-dialog-overlay' });
   let closed = false;
   let busy = false;
   /* 确认类关闭的判定(2026-12-12 第 6 轮审计):onOk 同步执行期间(okRunning,含 onOk 内部手动 api.close()
@@ -379,7 +567,7 @@ export function dialog(opts) {
     let ret;
     okAutoClose = false;
     okRunning = true;
-    try { ret = opts.onOk(api); } catch (e) { okRunning = false; console.error('[lry-editor] dialog onOk 异常', e); return; }
+    try { ret = opts.onOk(api); } catch (e) { okRunning = false; console.error('[ry-editor] dialog onOk 异常', e); return; }
     if (ret === false) { okRunning = false; return; }
     if (ret && typeof ret.then === 'function') {
       busy = true;
@@ -394,28 +582,30 @@ export function dialog(opts) {
     if (!closed) { okAutoClose = true; close(); }
   };
 
-  const dlg = h('div', {
-    class: 'lry-dialog',
+  /* 界面语言:标题 / 按钮上的字是记号就解析,普通字符串按"原文即键"翻;这些记号归开着它的实例(切换语言时重写) */
+  const dlg = withOwner(opts.owner, () => h('div', {
+    class: 'ry-dialog',
     role: 'dialog',
     'aria-modal': 'true',
     'aria-labelledby': titleId,
     style: opts.width ? { width: opts.width } : null
   },
-    h('div', { class: 'lry-dialog-head' },
-      h('span', { class: 'lry-dialog-title', id: titleId }, opts.title || ''),
-      h('button', { type: 'button', class: 'lry-dialog-x', 'aria-label': '关闭', title: '关闭 (Esc)', onclick: () => close() }, '×')
+    h('div', { class: 'ry-dialog-head' },
+      h('span', { class: 'ry-dialog-title', id: titleId }, asT(opts.title || '')),
+      h('button', { type: 'button', class: 'ry-dialog-x', 'aria-label': T('关闭'), title: T('关闭 (Esc)'), onclick: () => close() }, '×')
     ),
-    h('div', { class: 'lry-dialog-body' }, body)
-  );
+    h('div', { class: 'ry-dialog-body' }, body)
+  ));
   if (!opts.noFooter) {
-    const foot = h('div', { class: 'lry-dialog-foot' });
+    const foot = h('div', { class: 'ry-dialog-foot' });
     if (opts.onOk) {
-      foot.appendChild(h('button', { type: 'button', class: 'lry-btn lry-btn-primary', onclick: triggerOk }, opts.okText || '确定'));
+      foot.appendChild(h('button', { type: 'button', class: 'ry-btn ry-btn-primary', onclick: triggerOk }, asT(opts.okText || '确定')));
     }
-    foot.appendChild(h('button', { type: 'button', class: 'lry-btn', onclick: () => close() }, opts.cancelText || (opts.onOk ? '取消' : '关闭')));
+    foot.appendChild(h('button', { type: 'button', class: 'ry-btn', onclick: () => close() }, asT(opts.cancelText || (opts.onOk ? '取消' : '关闭'))));
     dlg.appendChild(foot);
   }
   overlay.appendChild(dlg);
+  paintTheme(overlay, opts.owner);   /* 主题(2026-12-15):按开着它的实例写,见 ui/theme.js */
   document.body.appendChild(overlay);
 
   const onKeyDown = (e) => {
@@ -465,7 +655,7 @@ export function dialog(opts) {
     document.removeEventListener('keydown', onKeyDown, true);
     if (instant) { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }
     else {
-      overlay.classList.add('lry-dialog-out');
+      overlay.classList.add('ry-dialog-out');
       setTimeout(() => { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }, 120);
     }
     const i = openDialogs.indexOf(api);
@@ -479,7 +669,13 @@ export function dialog(opts) {
        与只读实例维持旧行为;取消 / Esc / 点关闭 / 遮罩点击(viaOk = false)照旧还原触发元素 */
     if (viaOk && focusEditorView(opts.owner)) return;
     if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') {
-      setTimeout(() => { try { prevFocus.focus(); } catch (e) { /* ignore */ } }, 10);
+      /* 同弹层的焦点归还(2026-12-15):到了那一拍焦点已经有去处(对话框自己的动作把焦点交给了编辑区,如公式对话框 Ctrl+Enter
+         之后 api.close())就不抢回来;还落在遮罩里(取消 / Esc,遮罩淡出的 120ms 里输入框还在文档中)或者落空了才还原触发元素 */
+      setTimeout(() => {
+        const cur = document.activeElement;
+        if (cur && cur !== document.body && !overlay.contains(cur)) return;
+        try { prevFocus.focus(); } catch (e) { /* ignore */ }
+      }, 10);
     }
   };
   overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
@@ -507,37 +703,40 @@ export function closeDialogsOf(inst) {
 }
 
 /* ---------------- 通用小部件 ---------------- */
+/* 界面语言:标签 / 占位 / 选项文字可以是 T('…') 记号,普通字符串按"原文即键"翻(见 i18n/index.js) */
 export function field(labelText, inputEl) {
-  return h('label', { class: 'lry-field' }, h('span', { class: 'lry-field-label' }, labelText), inputEl);
+  return h('label', { class: 'ry-field' }, h('span', { class: 'ry-field-label' }, asT(labelText)), inputEl);
 }
 export function textField(placeholder, value, attrs) {
-  return h('input', Object.assign({ type: 'text', class: 'lry-input', placeholder: placeholder || '', value: value === undefined ? '' : value }, attrs || {}));
+  return h('input', Object.assign({ type: 'text', class: 'ry-input', placeholder: asT(placeholder || ''), value: value === undefined ? '' : value }, attrs || {}));
 }
 export function selectEl(options, value) {
-  const s = h('select', { class: 'lry-input' });
+  const s = h('select', { class: 'ry-input' });
   options.forEach((o) => {
-    const opt = h('option', { value: o.value === undefined ? o : o.value }, o.label === undefined ? o : o.label);
+    const opt = h('option', { value: o.value === undefined ? o : o.value }, asT(o.label === undefined ? o : o.label));
     if ((o.value === undefined ? o : o.value) === value) opt.selected = true;
     s.appendChild(opt);
   });
   return s;
 }
 export function menuList(items, onPick, activeFn) {
-  const ul = h('div', { class: 'lry-menu' });
+  const ul = h('div', { class: 'ry-menu', role: 'menu' });
   items.forEach((it) => {
-    if (it === '-') { ul.appendChild(h('div', { class: 'lry-menu-sep' })); return; }
+    if (it === '-') { ul.appendChild(h('div', { class: 'ry-menu-sep', role: 'separator' })); return; }
     const item = h('button', {
       type: 'button',
-      class: 'lry-menu-item' + (it.disabled ? ' lry-menu-disabled' : '') + (it.danger ? ' lry-menu-danger' : ''),
-      title: it.title || '',
+      role: 'menuitem',
+      'aria-disabled': it.disabled ? 'true' : null,
+      class: 'ry-menu-item' + (it.disabled ? ' ry-menu-disabled' : '') + (it.danger ? ' ry-menu-danger' : ''),
+      title: asT(it.title || ''),
       onclick: () => { if (!it.disabled) { onPick(it); closePopover(); } }
     },
-    it.html ? h('span', { class: 'lry-menu-html', html: it.html }) : null,
-    it.icon ? h('span', { class: 'lry-menu-icon', html: it.icon }) : null,
-    h('span', { class: 'lry-menu-text' }, it.label),
-    it.hint ? h('span', { class: 'lry-menu-hint' }, it.hint) : null
+      it.html ? h('span', { class: 'ry-menu-html', html: t(it.html) }) : null,
+      it.icon ? h('span', { class: 'ry-menu-icon', html: it.icon }) : null,
+      h('span', { class: 'ry-menu-text' }, asT(it.label)),
+      it.hint ? h('span', { class: 'ry-menu-hint' }, asT(it.hint)) : null
     );
-    if (activeFn && activeFn(it)) item.classList.add('lry-menu-active');
+    if (activeFn && activeFn(it)) item.classList.add('ry-menu-active');
     ul.appendChild(item);
   });
   return ul;

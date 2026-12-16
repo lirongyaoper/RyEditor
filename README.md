@@ -1,6 +1,8 @@
 # RyEditor
 
-**RyEditor 是一款所见即所得的富文本编辑器** —— 开源多文稿,Tiptap 内核,语雀式体验,**零后端假设**。
+**RyEditor 是一款所见即所得的富文本编辑器** —— 开源多文稿,Tiptap 内核,语雀式体验,**零后端假设**。与 [lryper.com](https://lryper.com) 站内编辑器是**同一份源码**(npm 包名 `ry-editor`,当前 2.0.0)。
+
+> **从 1.x 升级**:2.0 是大版本——编辑器整体改名(`lry-editor` → `ry-editor`:包名、产物文件名、全局对象、界面类名、存库正文的契约类名),另有按需分块、前台渲染器随包等结构变化。**存量内容不用迁移**(旧名字的内容读入时自动升级),需要改的接入代码见文末「从 1.x 升级到 2.0」;完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 所见即所得
 
@@ -8,64 +10,83 @@
 
 - **版式即改即现**:标题、加粗 / 斜体 / 颜色 / 对齐、列表样式、引用、分栏、折叠块、选项卡,在编辑区里就是最终样子;表格悬停网格建表、拖拽调列宽、合并与拆分单元格,框线和底色直接可见
 - **公式与画板实时渲染**:LaTeX 公式边写边出 KaTeX 预览(含化学式 `\ce{…}`);mermaid 流程图 / 思维导图 / 时序 / 甘特 / UML 在编辑器内实时渲染;可视化自由画板直接拖拽元素与连线,摆成什么样就存成什么样
-- **代码块编辑态高亮**:输入时即语法高亮,行号、语言下拉、文件名、自动换行与十套配色主题,选中的主题随内容保存
+- **代码块编辑态高亮**:输入时即语法高亮,行号、语言下拉、文件名、自动换行与十套配色主题,选中的主题随内容保存;深色界面下配色跟着换
 - **富内容块以成品形态显示**:`[TOC]` 目录块实时列出全文标题;书签卡、状态卡、文件卡、脚注、任务列表都是成品外观
-- **预览与编辑同一套排版**:预览对话框里公式、代码高亮、表格框线与编辑时一致(只读实例排版,不需要前台渲染器)
+- **预览 = 发布后的样子**:预览框里装的是随包构建的前台渲染器(`dist/ry-renderer.js`),公式、代码高亮、表格框线、折叠块与发布后同一套渲染
 - **Markdown 也能所见即所得**:双向分栏左侧写源码、右侧实时呈现成品,防抖互转、退出零损失
-- **存库即所见**:产出 HTML 直接入库,块级结构以 `lry-*` 语义化 class 标记,展示端不加载编辑器也能基础展示(见下文「存储 HTML 契约」)
+- **存库即所见**:产出 HTML 直接入库,块级结构以 `ry-*` 语义化 class 标记,展示端不加载编辑器也能基础展示(见下文「存储 HTML 契约」)
 
 ## 功能一览
 
-- **Markdown 双向分栏**:左侧源码(每行「+」行柄)/ 右侧所见即所得,防抖互转、编辑不抢焦点、退出零损失;支持直接导入 `.md` / `.markdown` 文件
+### 编辑
+
+- **Markdown 双向分栏**:左侧源码(每行「+」行柄)/ 右侧所见即所得,防抖互转、编辑不抢焦点、退出零损失;支持直接导入 `.md` / `.markdown` 文件;源码栏里 `Tab` / `Shift+Tab` 整行缩进,`Ctrl/⌘ + B / I / K` 加粗 / 斜体 / 成链接
 - **画板**:mermaid 流程图 / 思维导图 / 时序 / 甘特 / UML,编辑器内实时渲染
-- **可视化自由画板**:流程图 / 思维导图 / UML 类图可直接拖拽编辑,支持多选、框选、文字/图形/连线/贴纸/图片、右键菜单、复制粘贴、缩放与 PNG/SVG 导出;布局随图源保存,编辑与发布共用同一布局层
-- **语雀式块**:折叠块、多栏布局、选项卡、任务列表、状态卡、文件卡、链接书签卡、脚注、高亮块(四色)、代码块(**编辑态语法高亮** + 行号 + 语言下拉 + 文件名 + **十套配色主题切换** + 自动换行开关 + 复制)、目录块(`[TOC]` 编辑器内实时预览)、LaTeX 公式(**KaTeX 实时预览与编辑**,含化学式 `\ce{…}`)、LaTeX 公式(**KaTeX 实时预览与编辑**)
+- **可视化自由画板**:流程图 / 思维导图 / UML 类图可直接拖拽编辑,支持多选、框选、文字 / 图形 / 连线 / 贴纸 / 图片、右键菜单、复制粘贴、缩放与 PNG / SVG 导出;布局随图源保存,编辑与发布共用同一布局层
+- **语雀式块**:折叠块、多栏布局、选项卡、任务列表、状态卡、文件卡、链接书签卡、脚注、高亮块(四色)、代码块、目录块(`[TOC]` 编辑器内实时预览)、LaTeX 公式(KaTeX 实时预览与编辑,含化学式)
 - **列表样式**:有序列表的序号样式(数字 / 小写字母 / 大写字母 / 小写罗马 / 大写罗马)与起始编号、无序列表的项目符号(实心圆 / 空心圆 / 方块 / 短横线)——列表按钮旁的「样式」小箭头
-- **预览所见即所得**:预览对话框里公式、代码高亮、表格框线与编辑时一致(只读实例排版,不需要前台渲染器);`Ctrl/⌘ + 点击`链接在新窗口打开
-- **粘贴外链图自动转存**:贴进来的图片在别的站点上时经适配器转存到自己这边(适配器声明 `autoCatchRemote: true` 时启用,只转这次粘贴新带进来的)
+- **表格交互**:鼠标悬停在单元格上,行的左侧、单元格的右上各浮出一个手柄——点一下选中整行 / 整列并弹出菜单(上 / 下插入、删除、清空、对齐、合并单元格、表格属性),按住手柄拖动调整行 / 列顺序(一步撤销),按住 Shift 再拖连续多选;选中若干格后复制 / 剪切得到制表符分隔的文本(可直接贴进 Excel),在单元格里贴制表符文本按格子铺开、不够的行列自动补齐;触屏或窄窗口下点单元格浮出手柄,光标在表里时底部有常驻表格工具条;键盘 Tab 走到手柄上按 Enter / 空格
+- **多块选择与跨容器搬块**:Shift 点行柄、`Shift+Alt+↑ / ↓` 选中相邻的整块,操作条可上移 / 下移 / 复制 / 折叠块 / 引用 / 两栏 / 删除(单事务、一步撤销);拖动行柄可把块搬进 / 搬出分栏、折叠正文、引用、选项卡,或拖到某块旁边直接做成两栏
 - **块拖拽**:行首 `⋮⋮` 手柄原生拖放重排(蓝色落点线指示位置);`Alt+↑ / ↓` 上下移块,行柄菜单可上移 / 下移 / 创建副本,均为单事务、一步撤销
 - **表格网格选择器**:10 × 10 悬停点选(方向键 + 回车可操作),可开关「首行为表头」或自定义行列(上限 30 × 15)
 - **图片**:缩放手柄支持触屏拖动并显示实时像素尺寸,松手保持宽高比;上下文条「大图预览」灯箱
 - **专注模式 `F8` / 打字机模式 `F9`**:淡化当前块以外的内容 / 光标行保持在视口中部(工具栏「专注」菜单)
 - **历史版本**:自动保留最近 5 份本地快照(内容变化 ≥ 200 字或距上一版 ≥ 10 分钟记一版),状态栏可预览 / 恢复 / 删除
 - **预告下一行**:文末是代码块、表格、画板时,下方常显一行待写行(行首「+」),点一下接着写;代码块随时出得来(空行回车 / `Esc` / `↓`)
-- **行柄「+」菜单**:37 项行操作(H1-H6/高亮/引用/列表/任务/代码/折叠/选项卡/书签卡/脚注/画板/公式/块移动…)
-- **斜杠面板**:空行 `/` 或全角 `／` 唤起,6 组 56 张卡片(含「日期时间」「ISO 日期」),支持 `←/→/Tab` 键盘切分组与最近常用快捷条
+- **行柄「+」菜单**:37 项行操作(H1-H6 / 高亮 / 引用 / 列表 / 任务 / 代码 / 折叠 / 选项卡 / 书签卡 / 脚注 / 画板 / 公式 / 块移动…)
+- **斜杠面板**:空行 `/` 或全角 `／` 唤起,6 组 57 张卡片(含「日期时间」「ISO 日期」「AI 改写」),支持 `←/→/Tab` 键盘切分组与最近常用快捷条
 - **上下文工具条**:光标落在链接、高亮块(四色切色)、状态胶囊(五态切换)内 / 选中图片、书签卡、公式 / 进入表格、选项卡、脚注时,浮现对应操作条;表格列宽可拖拽
-- **划词工具条**:选中文本即在选区上方浮现格式条,支持「复制选中内容」「块类型转换」下拉与「AI 助手」直达
+- **划词工具条**:选中文本即在选区上方浮现格式条,支持「复制选中内容」「块类型转换」下拉、「AI 改写」与「AI 助手」直达
 - **丝滑输入与自动排版**:空行智能 Placeholder、选中文字成对符号智能包裹(`` ` ``/`(`/（/`[`/【/`"`/“/「/《)、语雀快捷输入(`:::info`/`:::fold`/`:::tabs`/`->` 箭头)、盘古中英文自动加空格与智能中文标点规范、大纲当前章节联动高亮
-- **AI 面板**:翻译/续写/摘要/优化/生成大纲/画流程图/画思维导图(经适配器对接任意模型)
-- **工具栏**:91 按钮全量(另有两个「列表样式」小箭头);PC 全显,移动端 3 行自适应 + 「更多」
-- **标题板块折叠（H1–H6）**：悬停标题左侧出现折叠箭头（零宽不挤正文，窄屏/裁剪宿主自动行内 18px），点击整段收起至下一同级/更高级标题并留「已折叠 N 段 · M 字」摘要条；支持 `Ctrl+Alt+Shift+F`、大纲「全部折叠/展开」、行柄菜单与按路径+字段 `localStorage` 持久化；纯编辑态视图不改存库 HTML，内置防误删守卫与 `↑/↓` 跨隐藏块
-- **粘贴选项浮条**（Word / WPS / 飞书同款）：贴进来的内容落地后，在它末尾下方浮出一行小按钮——富文本给「仅保留文本」「清除文字样式」，识别成 Markdown 的给「按原文插入」，制表符转成的表格给「粘贴为文本」；点一下按另一种方式重贴，`Ctrl+Z` 可撤回（`pasteOptions: false` 关闭）
-- **制表符文本 → 表格**（飞书 / Notion 同款）：从 Excel、数据库客户端、终端复制出的表格数据（一行一条、列间制表符）行列规整时直接插成表格，首行为表头；判定从严，Tab 缩进的代码、普通文本不转（`tsvTable: false` 关闭）
-- **上传前本地图片压缩**（飞书 / 语雀同款）：超过 2MB 的栅格图先在浏览器里等比缩到最长边 2560 再传，体积通常降到十分之一以下；GIF、SVG、小图不动，带透明的 PNG / WebP 优先转 WebP，压完没变小就不换（`compressImage: false` 关闭，或 `{ minBytes, maxSide, quality }` 调参）
-- **快捷键面板 `Ctrl+Shift+/`**（飞书 / Notion 同款）：帮助对话框是可搜索的分组快捷键表（编辑 / 格式 / 插入 / 导航 / 其它），可以按功能名检索
-- **代码块配色主题**：代码块顶栏的「主题」下拉在十套配色（GitHub 浅色 / GitHub 深色 / One Light / One Dark / Monokai / Dracula / Nord / Tokyo Night / VS Code Dark+ / Solarized Light）之间切换，选中的主题写进 `brush` class 的 `theme:xxx`、随内容保存；选「站点默认」则跟随宿主页面给的默认主题（`window.LRY_EDITOR_DEFAULT_CODE_THEME`，没有就用样式表里的 one-dark）
-- **目录块**：斜杠面板「目录」插入的 `[TOC]` 块，编辑器里直接列出全文标题（按层级缩进），增删改标题、调层级即时同步；点一条把光标带到那个标题。目录是一个独立块（v1.10.4 起）：标记文字不可编辑，插入后光标落在目录后面的段落，退格 / 删除按分割线的规矩整块删掉——此前它只是一个带类名的普通段落，一回车新段落又继承类名，越回车目录越多。存库内容仍是 `<p class="lry-toc">[TOC]</p>`，由渲染端生成目录
-- **源码栏里的写作快捷键**：Markdown 分栏的源码栏里 `Tab` / `Shift+Tab` 整行缩进 / 反缩进，`Ctrl/⌘ + B / I / K` 加粗 / 斜体 / 成链接（与富文本侧同一套按键）
-- **本次写作统计**：点状态栏字数，统计面板多了「本次新写 N 字」「本次用时」（从落下第一个字起算，删改不倒扣）
-- **可见性标记可视化**（`contentMarks: true`，默认关）：论坛 / 付费阅读那类 `[hide]…[/hide]`、`[login]…[/login]`、`[points=N]…[/points]` 标记，编辑器里画成「回复后可见 / 登录后可见 / N 积分解锁」徽标并给圈住的文字铺浅底，没配对的标签标红提示；标记怎么解析由宿主系统决定，编辑器只负责显示、不改正文
-- **自动大纲、自动保存、格式刷、查找替换浮动条、全屏、导出(Markdown / 网页 / Word / 纯文本)、多主题代码高亮**;对话框与工具栏带 `role` / `aria-*`,可键盘操作
+- **标题板块折叠(H1–H6)**:悬停标题左侧出现折叠箭头,点击整段收起至下一同级 / 更高级标题并留「已折叠 N 段 · M 字」摘要条;支持 `Ctrl+Alt+Shift+F`、大纲「全部折叠 / 展开」、行柄菜单与按路径 + 字段 `localStorage` 持久化;纯编辑态视图不改存库 HTML
+- **粘贴选项浮条**(Word / WPS / 飞书同款):贴进来的内容落地后,在它末尾下方浮出一行小按钮——富文本给「仅保留文本」「清除文字样式」,识别成 Markdown 的给「按原文插入」,制表符转成的表格给「粘贴为文本」;`Ctrl+Z` 可撤回(`pasteOptions: false` 关闭)
+- **制表符文本 → 表格**(飞书 / Notion 同款):从 Excel、数据库客户端、终端复制出的表格数据行列规整时直接插成表格,首行为表头;判定从严,Tab 缩进的代码、普通文本不转(`tsvTable: false` 关闭)
+- **上传前本地图片压缩**(飞书 / 语雀同款):超过 2MB 的栅格图先在浏览器里等比缩到最长边 2560 再传;GIF、SVG、小图不动,压完没变小就不换(`compressImage: false` 关闭,或 `{ minBytes, maxSide, quality }` 调参)
+- **快捷键面板 `Ctrl+Shift+/`**:可搜索的分组快捷键表(编辑 / 格式 / 插入 / 导航 / 其它)
+- **代码块配色主题**:代码块顶栏的「主题」下拉在十套配色之间切换,选中的主题写进 `brush` class 的 `theme:xxx`、随内容保存;选「站点默认」则跟随宿主页面给的默认主题(`window.RY_EDITOR_DEFAULT_CODE_THEME`,没有就用样式表里的 one-dark)
+- **目录块**:斜杠面板「目录」插入的 `[TOC]` 块,编辑器里直接列出全文标题,点一条把光标带到那个标题;目录是一个独立块,标记文字不可编辑,退格 / 删除按分割线的规矩整块删掉。存库内容是 `<p class="ry-toc">[TOC]</p>`,由渲染端生成目录
+- **本次写作统计**:点状态栏字数,统计面板多了「本次新写 N 字」「本次用时」
+- **可见性标记可视化**(`contentMarks: true`,默认关):`[hide]…[/hide]`、`[login]…[/login]`、`[points=N]…[/points]` 这类标记,编辑器里画成「回复后可见 / 登录后可见 / N 积分解锁」徽标;标记怎么解析由宿主系统决定,编辑器只负责显示、不改正文
 
-> 留言/评论场景请看 **[lite 简约版](#lite-简约版留言评论)**:纯文字排版、451KB 单文件,API 与 full 版同形。版本变更见 [CHANGELOG.md](CHANGELOG.md)。
+### 审阅、AI 与协作(2.0)
+
+- **修订 + 批注 + 版本对比**(`create({ review })` 开启):开着修订时改动记成建议(打字 `<ins>`、删除留原处 `<del>`),侧栏逐条 / 一键接受拒绝;划词批注带回复 / 解决 / 删除,按文字锚点跨会话找回;版本对比是零依赖的块级 + 词级差异。**存库永远是定稿**——`getContent` / 表单域 / `getJSON` 里都没有修订壳
+- **内联 AI 改写**:划词条「AI 改写」或斜杠 `/ai`,六个预设 + 自定义要求,流式到位、与原文的词级对比,替换 / 插入 / 重试 / 取消,替换一步撤销(请求同样经适配器)
+- **AI 面板**:翻译 / 续写 / 摘要 / 优化 / 生成大纲 / 画流程图 / 画思维导图(经适配器对接任意模型)
+- **多人协作接入**:`RyEditor.createCollab({ collab })`。同一浏览器多标签页用 `BroadcastChannel` 实时同步(零后端);真实多人接 `transport: { start, stop }` 自定义驱动(y-websocket / Hocuspocus 等)。每人只撤销自己的改动、远端光标带名字
+
+### 现代基线(2.0)
+
+- **按需分块**:主包 `dist/ry-editor.js`(约 1080KB)只留打开编辑器就一定要的部分;画板可视化编辑器(`diagram-studio` 110KB)、审阅侧栏(`review-studio`)、内联 AI 改写(`ai-studio`)、多人协作(`collab-yjs` 131KB,Yjs 只在这里)、英文语言包,都是**第一次用到才下载、只下一次**
+- **浅色 / 深色主题**:`create({ theme: 'light' | 'dark' | 'auto' })`、`inst.setTheme()`;全部颜色走设计令牌 `--rye-*`,给外部皮肤 / 插件用;代码块与画板随主题重画
+- **中文 / 英文界面**:界面默认中文,`create({ locale: 'en-US' })` / `inst.setLocale()` 切换英文(词典 1100 余条,单独打成 `dist/locales/en-US.js`,用到才加载);`registerLocale()` 可登记自己的语言
+- **插件体系**:`RyEditor.use(plugin)` 登记全局插件,或 `create({ plugins })` 只给某个实例;插件可以带 Tiptap 扩展(`extensions`)、界面装配(`mount`,返回清理函数)、工具栏按钮(`commands` / `toolbar`)、斜杠条目(`slash`)。内置能力也拆成了标准插件,`create({ disablePlugins: [...] })` 可按名字关掉
+- **结构化读写**:HTML 之外的第二条轨——`inst.getJSON()` / `inst.setJSON()` / `inst.getContractMeta()`(文档 JSON、契约版本、用到了哪些块)
+- **类型声明**:`types/index.d.ts`(创建选项、实例接口、适配器、插件、审阅 / 协作接口、全局对象)
+- **ESM 产物**:`dist/esm/`,给用打包器(npm 引入)的接入方;按需分块是真正的动态 `import()`
+- **无障碍**:工具栏 `role=toolbar` + 方向键漫游,菜单 / 对话框的角色与焦点陷阱,编辑区的读屏名字与播报区;站内回归以 axe-core(WCAG 2.0 / 2.1 A + AA)审计浅色 / 深色 / 审阅侧栏(开源版的浏览器套件里装了 axe-core 也会跑;已知的 3 处「可见文字不在读屏名字里」见 CHANGELOG)
+- **前台渲染器随包**:`dist/ry-renderer.js` / `.css`,与编辑器同源构建,展示页不需要加载编辑器(见下文「前台渲染」)
+- **工具栏**:全量预设 93 个按钮(另有两个「列表样式」小箭头);PC 全显,移动端多行自适应 +「更多」
+- 自动保存、格式刷、查找替换浮动条、全屏、导出(Markdown / 网页 / Word / 纯文本);对话框与工具栏带 `role` / `aria-*`,可键盘操作
+
+> 留言 / 评论场景请看 **[lite 简约版](#lite-简约版用于留言评论等)**:纯文字排版、462KB 单文件,API 与 full 版同形。版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 快速开始(零后端)
 
 ```bash
 git clone git@github.com:lirongyaoper/RyEditor.git && cd RyEditor
-npm install && npm run build
+npm install && npm run build:all
 node demo/_serve.mjs        # → http://localhost:8123/demo/
 ```
 
 或直接引 `dist/`:
 
 ```html
-<link rel="stylesheet" href="dist/lry-editor.css">
+<link rel="stylesheet" href="dist/ry-editor.css">
 <div id="editor"></div>
-<script src="dist/lry-editor.js"></script>
+<script src="dist/ry-editor.js"></script>
 <script>
-  LRYEditor.create({
+  RyEditor.create({
     mount: '#editor',
     textarea: 'content',          // 表单字段名(自动建隐藏 textarea,提交自动同步)
     height: 420
@@ -73,9 +94,9 @@ node demo/_serve.mjs        # → http://localhost:8123/demo/
 </script>
 ```
 
-> `dist/` 须与 `third-party/` 一同部署:showdown / mermaid / KaTeX / highlight.js 都在运行时按需加载,基址由上面 `<script src>` 的路径推断(`…/dist/` 的上一级)。目录结构不同时,在引入编辑器脚本前设置 `window.LRY_EDITOR_BASE = '/static/lry-editor/'`;代码高亮资源可单独用 `window.LRY_EDITOR_HIGHLIGHT_BASE` 覆写。发布端需要还原画板布局时,再按需加载 `dist/lry-diagram-layout.js`(全局 `window.LryDiagramLayout`)。
+> **部署时带上整个 `dist/` 与 `third-party/`**。showdown / mermaid / KaTeX / highlight.js 在运行时按需加载;2.0 起画板可视化编辑器、审阅侧栏、AI 改写、协作、英文语言包也是独立的按需文件,都在 `dist/chunks/` 与 `dist/locales/` 里——**这两个目录漏传,这几样功能点了没反应**(正文编辑、存库、其余功能不受影响)。包根由上面 `<script src>` 的路径推断(`…/dist/` 的上一级);目录结构不同时,在引入编辑器脚本前设置 `window.RY_EDITOR_BASE = '/static/ry-editor/'`;代码高亮资源可单独用 `window.RY_EDITOR_HIGHLIGHT_BASE` 覆写。发布端需要还原画板布局时,再按需加载 `dist/ry-diagram-layout.js`(全局 `window.RyDiagramLayout`)。
 >
-> **缓存**:这些运行时加载的库,地址都带缓存串——取引入编辑器脚本时的 `?v=`(如 `dist/lry-editor.js?v=1.10.4` → `third-party/highlight/highlight.min.js?v=1.10.4`),没有 `?v=` 时用包版本号;升级编辑器后请同步升这个 `?v=`,浏览器才不会继续用旧的三方库。需要单独控制时设 `window.LRY_EDITOR_ASSET_VER`。
+> **缓存**:这些运行时加载的文件,地址都带缓存串——取引入编辑器脚本时的 `?v=`(如 `dist/ry-editor.js?v=2.0.0` → `third-party/highlight/highlight.min.js?v=2.0.0`),没有 `?v=` 时用包版本号;升级编辑器后请同步升这个 `?v=`,浏览器才不会继续用旧的三方库。需要单独控制时设 `window.RY_EDITOR_ASSET_VER`。
 
 默认 **memory 适配器**:图片存 dataURI(开箱即用;仅 PNG / JPEG / GIF / WebP / BMP)、AI 为演示 mock —— 适合 Demo 与评估。视频 / 音频 / 附件需要真实的后端地址,这一步接 `createUrlAdapter` 或自定义适配器。
 
@@ -83,7 +104,7 @@ node demo/_serve.mjs        # → http://localhost:8123/demo/
 
 ```js
 // 方式一:工厂(URL + 可选 CSRF)
-LRYEditor.setAdapter(LRYEditor.createUrlAdapter({
+RyEditor.setAdapter(RyEditor.createUrlAdapter({
   base: '/api/editor',                  // 拼接 /upload /list /catch;路径式端点加 suffix: '.html'
   aiUrl: '/api/ai',                     // OpenAI 兼容 SSE
   bookmarkMetaUrl: '/api/editor/meta',  // 书签卡「获取信息」(可选)
@@ -94,32 +115,35 @@ LRYEditor.setAdapter(LRYEditor.createUrlAdapter({
 }));
 
 // 方式二:自定义对象(完全控制,含分片)
-LRYEditor.setAdapter({
-  async upload(file, onProgress, extra) {
+RyEditor.setAdapter({
+  name: 'my-backend',
+  async upload(file, onProgress, extra) {         // extra: { filetype, module, signal }
     const fd = new FormData();
     fd.append('file', file);
-    const r = await fetch('/my-upload', { method: 'POST', body: fd });
+    const r = await fetch('/my-upload', { method: 'POST', body: fd, signal: extra.signal });
     return (await r.json()).data;         // { url, title, size, filetype }
   },
-  async list(filetype, start) { /* { list:[{url,title,mtime}], total } */ },
-  async catch(sources) { /* { state, list:[{state,url,source}] } */ },
+  async list(filetype, start, signal) { /* { list:[{url,title,mtime}], total } */ },
+  async catch(sources, signal) { /* { state, list:[{state,url,source}] } */ },
   autoCatchRemote: true,   // 可选:粘贴外链图时自动调用 catch(抓取要在服务端做才打开)
-  async ai(messages) { /* 返回字符串(SSE 解析可参考 createUrlAdapter) */ },
+  async ai(messages, { signal, onDelta, onChunk }) { /* 返回字符串;流式就边收边调 onDelta */ },
   // 可选:书签卡「获取信息」→ { url, title, desc, icon };不提供时对话框提示手动填写
-  async bookmarkMeta(url) { /* 抓取请在服务端做(内网地址 / 重定向 / 体积都要在服务端拦) */ },
-  // 可选大文件分片:uploadChunk(file, { filetype, onProgress })
+  async bookmarkMeta(url, signal) { /* 抓取请在服务端做(内网地址 / 重定向 / 体积都要在服务端拦) */ },
+  // 可选大文件分片:uploadChunk(file, { filetype, module, onProgress, signal })
 });
 ```
+
+取哪个适配器:**实例配置 `create({ adapter })` > 全局 `setAdapter()` > 默认**。默认值看构建与页面:页面注入了 `window.RY_EDITOR_SERVER`(RyPHP 的附件模块根地址)就自动用内置的 `createRyphpAdapter()`;否则用内存适配器。`adapter` 也可以直接写内置名字 `'memory'` / `'ryphp'`。
 
 适配器约定详见 [docs/adapter.md](docs/adapter.md)。
 
 ## API
 
 ```js
-const inst = LRYEditor.create({ mount, textarea, value, height, wordCount, elementPath, adapter });
+const inst = RyEditor.create({ mount, textarea, value, height, wordCount, elementPath, adapter });
 inst.getContent()      // HTML(分栏模式下源码脏改动会先转换)
 inst.getText()         // 纯文本
-inst.setContent(html)  // 设置(自动归一化存量格式)
+inst.setContent(html)  // 设置(自动归一化存量格式,旧名字的 lry-* 内容在这一步升级)
 inst.insertHtml(html)
 inst.on('contentChange', cb)
 inst.sync()            // 强制写回 textarea(幂等)
@@ -129,104 +153,186 @@ inst.aiApi.open()      // AI 面板
 inst.findApi.open()    // 查找替换浮动条(Ctrl+F / Ctrl+H)
 inst.writingApi.setFocus(true)      // 专注模式;setTypewriter(true) 打字机模式(对应 F8 / F9)
 inst.historyApi.open()  // 本地历史版本;saveNow(note) 立即保存一版,list() 取快照列表
-LRYEditor.get('content')  // 按字段名取实例
+RyEditor.get('content')  // 按字段名取实例
+
+// 2.0
+inst.getJSON() / inst.setJSON(json, emitUpdate) / inst.getContractMeta()   // 结构化读写
+inst.setLocale('en-US') / inst.locale                                        // 界面语言
+inst.setTheme('dark') / inst.theme                                           // 界面主题
+inst.reviewApi                                                                // create({ review }) 的实例上有:trackingOn / setTracking / suggestions / accept / reject / comments / addComment / open(tab) …
+inst.collabApi                                                                // create({ collab }) 的实例上有:peers / status / encodeState / applyState …
+RyEditor.createCollab({ collab, ... })   // 先取协作分块再建实例(返回 Promise<inst>)
+RyEditor.use(plugin) / RyEditor.unuse(name) / RyEditor.listPlugins()
+RyEditor.setLocale('en-US') / RyEditor.registerLocale(lang, pack) / RyEditor.locales()
 ```
 
-`create()` 的其余选项:`adapter`(仅本实例使用的适配器,优先于全局)、`dropFiles: false`(关闭视频/音频/附件的拖入与粘贴上传,默认开)、`autoTypeset: { emptyParas, trimSpaces, mergeBlank, paste }`(自动排版的默认项;`paste: true` 时粘贴后自动应用)、`pasteOptions: false`(关闭粘贴选项浮条,默认开;只读实例不出)、`tsvTable: false`(关闭「制表符文本 → 表格」,默认开)——这两项只有 full 版有;`compressImage: false`(关闭上传前的本地图片压缩,full 与 lite 都生效)或 `compressImage: { minBytes: 2097152, maxSide: 2560, quality: 0.86 }`(阈值字节数 / 最长边像素 / 编码质量 0.3~1);`contentMarks: true`(把 `[hide]` / `[login]` / `[points=N]` 可见性标记画成徽标,纯视图、不改正文,默认关)。
+`create()` 的其余选项:`adapter`(仅本实例使用的适配器,优先于全局)、`plugins` / `disablePlugins`(插件体系)、`review`(审阅)、`collab`(协作)、`theme`(`'light'` / `'dark'` / `'auto'`)、`locale`、`dropFiles: false`(关闭视频 / 音频 / 附件的拖入与粘贴上传,默认开)、`autoTypeset: { emptyParas, trimSpaces, mergeBlank, paste }`(自动排版的默认项;`paste: true` 时粘贴后自动应用)、`pasteOptions: false`(关闭粘贴选项浮条,默认开;只读实例不出)、`tsvTable: false`(关闭「制表符文本 → 表格」,默认开)——这两项只有 full 版有;`compressImage: false`(关闭上传前的本地图片压缩,full 与 lite 都生效)或 `compressImage: { minBytes: 2097152, maxSide: 2560, quality: 0.86 }`;`contentMarks: true`(把 `[hide]` / `[login]` / `[points=N]` 可见性标记画成徽标,纯视图、不改正文,默认关)。
 >
-> **页面默认项**:不方便逐个传参的页面(例如编辑器由服务端模板统一输出),可以在引入实例前声明 `window.LRY_EDITOR_DEFAULTS = { contentMarks: true }`,本页之后创建的实例都以它为默认;逐次 `create()` 传入的配置优先。
+> **页面默认项**:不方便逐个传参的页面(例如编辑器由服务端模板统一输出),可以在引入实例前声明 `window.RY_EDITOR_DEFAULTS = { contentMarks: true }`,本页之后创建的实例都以它为默认;逐次 `create()` 传入的配置优先。
 
-**提示条**:编辑器的操作反馈(上传失败、已复制、地址不合法…)走 `toast()`——宿主页面有 `layer.msg` 或 `LRY.toast` 时用它们的,否则用内置的兜底提示条(视口顶部居中、纯文本、到点淡出,`.lry-toast-box`)。要接管显示,在引入编辑器前定义 `window.LRY = { toast(msg, type) }`(`type` 为 `'error'` / `'success'` / 空)。
+**提示条**:编辑器的操作反馈(上传失败、已复制、地址不合法…)走 `toast()`——宿主页面有 `layer.msg` 时用它,否则用内置的兜底提示条(视口顶部居中、纯文本、到点淡出,`.ry-toast-box`)。提示文字跟界面语言走。
 
-**自动保存与历史版本**:改动后 2 秒把草稿写进浏览器 `localStorage`,另留最近 5 份历史快照;`autosave: false` 关闭。记录按「页面身份 + 字段名」存,**页面身份 = 路径 + 查询串**(v1.10.1 起,此前只取路径):后台各页面路径相同、靠查询串区分时(如 `index.php?m=…&id=…`),不同内容的编辑页各有各的草稿,不会互相弹出恢复条。升级前在这类地址下共用的旧草稿(键 `lry-autosave-<路径>-<字段名>`)不会再被读到,留在浏览器里无害。
+**自动保存与历史版本**:改动后 2 秒把草稿写进浏览器 `localStorage`,另留最近 5 份历史快照;`autosave: false` 关闭。记录按「页面身份 + 字段名」存,**页面身份 = 路径 + 查询串**:后台各页面路径相同、靠查询串区分时(如 `index.php?m=…&id=…`),不同内容的编辑页各有各的草稿。
 
 ## 存储 HTML 契约(与前端渲染解耦)
 
-编辑器产出的 HTML 可直接入库,块全部以 `class` 语义化标记(`lry-*`),渲染端零 JS 依赖即可基础展示:
+编辑器产出的 HTML 可直接入库,块全部以 `class` 语义化标记(`ry-*`),渲染端零 JS 依赖即可基础展示。契约的单一事实源是 `src/contract/rules.js`,机器可读清单在 `src/contract/spec.json`(类名、锚点名、地址协议白名单、代码语言表、公式上限……),接入方的服务端过滤可以照它写:
 
 ```html
-<pre class="lry-mermaid">graph TD; A-->B</pre>          <!-- 画板:源码即内容 -->
-<div class="lry-fold"><div class="lry-fold-head">…</div>
-     <div class="lry-fold-body">…</div></div>              <!-- 折叠 -->
-<div class="lry-cols lry-cols-2"><div class="lry-col">…    <!-- 分栏 -->
-<ul class="lry-task"><li class="lry-task-item lry-task-done">
-  <span class="lry-task-check">☑</span>…</li></ul>        <!-- 任务列表 -->
-<span class="lry-status lry-status-ok">进行中</span>        <!-- 状态 -->
-<blockquote class="lry-card lry-card-info">…</blockquote>  <!-- 高亮块 -->
-<pre class="brush:js;toolbar:false;theme:monokai;lry-code-wrap" title="app.js">…</pre>
-                                                       <!-- 代码块:theme 高亮主题、lry-code-wrap 自动换行、title 文件名 -->
-<div class="lry-tabs"><div class="lry-tabs-nav">
-       <span class="lry-tab lry-tab-on">页签一</span><span class="lry-tab">页签二</span></div>
-     <div class="lry-tabpane">…</div><div class="lry-tabpane">…</div></div>  <!-- 选项卡:有且仅有一个 lry-tab-on -->
-<div class="lry-bookmark"><a class="lry-bookmark-link" href="…" target="_blank" rel="noopener">
-     <span class="lry-bookmark-text"><span class="lry-bookmark-title">…</span>
-       <span class="lry-bookmark-desc">…</span><span class="lry-bookmark-url">…</span></span></a></div>  <!-- 书签卡 -->
-<p>正文<sup class="lry-fn">1</sup></p>
-<div class="lry-footnotes"><p class="lry-fn-def"><sup class="lry-fn-label">1</sup> 定义</p></div>  <!-- 脚注 -->
+<pre class="ry-mermaid">graph TD; A-->B</pre>          <!-- 画板:源码即内容 -->
+<div class="ry-fold"><div class="ry-fold-head">…</div>
+     <div class="ry-fold-body">…</div></div>              <!-- 折叠 -->
+<div class="ry-cols ry-cols-2"><div class="ry-col">…    <!-- 分栏 -->
+<ul class="ry-task"><li class="ry-task-item ry-task-done">
+  <span class="ry-task-check">☑</span>…</li></ul>        <!-- 任务列表 -->
+<span class="ry-status ry-status-ok">进行中</span>        <!-- 状态 -->
+<blockquote class="ry-card ry-card-info">…</blockquote>  <!-- 高亮块 -->
+<pre class="brush:js;toolbar:false;theme:monokai;ry-code-wrap" title="app.js">…</pre>
+                                                       <!-- 代码块:theme 高亮主题、ry-code-wrap 自动换行、title 文件名 -->
+<div class="ry-tabs"><div class="ry-tabs-nav">
+       <span class="ry-tab ry-tab-on">页签一</span><span class="ry-tab">页签二</span></div>
+     <div class="ry-tabpane">…</div><div class="ry-tabpane">…</div></div>  <!-- 选项卡:有且仅有一个 ry-tab-on -->
+<div class="ry-bookmark"><a class="ry-bookmark-link" href="…" target="_blank" rel="noopener">
+     <span class="ry-bookmark-text"><span class="ry-bookmark-title">…</span>
+       <span class="ry-bookmark-desc">…</span><span class="ry-bookmark-url">…</span></span></a></div>  <!-- 书签卡 -->
+<p>正文<sup class="ry-fn">1</sup></p>
+<div class="ry-footnotes"><p class="ry-fn-def"><sup class="ry-fn-label">1</sup> 定义</p></div>  <!-- 脚注 -->
 ```
 
-> 可视化画板的节点坐标与自由元素保存在图源末尾的 `%% lry-layout v1` 注释块中;Mermaid 会忽略它,普通 Markdown 工具仍按自动布局展示。发布端可用 `dist/lry-diagram-layout.js` 还原编辑器中的摆放。
+> 可视化画板的节点坐标与自由元素保存在图源末尾的 `%% ry-layout v1` 注释块中;Mermaid 会忽略它,普通 Markdown 工具仍按自动布局展示。发布端可用 `dist/ry-diagram-layout.js` 还原编辑器中的摆放。
 
-> 服务端做 HTML 白名单过滤时,须放行 `td/th` 上的 `colspan` / `rowspan` / `width` / `style` 与 `a[name]`(页内锚点)——否则合并单元格保存后被拆开、列宽与单元格背景色丢失、锚点失效。v1.5.0 的块同理:代码块的 `title` 属性与 `lry-code-wrap` 类、选项卡 / 书签卡 / 脚注的 `lry-*` 类与 `sup` 都要放行,否则文件名与换行态丢失、选项卡退化成纵向文字、书签卡退化成普通链接(内容不丢)。
+> 服务端做 HTML 白名单过滤时,须放行 `td/th` 上的 `colspan` / `rowspan` / `width` / `style` 与 `a[name]`(页内锚点)——否则合并单元格保存后被拆开、列宽与单元格背景色丢失、锚点失效。代码块的 `title` 属性与 `ry-code-wrap` 类、选项卡 / 书签卡 / 脚注的 `ry-*` 类与 `sup` 也都要放行。**从 1.x 升级的系统**:过渡期库里新旧两套类名并存(保存一次后才是新名字),白名单两套都要放行。
+
+## 前台渲染(展示页)
+
+展示页不需要加载编辑器。`dist/ry-renderer.js` 负责把存库的正文 HTML 渲染成发布后的样子(目录、代码高亮与配色、公式、画板布局、脚注、折叠块 / 选项卡的交互),与编辑器同源构建,所以「编辑器里看到的 = 发布后的」:
+
+```html
+<link rel="stylesheet" href="dist/ry-renderer.css">
+<article class="content">…存库的正文 HTML…</article>
+<script src="dist/ry-renderer.js"></script>
+<script>
+  RyContentRender.render('.content');          // 或 RyContentRender.auto('.content')
+  RyContentRender.setTheme('dark');             // 可选:深色;也可在 <html> 上标 data-ry-theme="dark"
+  RyContentRender.setLocale('en-US');           // 可选:代码块顶栏「复制 / 换行」、目录框标题等文案
+</script>
+```
+
+渲染器同样从包根加载 highlight.js / KaTeX / mermaid / 布局层,包根按它自己的 `<script src>` 推断(也可用 `window.RY_EDITOR_BASE` 覆写)。编辑器的预览框用的就是它。
+
+## npm / 打包器接入
+
+```js
+import { create, createUrlAdapter, setAdapter } from 'ry-editor';       // ESM 产物,自带类型声明
+import 'ry-editor/dist/ry-editor.css';
+
+setAdapter(createUrlAdapter({ base: '/api/editor' }));
+const inst = create({ mount: '#editor', textarea: 'content', theme: 'auto' });
+```
+
+- 留言版:`import { create } from 'ry-editor/lite'`;渲染器:`import { render, auto } from 'ry-editor/renderer'`;英文语言包:`import pack from 'ry-editor/locale/en-US'`(打包器会把语言包和按需分块切成真正的动态块,不需要 `dist/chunks/`)
+- Tiptap 等运行时依赖是包的 `dependencies`(`@tiptap/core` 另列为 peer,可与宿主自己的 Tiptap 共用同一份)
+- showdown / KaTeX / highlight.js / mermaid 仍是运行时从包根加载的静态文件:npm 引入没有 `<script src>` 可供推断,请在创建实例前设 `window.RY_EDITOR_BASE`,指向一份部署好的包根(含 `third-party/`)
 
 ## lite 简约版(用于留言/评论等)
 
-面向**留言板、文章评论、帖子回复**等轻量输入场景的独立构建:`dist/lry-editor-lite.js`(**447KB / gzip 143KB**,full 版 1052KB),全局对象 `window.LRYEditorLite`,与 full 版 **API 完全同形**(页面脚本零学习成本)。
+面向**留言板、文章评论、帖子回复**等轻量输入场景的独立构建:`dist/ry-editor-lite.js`(**462KB / gzip 150KB**,full 版约 1080KB),全局对象 `window.RyEditorLite`,与 full 版 **API 完全同形**(页面脚本零学习成本)。
 
-- **纯文字排版**:加粗/斜体/下划线/删除线/行内代码 · 链接(Ctrl+K,默认新窗口打开)/取消链接 · 引用/有序/无序列表 · 待办清单 · Unicode 表情 · 清除格式
+- **纯文字排版**:加粗 / 斜体 / 下划线 / 删除线 / 行内代码 · 链接(Ctrl+K,默认新窗口打开)/ 取消链接 · 引用 / 有序 / 无序列表 · 待办清单 · Unicode 表情 · 清除格式
 - **划词工具条**(6 钮):选中文本即在选区上方浮现格式条
-- 默认**无**图片上传、表格、标题、代码块、画板、Markdown、AI —— 面越小越安全,服务端只需一个窄白名单过滤器;留言/评论需要贴图时传 `images: true`(工具栏多一个图片按钮;在评论框里**贴截图、拖图片进去也会上传**,剪贴板同时带文字的图文混排按文字粘贴;上传走适配器,超过 2MB 的图片同样先在本地压缩,`compressImage: false` 关闭)
-- 字数上限(`maximumWords` 超限硬阻断)、placeholder、只读态、字数计数条
-- 表单同步与 full 版同策略:transaction 防抖 200ms 写回 + blur/submit 强制 flush;挂载在既有 `<textarea>` 上时隐藏域保留 name/id,页面既有校验逻辑天然兼容
-- 入口自带输入清洗(剥 `script`/`on*`/`javascript:`),服务端仍应做白名单过滤(纵深防御)
+- 默认**无**图片上传、表格、标题、代码块、画板、Markdown、AI —— 面越小越安全,服务端只需一个窄白名单过滤器;留言 / 评论需要贴图时传 `images: true`(工具栏多一个图片按钮;在评论框里**贴截图、拖图片进去也会上传**,上传走适配器,超过 2MB 的图片同样先在本地压缩,`compressImage: false` 关闭)
+- 字数上限(`maximumWords` 超限硬阻断)、placeholder、只读态、字数计数条;深色主题(`theme`)与英文界面(`locale`)同样可用
+- 表单同步与 full 版同策略:transaction 防抖 200ms 写回 + blur / submit 强制 flush;挂载在既有 `<textarea>` 上时隐藏域保留 name / id,页面既有校验逻辑天然兼容
+- 入口自带输入清洗(剥 `script` / `on*` / `javascript:`),服务端仍应做白名单过滤(纵深防御)
 
 ```html
-<link rel="stylesheet" href="dist/lry-editor-lite.css">
+<link rel="stylesheet" href="dist/ry-editor-lite.css">
 <div id="comment_editor"></div>
-<script src="dist/lry-editor-lite.js"></script>
+<script src="dist/ry-editor-lite.js"></script>
 <script>
-  LRYEditorLite.create({
+  RyEditorLite.create({
     mount: '#comment_editor',
     textarea: 'content',        // 表单字段名
     maximumWords: 500,          // 字数上限(超限阻断 + 计数条)
     height: 140,
     placeholder: '请输入留言内容…'
   });
-  // LRYEditorLite.get('content') → 同 full 版实例 API
+  // RyEditorLite.get('content') → 同 full 版实例 API
 </script>
 ```
 
-npm 场景:`import { LRYEditorLiteAPI } from 'lry-editor/lite'`。演示页:[demo/lite.html](demo/lite.html)。
+演示页:[demo/lite.html](demo/lite.html)。
 
 ## 目录结构
 
 ```
-├── src/            # ESM 源码(index.js 门面 + adapters.js 适配层;lite.js 简约版入口)
-├── dist/           # 构建产物(lry-editor.js / lry-editor-lite.js 单文件 IIFE + css;lry-diagram-layout.js 独立布局层)
+├── src/            # ESM 源码,与 lryper.com 站内编辑器同一份
+│   ├── index.js    #   门面:create / get / 插件装配 / 表单同步
+│   ├── adapters.js #   服务端适配层:memoryAdapter / createUrlAdapter / createRyphpAdapter
+│   ├── contract/   #   存库契约的单一事实源(rules.js + 生成的 spec.json + 旧名字兼容层)
+│   ├── core/       #   插件体系、按需分块、主包与分块共用的模块
+│   ├── chunks/     #   按需分块的入口:diagram-studio / review-studio / ai-studio / collab-yjs
+│   ├── review/     #   修订、批注、差异算法
+│   ├── collab/     #   多人协作接入层(Yjs + BroadcastChannel)
+│   ├── i18n/       #   界面语言(中文为键 + 英文词典)
+│   ├── renderer/   #   前台内容渲染器;render-kernel/ 是编辑器与它共用的渲染内核
+│   ├── extensions/ legacy/ md/ md-core/ diagram/ ui/ plugins/ styles/
+│   └── lite.js     #   留言版入口
+├── dist/           # 构建产物:ry-editor.js / .css、ry-editor-lite.*、ry-renderer.*、ry-diagram-layout.js
+│                   #   chunks/(按需分块)locales/(语言包)esm/(给打包器的 ESM 产物)
+├── types/          # TypeScript 类型声明
 ├── third-party/    # 运行时懒加载:showdown(本包自维护的 2.1.0-lry.2,源码与改动说明在 showdown/)/ mermaid / katex(均为 MIT)+ highlight(代码高亮,BSD-3)
+├── scripts/        # 构建脚本:build-all.mjs 一条命令构建全部产物,release.mjs 发版打包
 ├── demo/           # 零后端演示页(index.html 全功能 / lite.html 简约版)
-├── test/           # os-test.mjs(jsdom)/ os-browser.mjs(真实 Chromium)
-└── docs/           # 适配器/配置文档
+├── test/           # os-test.mjs + os-test-v2.cjs(jsdom)/ os-browser.mjs(真实 Chromium);lib/ fixtures/ golden/ 是它们的辅助模块与数据
+└── docs/           # 适配器约定、项目介绍
 ```
 
 ## 构建与开发
 
 ```bash
 npm install
-npm run build         # 产出 dist/lry-editor.js(full 版)
-npm run build:lite    # 产出 dist/lry-editor-lite.js(简约版)
-npm run build:diagram # 产出 dist/lry-diagram-layout.js(发布端共享布局层)
+npm run build:all      # 构建全部产物:契约清单 → 主版 → 按需分块 → 语言包 → 留言版 → 画布布局层 → 前台渲染器 → ESM
+npm run check:build    # 只核对:契约清单、设计令牌、分块、语言包、ESM 与类型声明、渲染器、showdown 产物都与各自的源一致
+npm run build          # 单独构建主版 dist/ry-editor.js(其余:build:lite / build:diagram / build:renderer / build:locales / build:showdown …)
+npm run watch          # 增量构建(full 版;lite 用 watch:lite)
 npm run build:showdown # 重新打包自维护的 showdown(third-party/showdown/src → showdown.js 与 showdown.esm.js;加 -- --check 只核对入库产物)
-npm run release       # 发版:依次跑上面前三个构建,删掉根目录旧 tgz,再打包出 RyEditor-<版本>.tgz
-npm run watch         # 增量构建(full 版;lite 用 watch:lite)
-npm test              # jsdom 回归(契约 / 适配器贯穿 / 各功能入口)
-npm run test:browser  # 真实浏览器回归(需本机 Chromium:读 CHROME_PATH,否则找 ~/.cache/ms-playwright)
+npm run release        # 发版:清空 dist/ → build:all → check:build → 删掉根目录旧 tgz → 打包出 RyEditor-<版本>.tgz
+npm test               # jsdom 回归:os-test.mjs(各版本功能的累积回归)+ os-test-v2.cjs(2.0:契约 / 渲染器对排 / 更名兼容 / 表格 / 适配器 / 插件 / 分块 / 多语言 / 无障碍 / 主题 / 审阅 / 协作 / ESM)
+npm run test:browser   # 真实浏览器回归(需本机 Chromium:读 CHROME_PATH,否则找 ~/.cache/ms-playwright)
 ```
+
+两个套件都加载 `dist/`,所以要先构建;浏览器套件需要 Chromium(`~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome`)。`os-test-v2.cjs` 里类型声明的用法校验需要 TypeScript(`LRY_TSC=<tsc 路径>`,没装会明说跳过)。
+
+## 从 1.x 升级到 2.0
+
+编辑器整体改名 `lry-editor` → `ry-editor`(与站内编辑器同步),另有几处结构变化。名字对照:
+
+| 1.x | 2.0 |
+|---|---|
+| npm 包名 `lry-editor` | `ry-editor` |
+| `dist/lry-editor.js` / `.css`、`dist/lry-editor-lite.*`、`dist/lry-diagram-layout.js` | `dist/ry-editor.js` / `.css`、`dist/ry-editor-lite.*`、`dist/ry-diagram-layout.js` |
+| 全局 `LRYEditor` / `LRYEditorLite` / `LryDiagramLayout` | `RyEditor` / `RyEditorLite` / `RyDiagramLayout` |
+| `window.LRY_EDITOR_BASE` / `_HIGHLIGHT_BASE` / `_DEFAULTS` / `_EXPORT_BASE` / `_ASSET_VER` … | `window.RY_EDITOR_*`(同名,只换前缀) |
+| 界面类名 `lry-*`、外框 `.lry-editor` / `.lry-lite`、CSS 变量 `--lrye-*` | `ry-*`、`.ry-editor` / `.ry-lite`、`--rye-*` |
+| **存库正文的契约名**:约 60 个契约类名 `lry-*`(`lry-toc` / `lry-fold` / `lry-tabs` / `lry-task` / `lry-math` / `lry-mermaid` / `lry-fn` …)、`data-lry-pagebreak`、分页占位 `_lry_content_page_`、JSON 节点类型 `lryToc` 等 | `ry-*`、`data-ry-pagebreak`、`_ry_content_page_`、`ryToc` 等 |
+| `showdown.lryBuild` | `showdown.ryBuild` |
+| `third-party/mermaid.min.js`(平铺)、`third-party/highlight/lry-code-themes.js` | `third-party/mermaid/mermaid.min.js`、`third-party/highlight/ry-code-themes.js` |
+| 预览框 = 只读的编辑器实例 | 预览框 = 随包的前台渲染器 `dist/ry-renderer.js` |
+
+要做的几件事:
+
+1. **改引用**:页面里的 css / js 地址、全局对象名、`window.LRY_EDITOR_*` → `RY_EDITOR_*`;npm 接入方把依赖名改成 `ry-editor`。
+2. **部署整个 `dist/`**:新增的 `dist/chunks/`、`dist/locales/`、`dist/esm/` 要一起传。
+3. **存量内容不用迁移**。旧名字的内容在每一个读入的入口自动升级成新名字——载入 / `setContent` / 粘贴 / `.md` 导入 / Markdown 分栏回灌 / 旧 JSON(`setJSON`)/ 前台渲染,结果都与新名字那一侧逐字相同;保存一次之后库里就是新名字。浏览器里 1.x 的草稿 / 历史快照 / 折叠状态等 `localStorage` 记录同样自动迁移到新键。
+4. **服务端白名单**:过渡期新旧两套契约类名都要放行(`src/contract/spec.json` 的 `blocks.classNames` 是新名字的全集)。
+5. **自定义过界面样式的页面**:覆盖了 `.lry-*` 界面类名或 `--lrye-*` 变量的 CSS 要改成 `ry-*` / `--rye-*`;覆盖的是存库正文里的 `lry-*` 契约类名的,两套都留着。
+6. **没变的名字**:`lry_csrf_token` / `LRY_CSRF_TOKEN`(RyPHP 适配器用的 CSRF 令牌)、`showdown.VERSION`(`2.1.0-lry.2`)。
 
 ## 许可与署名
 
-- MIT。内嵌运行时库:showdown(本包自维护的 2.1.0-lry.2,基于上游 2.1.0,改动见 `third-party/showdown/PATCHES.md`)/ mermaid / KaTeX 为 MIT,highlight.js 为 BSD-3-Clause;许可证见 `third-party/showdown/upstream/LICENSE`、`third-party/mermaid.LICENSE`、`third-party/katex/LICENSE`、`third-party/highlight/LICENSE`,三方清单见 [LICENSE](LICENSE)。
-- **重要**：  如果你在与你相关的项目中使用该富文本插件，请你务必与我来信(contact@lirongyaoper.com)表示简单的感谢，以鼓励我继续本项目的更新及优化。
+- MIT。内嵌运行时库:showdown(本包自维护的 2.1.0-lry.2,基于上游 2.1.0,改动见 `third-party/showdown/PATCHES.md`)/ mermaid / KaTeX 为 MIT,highlight.js 为 BSD-3-Clause;许可证见 `third-party/showdown/upstream/LICENSE`、`third-party/mermaid/LICENSE`、`third-party/katex/LICENSE`、`third-party/highlight/LICENSE`,三方清单见 [LICENSE](LICENSE)。
+- **重要**:如果你在与你相关的项目中使用该富文本插件,请你务必与我来信(contact@lirongyaoper.com)表示简单的感谢,以鼓励我继续本项目的更新及优化。
 
 ---
 

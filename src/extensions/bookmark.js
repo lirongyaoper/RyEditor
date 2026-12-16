@@ -1,14 +1,14 @@
 /**
  * 链接书签卡片(v1.5.0,Notion / 语雀 / 飞书同款):
- * 序列化完全遵守 remove_xss($html, true) 白名单(仅 div/a/span/img + lry-bookmark* class,无 data-*):
- *   <div class="lry-bookmark">
- *     <a class="lry-bookmark-link" href="https://…" target="_blank" rel="noopener">
- *       <span class="lry-bookmark-text">
- *         <span class="lry-bookmark-title">标题</span>
- *         <span class="lry-bookmark-desc">简介</span>
- *         <span class="lry-bookmark-url">example.com</span>
+ * 序列化完全遵守 remove_xss($html, true) 白名单(仅 div/a/span/img + ry-bookmark* class,无 data-*):
+ *   <div class="ry-bookmark">
+ *     <a class="ry-bookmark-link" href="https://…" target="_blank" rel="noopener">
+ *       <span class="ry-bookmark-text">
+ *         <span class="ry-bookmark-title">标题</span>
+ *         <span class="ry-bookmark-desc">简介</span>
+ *         <span class="ry-bookmark-url">example.com</span>
  *       </span>
- *       <img class="lry-bookmark-icon" src="…" alt="">
+ *       <img class="ry-bookmark-icon" src="…" alt="">
  *     </a>
  *   </div>
  */
@@ -16,10 +16,10 @@ import { Node } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { hostOf, existingUrlError } from '../ui/url.js';
 
-const bookmarkMouseKey = new PluginKey('lryBookmarkMouse');
+const bookmarkMouseKey = new PluginKey('ryBookmarkMouse');
 
-export const LryBookmark = Node.create({
-  name: 'lryBookmark',
+export const RyBookmark = Node.create({
+  name: 'ryBookmark',
   group: 'block',
   atom: true,
   draggable: true,
@@ -37,17 +37,17 @@ export const LryBookmark = Node.create({
 
   parseHTML() {
     return [{
-      tag: 'div.lry-bookmark',
+      tag: 'div.ry-bookmark',
       getAttrs: (el) => {
-        const a = el.querySelector('a.lry-bookmark-link') || el.querySelector('a');
+        const a = el.querySelector('a.ry-bookmark-link') || el.querySelector('a');
         const href = a ? (a.getAttribute('href') || '').trim() : '';
         /* 协议白名单(2026-12-09 审计):javascript:/data: 的书签卡不解析,
            否则导出 HTML / 预览 / 本地草稿路径不受服务端存库净化保护 */
         if (href && existingUrlError(href)) return false;
-        const titleEl = el.querySelector('.lry-bookmark-title');
-        const descEl = el.querySelector('.lry-bookmark-desc');
-        const urlEl = el.querySelector('.lry-bookmark-url');
-        const iconEl = el.querySelector('img.lry-bookmark-icon') || el.querySelector('img');
+        const titleEl = el.querySelector('.ry-bookmark-title');
+        const descEl = el.querySelector('.ry-bookmark-desc');
+        const urlEl = el.querySelector('.ry-bookmark-url');
+        const iconEl = el.querySelector('img.ry-bookmark-icon') || el.querySelector('img');
         const title = titleEl ? titleEl.textContent.trim() : (a ? a.textContent.trim() : '');
         const desc = descEl ? descEl.textContent.trim() : '';
         const site = (urlEl ? urlEl.textContent.trim() : '') || hostOf(href);
@@ -65,13 +65,13 @@ export const LryBookmark = Node.create({
     const title = node.attrs.title || site || href;
     const desc = node.attrs.desc || '';
     const icon = node.attrs.icon || '';
-    const textChildren = [['span', { class: 'lry-bookmark-title' }, title]];
-    if (desc) textChildren.push(['span', { class: 'lry-bookmark-desc' }, desc]);
-    textChildren.push(['span', { class: 'lry-bookmark-url' }, site]);
-    const linkChildren = [['span', { class: 'lry-bookmark-text' }, ...textChildren]];
-    if (icon) linkChildren.push(['img', { class: 'lry-bookmark-icon', src: icon, alt: '' }]);
-    return ['div', { class: 'lry-bookmark' },
-      ['a', { class: 'lry-bookmark-link', href, target: '_blank', rel: 'noopener' }, ...linkChildren]
+    const textChildren = [['span', { class: 'ry-bookmark-title' }, title]];
+    if (desc) textChildren.push(['span', { class: 'ry-bookmark-desc' }, desc]);
+    textChildren.push(['span', { class: 'ry-bookmark-url' }, site]);
+    const linkChildren = [['span', { class: 'ry-bookmark-text' }, ...textChildren]];
+    if (icon) linkChildren.push(['img', { class: 'ry-bookmark-icon', src: icon, alt: '' }]);
+    return ['div', { class: 'ry-bookmark' },
+      ['a', { class: 'ry-bookmark-link', href, target: '_blank', rel: 'noopener' }, ...linkChildren]
     ];
   },
 
@@ -108,7 +108,7 @@ export const LryBookmark = Node.create({
              拦掉默认的焦点转移并让编辑区保持焦点;节点选中仍交给 ProseMirror 自己的 mousedown 处理 */
           mousedown(view, event) {
             if (!editor.isEditable) return false;
-            const a = event.target && event.target.closest ? event.target.closest('a.lry-bookmark-link') : null;
+            const a = event.target && event.target.closest ? event.target.closest('a.ry-bookmark-link') : null;
             if (!a || !view.dom.contains(a)) return false;
             event.preventDefault();
             if (!view.hasFocus()) view.focus();
@@ -116,7 +116,7 @@ export const LryBookmark = Node.create({
           },
           /* 编辑态点卡片不跳转(新开页签):要打开用上下文条里的地址链接 */
           click(view, event) {
-            const a = event.target && event.target.closest ? event.target.closest('a.lry-bookmark-link') : null;
+            const a = event.target && event.target.closest ? event.target.closest('a.ry-bookmark-link') : null;
             if (!a || !view.dom.contains(a)) return false;
             event.preventDefault();
             return false;

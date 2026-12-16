@@ -2,7 +2,7 @@
  * 工具栏:90 按钮全量注册(对齐旧 UEditor 默认工具栏),含下拉组。
  * toolbarConfig 为 [['cmd'|'cmd:arg'|'|', …]] 二维数组(多行)。
  */
-import { h, popover, closePopover, toast, hasOpenDialog, hasOpenPopover, focusEditorView } from './dom.js';
+import { h, popover, closePopover, toast, hasOpenDialog, hasOpenPopover, focusEditorView, makeToolbarAccessible } from './dom.js';
 import { CellSelection, TableMap, mergeCells, splitCell } from '@tiptap/pm/tables';
 import { Selection } from '@tiptap/pm/state';
 import { ICONS } from './icons.js';
@@ -18,6 +18,7 @@ import { openTableGrid } from './table-grid.js';
 import { openWritingMenu } from './writing-mode.js';
 import { openListStylePanel } from './list-style.js';
 import { PASTE_KEEP } from '../md/paste-meta.js';
+import { t, T, asT, setText, fmtDate, localeOf } from '../i18n/index.js';
 
 /* ---------- 命令实现 ---------- */
 function indentBlock(ed, dir) {
@@ -51,7 +52,7 @@ function indentBlock(ed, dir) {
 function transformCase(ed, upper) {
   const { state } = ed;
   const { from, to, empty } = state.selection;
-  if (empty) { toast('请先选中要转换的文本', 'error'); return; }
+  if (empty) { toast(t('请先选中要转换的文本'), 'error'); return; }
   /* 逐个文本节点改写(2026-12-08 审计):此前是"取出纯文本再整体替换区间"——选区里的图片、公式、
      脚注等行内原子连同块结构一起被替换掉(选中一张图片按一下,图片就没了;跨标题与正文的选择会把
      段落并进标题)。现在只动文字,其余节点与块边界原样保留;大写后长度可能变化(ß→SS),
@@ -66,7 +67,7 @@ function transformCase(ed, upper) {
     const changed = upper ? part.toUpperCase() : part.toLowerCase();
     if (changed !== part) pieces.push({ start, end, changed, marks: node.marks });
   });
-  if (!pieces.length) { toast('选区里没有可转换的文字', 'error'); return; }
+  if (!pieces.length) { toast(t('选区里没有可转换的文字'), 'error'); return; }
   const tr = state.tr;
   for (let i = pieces.length - 1; i >= 0; i--) {
     const p = pieces[i];
@@ -92,7 +93,7 @@ function setImageAlign(inst, mode) {
       done = true;
     }
   });
-  if (!done) { toast('请先选中图片', 'error'); return; }
+  if (!done) { toast(t('请先选中图片'), 'error'); return; }
   ed.view.dispatch(tr);
   /* 调整成功后焦点交还编辑区(2026-12-12 第 6 轮审计);没有选中图片的失败路径仍留在按钮上 */
   ed.view.focus();
@@ -107,7 +108,7 @@ export function mergeDirection(ed, dir) {
     const n = $from.node(d);
     if (n.type.spec.tableRole === 'cell' || n.type.spec.tableRole === 'header_cell') { cellDepth = d; cellNode = n; break; }
   }
-  if (!cellNode) { toast('请先将光标置于表格内', 'error'); return false; }
+  if (!cellNode) { toast(t('请先将光标置于表格内'), 'error'); return false; }
   let tableDepth = -1;
   for (let d = cellDepth - 1; d > 0; d--) {
     if ($from.node(d).type.spec.tableRole === 'table') { tableDepth = d; break; }
@@ -129,34 +130,34 @@ export function mergeDirection(ed, dir) {
     /* 合并成功后焦点交还编辑区(2026-12-12 第 6 轮审计)。不把 focus 塞进 chain:CellSelection 已先派发,
        chain 里的 focus 命令见到非文字选区会把它塌成文字选区,mergeCells 就认不出要合并的格子了 */
     if (ok) ed.view.focus();
-    if (!ok) toast('这两个单元格无法合并', 'error');
+    if (!ok) toast(t('这两个单元格无法合并'), 'error');
     return ok;
   };
   if (dir === 'right') {
-    if (rect.right >= map.width) { toast('已是最右单元格', 'error'); return false; }
+    if (rect.right >= map.width) { toast(t('已是最右单元格'), 'error'); return false; }
     let targetRight = -1;
     for (let r = rect.top; r < rect.bottom; r++) {
       const c = map.findCell(map.map[r * map.width + rect.right]);
       if (c.top < rect.top || c.bottom > rect.bottom || c.left !== rect.right) {
-        toast('右侧单元格跨行不对齐,请拖选要合并的单元格后用「合并单元格」', 'error'); return false;
+        toast(t('右侧单元格跨行不对齐,请拖选要合并的单元格后用「合并单元格」'), 'error'); return false;
       }
       if (targetRight < 0) targetRight = c.right;
       else if (c.right !== targetRight) {
-        toast('右侧单元格跨列不一致,请拖选要合并的单元格后用「合并单元格」', 'error'); return false;
+        toast(t('右侧单元格跨列不一致,请拖选要合并的单元格后用「合并单元格」'), 'error'); return false;
       }
     }
     return run(map.map[(rect.bottom - 1) * map.width + rect.right]);
   }
-  if (rect.bottom >= map.height) { toast('已是最后一行', 'error'); return false; }
+  if (rect.bottom >= map.height) { toast(t('已是最后一行'), 'error'); return false; }
   let targetBottom = -1;
   for (let col = rect.left; col < rect.right; col++) {
     const c = map.findCell(map.map[rect.bottom * map.width + col]);
     if (c.left < rect.left || c.right > rect.right || c.top !== rect.bottom) {
-      toast('下方单元格跨列不对齐,请拖选要合并的单元格后用「合并单元格」', 'error'); return false;
+      toast(t('下方单元格跨列不对齐,请拖选要合并的单元格后用「合并单元格」'), 'error'); return false;
     }
     if (targetBottom < 0) targetBottom = c.bottom;
     else if (c.bottom !== targetBottom) {
-      toast('下方单元格跨行不一致,请拖选要合并的单元格后用「合并单元格」', 'error'); return false;
+      toast(t('下方单元格跨行不一致,请拖选要合并的单元格后用「合并单元格」'), 'error'); return false;
     }
   }
   return run(map.map[rect.bottom * map.width + (rect.right - 1)]);
@@ -173,11 +174,11 @@ export function splitCellByDir(ed, axis) {
     const n = $from.node(d);
     if (n.type.spec.tableRole === 'cell' || n.type.spec.tableRole === 'header_cell') { cellDepth = d; cellNode = n; break; }
   }
-  if (!cellNode) { toast('请先将光标置于表格内', 'error'); return false; }
+  if (!cellNode) { toast(t('请先将光标置于表格内'), 'error'); return false; }
   const rs = cellNode.attrs.rowspan || 1;
   const cs = cellNode.attrs.colspan || 1;
-  if (axis === 'rows' && rs <= 1) { toast('该单元格未跨行,无法拆分成行', 'error'); return false; }
-  if (axis === 'cols' && cs <= 1) { toast('该单元格未跨列,无法拆分成列', 'error'); return false; }
+  if (axis === 'rows' && rs <= 1) { toast(t('该单元格未跨行,无法拆分成行'), 'error'); return false; }
+  if (axis === 'cols' && cs <= 1) { toast(t('该单元格未跨列,无法拆分成列'), 'error'); return false; }
   let tableDepth = -1;
   for (let d = cellDepth - 1; d > 0; d--) {
     if ($from.node(d).type.spec.tableRole === 'table') { tableDepth = d; break; }
@@ -236,31 +237,31 @@ function insertParagraphBeforeTable(ed) {
       if ($from.node(d).type.name === 'table') { tablePos = $from.before(d); break; }
     }
   }
-  if (tablePos === null) { toast('未找到表格', 'error'); return; }
+  if (tablePos === null) { toast(t('未找到表格'), 'error'); return; }
   /* chain 里带上 focus:与 bold 等默认命令路径同口径,插入后焦点回编辑区(2026-12-12 第 6 轮审计) */
   ed.chain().focus().insertContentAt(tablePos, { type: 'paragraph' }).setTextSelection(tablePos).run();
 }
 
 /* 格式刷状态机 */
 function formatPainter(inst, btn) {
-  if (inst._painter) { inst._painter = null; btn.classList.remove('lry-btn-tool-active'); return; }
+  if (inst._painter) { inst._painter = null; btn.classList.remove('ry-btn-tool-active'); return; }
   const ed = inst.editor;
   const { from, to, $from } = ed.state.selection;
-  if (from === to) { toast('格式刷:请先选中带格式的文本', 'error'); return; }
+  if (from === to) { toast(t('格式刷:请先选中带格式的文本'), 'error'); return; }
   inst._painter = {
     marks: $from.marks(),
     block: $from.parent.type.name,
     blockAttrs: { ...$from.parent.attrs }
   };
-  btn.classList.add('lry-btn-tool-active');
-  toast('已拾取格式,选中目标文本后自动应用');
+  btn.classList.add('ry-btn-tool-active');
+  toast(t('已拾取格式,选中目标文本后自动应用'));
 }
 function engagePainter(inst) {
   if (!inst._painter || inst._painterDragging || inst.editor.state.selection.empty) return;
   const ed = inst.editor;
   const p = inst._painter;
   const chain = ed.chain().focus();
-  ['bold', 'italic', 'underline', 'strike', 'code', 'superscript', 'subscript', 'fontBorder', 'lryMark', 'kbd', 'link'].forEach((mn) => {
+  ['bold', 'italic', 'underline', 'strike', 'code', 'superscript', 'subscript', 'fontBorder', 'ryMark', 'kbd', 'link'].forEach((mn) => {
     const picked = p.marks.find((m) => m.type.name === mn);
     if (picked) chain.setMark(mn, picked.attrs);
     else chain.unsetMark(mn);
@@ -278,7 +279,7 @@ function engagePainter(inst) {
   inst._painter = null;
   const btn = inst.wrapper.querySelector('[data-cmd=formatmatch]');
   if (btn) {
-    btn.classList.remove('lry-btn-tool-active');
+    btn.classList.remove('ry-btn-tool-active');
     btn.setAttribute('aria-pressed', 'false');
   }
 }
@@ -303,7 +304,7 @@ const REG = {
   insertunorderedlist: { icon: 'unorderedlist', title: '无序列表', cmd: 'toggleBulletList', splitTitle: '项目符号样式', split: (i, caret) => openListStylePanel(caret, i, 'bullet') },
   selectall: { icon: 'selectall', title: '全选', fn: (i) => ED(i).chain().focus().selectAll().run() },
   /* 清空后 chain 里带上 focus:焦点回编辑区,与 bold 等默认命令路径同口径(2026-12-12 第 6 轮审计) */
-  cleardoc: { icon: 'cleardoc', title: '清空文档', fn: (i) => { if (window.confirm('确定清空全部内容?')) ED(i).chain().focus().clearContent(true).run(); } },
+  cleardoc: { icon: 'cleardoc', title: '清空文档', fn: (i) => { if (window.confirm(t('确定清空全部内容?'))) ED(i).chain().focus().clearContent(true).run(); } },
   unlink: { icon: 'unlink', title: '取消链接', cmd: 'unsetLink' },
   horizontal: { icon: 'horizontal', title: '分隔线', cmd: 'setHorizontalRule' },
   pagebreak: { icon: 'pagebreak', title: '分页符', cmd: 'insertPageBreak' },
@@ -327,8 +328,8 @@ const REG = {
   attachment: { icon: 'attachment', title: '附件', dlg: 'attachment' },
   wordimage: { icon: 'wordimage', title: '图转存', dlg: 'wordimage' },
   spechars: { icon: 'spechars', title: '特殊字符', dlg: 'spechars' },
-  date: { icon: 'date', title: '日期', fn: (i) => ED(i).chain().focus().insertContent(new Date().toLocaleDateString('zh-CN')).run() },
-  time: { icon: 'time', title: '时间', fn: (i) => ED(i).chain().focus().insertContent(new Date().toLocaleTimeString('zh-CN', { hour12: false })).run() },
+  date: { icon: 'date', title: '日期', fn: (i) => ED(i).chain().focus().insertContent(fmtDate(new Date(), 'date', localeOf(i))).run() },
+  time: { icon: 'time', title: '时间', fn: (i) => ED(i).chain().focus().insertContent(fmtDate(new Date(), 'time', localeOf(i))).run() },
   searchreplace: { icon: 'searchreplace', title: '查找替换', dlg: 'searchreplace' },
   background: { icon: 'background', title: '背景', dlg: 'background' },
   edittable: { icon: 'table', title: '表格属性', dlg: 'edittable' },
@@ -367,7 +368,7 @@ const REG = {
   autotypeset: { icon: 'autotypeset', title: '自动排版', custom: autoTypesetPopover },
   forecolor: { icon: 'forecolor', title: '文字颜色', custom: (i, b) => openColorPanel(b, 'fore', i) },
   backcolor: { icon: 'backcolor', title: '背景色', custom: (i, b) => openColorPanel(b, 'back', i) },
-  lrymark: { icon: 'marker', title: '高亮', custom: (i, b) => openColorPanel(b, 'mark', i) },
+  rymark: { icon: 'marker', title: '高亮', custom: (i, b) => openColorPanel(b, 'mark', i) },
   /* 下拉组 */
   fontfamily: { dropdown: 'fontfamily', label: '字体' },
   fontsize: { dropdown: 'fontsize', label: '字号' },
@@ -379,12 +380,12 @@ const REG = {
   rowspacingbottom: { dropdown: 'rowspacingbottom', label: '段后', icon: 'lineheight' },
   insertcode: { dropdown: 'codelang', label: '代码', icon: 'code' },
   /* phase5 钩子(md/ai 由 md-core 就绪后接管) */
-  markdown: { icon: 'markdown', title: 'Markdown 分栏', custom: (i) => (i.mdApi && i.mdApi.toggle) ? i.mdApi.toggle() : toast('Markdown 模块加载中') },
-  ai: { icon: 'ai', title: 'AI 助手', custom: (i) => (i.aiApi && i.aiApi.open) ? i.aiApi.open() : toast('AI 面板加载中') },
-  contentimport: { icon: 'import', title: '导入 Markdown 文件', custom: (i) => (i.mdApi && i.mdApi.importDialog) ? i.mdApi.importDialog() : toast('Markdown 模块加载中') },
+  markdown: { icon: 'markdown', title: 'Markdown 分栏', custom: (i) => (i.mdApi && i.mdApi.toggle) ? i.mdApi.toggle() : toast(t('Markdown 模块加载中')) },
+  ai: { icon: 'ai', title: 'AI 助手', custom: (i) => (i.aiApi && i.aiApi.open) ? i.aiApi.open() : toast(t('AI 面板加载中')) },
+  contentimport: { icon: 'import', title: '导入 Markdown 文件', custom: (i) => (i.mdApi && i.mdApi.importDialog) ? i.mdApi.importDialog() : toast(t('Markdown 模块加载中')) },
   /* 导出(2026-11-23):Markdown/网页/Word/纯文本;exportmd 保留给自定义工具栏配置 */
   export: { icon: 'exportmd', title: '导出', custom: (i, b) => openExportMenu(b, i) },
-  exportmd: { icon: 'exportmd', title: '导出 Markdown', custom: (i) => (i.mdApi && i.mdApi.exportDialog) ? i.mdApi.exportDialog() : toast('导出模块加载中') }
+  exportmd: { icon: 'exportmd', title: '导出 Markdown', custom: (i) => (i.mdApi && i.mdApi.exportDialog) ? i.mdApi.exportDialog() : toast(t('导出模块加载中')) }
 };
 
 /** 实例的自动排版选项(面板与"粘贴时自动应用"共用) */
@@ -413,7 +414,7 @@ function dropdownItems(kind, inst) {
   switch (kind) {
     case 'fontfamily': return FONTS.map((f) => ({
       label: f.label, hint: '', value: f.value,
-      html: '<span style="font-family:' + (f.value || 'inherit') + '">' + f.label + '</span>',
+      html: '<span style="font-family:' + (f.value || 'inherit') + '">' + t(f.label) + '</span>',   /* 预览里的字跟着界面语言 */
       pick: () => f.value ? ed.chain().focus().setFontFamily(f.value).run() : ed.chain().focus().unsetFontFamily().run()
     }));
     case 'fontsize': return FONT_SIZES.map((s) => ({
@@ -460,7 +461,7 @@ function dropdownItems(kind, inst) {
 /* ---------- 自动排版 ---------- */
 function autoTypesetPopover(inst, btn) {
   const opts = typesetOptions(inst);
-  const box = h('div', { class: 'lry-autotypeset' });
+  const box = h('div', { class: 'ry-autotypeset' });
   const rows = [
     ['emptyParas', '删除空段落'],
     ['trimSpaces', '清除行首尾空格'],
@@ -471,27 +472,27 @@ function autoTypesetPopover(inst, btn) {
     ['paste', '粘贴时自动应用']
   ];
   rows.forEach(([key, label]) => {
-    box.appendChild(h('label', { class: 'lry-check' },
-      h('input', { type: 'checkbox', checked: !!opts[key], onchange: (e) => { opts[key] = e.target.checked; } }), label));
+    box.appendChild(h('label', { class: 'ry-check' },
+      h('input', { type: 'checkbox', checked: !!opts[key], onchange: (e) => { opts[key] = e.target.checked; } }), asT(label)));
   });
-  box.appendChild(h('div', { class: 'lry-tip' }, '代码块、行内代码与链接地址不受影响'));
-  box.appendChild(h('div', { class: 'lry-btn-row', style: { marginTop: 8 } },
-    h('button', { type: 'button', class: 'lry-btn lry-btn-primary', onclick: () => {
+  box.appendChild(h('div', { class: 'ry-tip' }, T('代码块、行内代码与链接地址不受影响')));
+  box.appendChild(h('div', { class: 'ry-btn-row', style: { marginTop: 8 } },
+    h('button', { type: 'button', class: 'ry-btn ry-btn-primary', onclick: () => {
       closePopover();
       const s = applyAutoTypeset(inst);
       /* 执行完把焦点交还编辑区(2026-12-12 第 6 轮审计):面板一关焦点掉到 body,接着打字没反应;
          此入口只在可编辑实例上能打开(工具栏对只读实例拦截),focusEditorView 里再兜一层 */
       focusEditorView(inst);
-      if (!s) { toast('内容已是规范排版,无需调整'); return; }
+      if (!s) { toast(t('内容已是规范排版,无需调整')); return; }
       const parts = [];
-      if (s.removed) parts.push('删空段 ' + s.removed);
-      if (s.merged) parts.push('并空行 ' + s.merged);
-      if (s.trimmed) parts.push('清空格 ' + s.trimmed);
-      if (s.spaced) parts.push('中英空格 ' + s.spaced);
-      if (s.punct) parts.push('规范标点 ' + s.punct);
-      if (s.centered) parts.push('图居中 ' + s.centered);
-      toast('排版完成:' + (parts.join('、') || '已优化'), 'success');
-    } }, '立即执行')));
+      if (s.removed) parts.push(t('删空段 {removed}', { removed: s.removed }));
+      if (s.merged) parts.push(t('并空行 {merged}', { merged: s.merged }));
+      if (s.trimmed) parts.push(t('清空格 {trimmed}', { trimmed: s.trimmed }));
+      if (s.spaced) parts.push(t('中英空格 {spaced}', { spaced: s.spaced }));
+      if (s.punct) parts.push(t('规范标点 {punct}', { punct: s.punct }));
+      if (s.centered) parts.push(t('图居中 {centered}', { centered: s.centered }));
+      toast(t('排版完成:{summary}', { summary: parts.join(t('、')) || t('已优化') }), 'success');
+    } }, T('立即执行'))));
   popover(btn, box);
 }
 
@@ -502,7 +503,7 @@ function autoTypesetPopover(inst, btn) {
 const READONLY_TOOLS = new Set(['fullscreen', 'preview', 'print', 'help', 'export', 'exportmd', 'source']);
 /* 自适应策略(2026-11-15 三轮):
    PC(≥1024):wrap 全量显示;
-   移动端(<1024):wrap 多行显示,前 3 行直出,超出按钮加 .lry-tool-folded
+   移动端(<1024):wrap 多行显示,前 3 行直出,超出按钮加 .ry-tool-folded
    由「更多」按钮弹出(委托原按钮 click)。行测量按 offsetTop 分组,
    resize/转屏防抖重测;「更多」自身若掉出 3 行则折叠它前一个按钮腾位。 */
 
@@ -512,10 +513,10 @@ function isMobileLayout() {
 
 /** 行测量收纳:返回折叠的按钮数组 */
 function measureToolbar(bar, moreBtn) {
-  const btns = [...bar.querySelectorAll('.lry-tool-btn')].filter((b) => b !== moreBtn);
+  const btns = [...bar.querySelectorAll('.ry-tool-btn')].filter((b) => b !== moreBtn);
   /* 先清折叠再测量 */
-  btns.forEach((b) => b.classList.remove('lry-tool-folded'));
-  moreBtn.classList.remove('lry-tool-folded');
+  btns.forEach((b) => b.classList.remove('ry-tool-folded'));
+  moreBtn.classList.remove('ry-tool-folded');
   if (!isMobileLayout()) return [];
   /* 布局不可用环境(jsdom:offsetTop 恒 0 且 clientWidth 0)不做收纳 */
   if (!bar.clientWidth || !btns[0] || btns[0].offsetTop === undefined) return [];
@@ -529,19 +530,19 @@ function measureToolbar(bar, moreBtn) {
   tops.sort((a, b) => a - b);
   const visibleTops = tops.slice(0, rowLimit);
   let folded = btns.filter((b) => !visibleTops.some((t) => Math.abs(t - topOf(b)) < 8));
-  folded.forEach((b) => b.classList.add('lry-tool-folded'));
+  folded.forEach((b) => b.classList.add('ry-tool-folded'));
   /* 「更多」若被挤出 3 行(在 wrap 流中位于末尾):折叠一个可见按钮腾位,重排一次 */
   for (let guard = 0; guard < 6 && moreBtn.offsetTop > (visibleTops[visibleTops.length - 1] || 0) + 8; guard++) {
-    const lastVisible = btns.filter((b) => !b.classList.contains('lry-tool-folded')).pop();
+    const lastVisible = btns.filter((b) => !b.classList.contains('ry-tool-folded')).pop();
     if (!lastVisible) break;
-    lastVisible.classList.add('lry-tool-folded');
+    lastVisible.classList.add('ry-tool-folded');
     folded.push(lastVisible);
   }
   return folded;
 }
 
 export function mountToolbar(inst) {
-  const bar = inst.wrapper.querySelector('.lry-toolbar');
+  const bar = inst.wrapper.querySelector('.ry-toolbar');
   if (!bar || inst._toolbarMounted) return;
   inst._toolbarMounted = true;
   const ed = inst.editor;
@@ -553,55 +554,57 @@ export function mountToolbar(inst) {
   rows.forEach((row) => {
     (Array.isArray(row) ? row : [row]).forEach((token) => {
       if (typeof token !== 'string') return;
-      if (token === '|') { bar.appendChild(h('span', { class: 'lry-toolbar-sep' })); return; }
+      if (token === '|') { bar.appendChild(h('span', { class: 'ry-toolbar-sep', role: 'separator' })); return; }
       const [cmd, arg] = token.split(':');
       const spec = REG[cmd];
       if (!spec) return;
       let btn;
+      /* 界面语言:按钮表(REG / 插件登记的 commands)里写的是中文原文,在这里显示时才取文案 */
       const labelText = spec.title || spec.label || cmd;
       const base = {
-        type: 'button', class: 'lry-tool-btn', 'data-cmd': cmd,
-        title: spec.title || (spec.label || cmd) + (spec.dropdown ? ' ▾' : ''),
-        'aria-label': labelText
+        type: 'button', class: 'ry-tool-btn', 'data-cmd': cmd,
+        title: spec.title ? T(spec.title) : T(() => t(spec.label || cmd) + (spec.dropdown ? ' ▾' : '')),   /* 下拉钮的提示是"文字 ▾",两部分各取各的 */
+        'aria-label': asT(labelText)
       };
       if (spec.dropdown) {
         btn = h('button', Object.assign({}, base, {
           'aria-haspopup': 'true',
           'aria-expanded': 'false',
           onclick: (e) => {
-            if (!ed.isEditable) { toast('当前内容为只读,不能编辑'); return; } /* 只读实例:下拉项都是改文档的 */
+            if (!ed.isEditable) { toast(t('当前内容为只读,不能编辑')); return; } /* 只读实例:下拉项都是改文档的 */
             const trigger = e.currentTarget;
             const items = dropdownItems(spec.dropdown, inst);
             trigger.setAttribute('aria-expanded', 'true');
-            popover(trigger, h('div', { class: 'lry-menu lry-menu-scroll' },
+            /* 无障碍(2026-12-15 真实浏览器回归抓到):工具栏的下拉菜单补上 menu / menuitem 的角色(划词条等处走 menuList 早就有,这里是单独拼的) */
+            popover(trigger, h('div', { class: 'ry-menu ry-menu-scroll', role: 'menu' },
               items.map((it) => h('button', {
-                type: 'button', class: 'lry-menu-item', title: it.label, 'aria-label': it.label,
+                type: 'button', class: 'ry-menu-item', role: 'menuitem', title: asT(it.label), 'aria-label': asT(it.label),
                 onclick: () => { it.pick(); closePopover(); }
               },
                 /* 带预览的项(标题 1~4、样式组)只画预览:此前预览和文字标签都画,菜单里显示成"标题1 标题1" */
-                it.html ? h('span', { class: 'lry-menu-html', html: it.html }) : h('span', { class: 'lry-menu-text' }, it.label),
-                it.hint ? h('span', { class: 'lry-menu-hint' }, it.hint) : null))),
+                it.html ? h('span', { class: 'ry-menu-html', html: t(it.html) }) : h('span', { class: 'ry-menu-text' }, asT(it.label)),
+                it.hint ? h('span', { class: 'ry-menu-hint' }, asT(it.hint)) : null))),
               { onClose: () => trigger.setAttribute('aria-expanded', 'false') });
           }
         }),
-        spec.icon ? h('span', { class: 'lry-tool-icon', html: ICONS[spec.icon] }) : null,
-        h('span', { class: 'lry-tool-label' }, spec.label),
-        h('span', { class: 'lry-tool-caret', html: ICONS.caret }));
+        spec.icon ? h('span', { class: 'ry-tool-icon', html: ICONS[spec.icon] }) : null,
+        spec.label ? h('span', { class: 'ry-tool-label' }, asT(spec.label)) : null,
+        h('span', { class: 'ry-tool-caret', html: ICONS.caret }));
       } else {
         btn = h('button', Object.assign({}, base, {
           onclick: (e) => {
             const b = e.currentTarget;
             /* 只读实例(2026-12-09 审计):Tiptap 命令不看 editable,「日期」「列表」「插入 xxx」与各种对话框
                此前在只读实例上照样改写文档。只留查看类的按钮可用,其余点了给一句提示 */
-            if (!ed.isEditable && !READONLY_TOOLS.has(cmd)) { toast('当前内容为只读,不能编辑'); return; }
+            if (!ed.isEditable && !READONLY_TOOLS.has(cmd)) { toast(t('当前内容为只读,不能编辑')); return; }
             if (spec.dlg) { DIALOGS[spec.dlg](inst, arg); return; }
             if (spec.custom) { spec.custom(inst, b); return; }
             if (spec.toggle === 'fullscreen') { toggleFullscreen(inst, b); return; }
             if (spec.toggle === 'pastePlain') {
               inst._pastePlain = !inst._pastePlain;
-              b.classList.toggle('lry-btn-tool-active', inst._pastePlain);
+              b.classList.toggle('ry-btn-tool-active', inst._pastePlain);
               b.setAttribute('aria-pressed', inst._pastePlain ? 'true' : 'false');
-              toast(inst._pastePlain ? '已开启纯文本粘贴' : '已关闭纯文本粘贴');
+              toast(inst._pastePlain ? t('已开启纯文本粘贴') : t('已关闭纯文本粘贴'));
               return;
             }
             if (spec.blockStyle) { ed.chain().focus().setBlockStyle(spec.blockStyle[0], spec.blockStyle[1]).run(); return; }
@@ -610,15 +613,15 @@ export function mountToolbar(inst) {
             const c = spec.args ? chain[spec.cmd](spec.args) : chain[spec.cmd]();
             c.run();
           }
-        }), h('span', { class: 'lry-tool-icon', html: ICONS[spec.icon] || '' }));
+        }), h('span', { class: 'ry-tool-icon', html: ICONS[spec.icon] || '' }));
       }
       bar.appendChild(btn);
       if (spec.split) {
         bar.appendChild(h('button', {
-          type: 'button', class: 'lry-tool-btn lry-tool-split', 'data-cmd': cmd + ':style',
-          title: spec.splitTitle, 'aria-label': spec.splitTitle, 'aria-haspopup': 'true',
-          onclick: (e) => { if (ed.isEditable) spec.split(inst, e.currentTarget); else toast('当前内容为只读,不能编辑'); }
-        }, h('span', { class: 'lry-tool-caret', html: ICONS.caret })));
+          type: 'button', class: 'ry-tool-btn ry-tool-split', 'data-cmd': cmd + ':style',
+          title: asT(spec.splitTitle), 'aria-label': asT(spec.splitTitle), 'aria-haspopup': 'true',
+          onclick: (e) => { if (ed.isEditable) spec.split(inst, e.currentTarget); else toast(t('当前内容为只读,不能编辑')); }
+        }, h('span', { class: 'ry-tool-caret', html: ICONS.caret })));
       }
     });
   });
@@ -626,30 +629,36 @@ export function mountToolbar(inst) {
   /* 「更多」按钮:弹出 3 行之外的按钮(委托原按钮 click,行为完全一致);
      布局不可用环境(测试)兜底列出全部 */
   const moreBtn = h('button', {
-    type: 'button', class: 'lry-tool-btn lry-tool-more', title: '更多功能',
+    type: 'button', class: 'ry-tool-btn ry-tool-more', title: T('更多功能'), 'aria-label': T('更多功能'), 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-label': T('更多功能'), 'aria-haspopup': 'true', 'aria-expanded': 'false',
     onclick: (e) => {
-      let hidden = [...bar.querySelectorAll('.lry-tool-btn.lry-tool-folded')].filter((b) => b !== moreBtn);
-      if (!hidden.length) hidden = [...bar.querySelectorAll('.lry-tool-btn')].filter((b) => b !== moreBtn && b.offsetParent === null);
-      if (!hidden.length) hidden = [...bar.querySelectorAll('.lry-tool-btn')].filter((b) => b !== moreBtn);
-      const grid = h('div', { class: 'lry-more-grid' });
+      let hidden = [...bar.querySelectorAll('.ry-tool-btn.ry-tool-folded')].filter((b) => b !== moreBtn);
+      if (!hidden.length) hidden = [...bar.querySelectorAll('.ry-tool-btn')].filter((b) => b !== moreBtn && b.offsetParent === null);
+      if (!hidden.length) hidden = [...bar.querySelectorAll('.ry-tool-btn')].filter((b) => b !== moreBtn);
+      const grid = h('div', { class: 'ry-more-grid' });
       hidden.forEach((b) => {
         grid.appendChild(h('button', {
-          type: 'button', class: 'lry-more-item', title: b.title,
+          type: 'button', class: 'ry-more-item', title: b.title,
           onclick: () => { closePopover(); b.click(); }
         },
-        h('span', { class: 'lry-tool-icon', html: b.querySelector('.lry-tool-icon') ? b.querySelector('.lry-tool-icon').innerHTML : '' }),
-        h('span', { class: 'lry-more-label' }, (b.title || '').split(' ')[0])));
+        h('span', { class: 'ry-tool-icon', html: b.querySelector('.ry-tool-icon') ? b.querySelector('.ry-tool-icon').innerHTML : '' }),
+        h('span', { class: 'ry-more-label' }, (b.title || '').split(' ')[0])));
       });
-      if (!grid.children.length) { toast('全部功能已在工具栏上'); return; }
-      popover(e.currentTarget, grid, { className: 'lry-more-pop' });
+      if (!grid.children.length) { toast(t('全部功能已在工具栏上')); return; }
+      moreBtn.setAttribute('aria-expanded', 'true');   /* 无障碍(2026-12-15):「更多」展开时告诉读屏软件 */
+      popover(e.currentTarget, grid, { className: 'ry-more-pop', onClose: () => moreBtn.setAttribute('aria-expanded', 'false') });
     }
-  }, h('span', { class: 'lry-tool-icon', html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>' }));
+  }, h('span', { class: 'ry-tool-icon', html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>' }));
   bar.appendChild(moreBtn);
+  /* 无障碍(2026-12-15):整条工具栏一个 Tab 序位,左右方向键在按钮间移动 */
+  makeToolbarAccessible(bar, T('编辑工具栏'));
 
   /* 自适应测量:初始 + resize/转屏防抖重测;「更多」仅在有折叠时可见 */
   const applyAdaptive = () => {
     const folded = measureToolbar(bar, moreBtn);
-    moreBtn.classList.toggle('lry-tool-none', isMobileLayout() && folded.length === 0);
+    /* 「更多」看不见的时候就别参与键盘漫游(2026-12-15 真实浏览器回归抓到:PC 上它是 CSS 藏起来的,可没打标记——
+       按 End 想把焦点给它,给不到,Tab 位却落到了这个看不见的按钮上)。PC 版永远全显示、移动端没有折叠项时,它都是藏着的 */
+    moreBtn.classList.toggle('ry-tool-none', !isMobileLayout() || folded.length === 0);
+    makeToolbarAccessible(bar, T('编辑工具栏'));   /* 重复调用只刷新 Tab 位 */
   };
   /* 首帧与 600ms 后各量一次;三个定时句柄都记下来,实例销毁时一并清掉(2026-12-12 审计:
      此前销毁后它们照常触发,对着已脱离页面的工具栏白量一遍) */
@@ -676,7 +685,7 @@ export function mountToolbar(inst) {
 
   /* 激活态同步(保留非选区派生开关态:全屏/纯文本粘贴/格式刷/Markdown分栏/专注/打字机) */
   const sync = () => {
-    bar.querySelectorAll('.lry-tool-btn').forEach((b) => {
+    bar.querySelectorAll('.ry-tool-btn').forEach((b) => {
       const cmd = b.dataset.cmd;
       const spec = REG[cmd];
       if (!spec || spec.dropdown) return;
@@ -690,11 +699,11 @@ export function mountToolbar(inst) {
       else if (spec.cmd === 'toggleSubscript') active = ed.isActive('subscript');
       else if (spec.cmd === 'toggleFontBorder') active = ed.isActive('fontBorder');
       else if (spec.cmd === 'toggleBlockquote') active = ed.isActive('blockquote');
-      else if (spec.cmd === 'toggleFirstLineIndent') active = !!(ed.storage.lryFirstLineIndent && ed.storage.lryFirstLineIndent.enabled);
+      else if (spec.cmd === 'toggleFirstLineIndent') active = !!(ed.storage.ryFirstLineIndent && ed.storage.ryFirstLineIndent.enabled);
       else if (spec.cmd === 'toggleOrderedList') active = ed.isActive('orderedList');
       else if (spec.cmd === 'toggleBulletList') active = ed.isActive('bulletList');
-      else if (cmd === 'lrymark') active = ed.isActive('lryMark');
-      else if (cmd === 'fullscreen') active = inst.wrapper.classList.contains('lry-fullscreen');
+      else if (cmd === 'rymark') active = ed.isActive('ryMark');
+      else if (cmd === 'fullscreen') active = inst.wrapper.classList.contains('ry-fullscreen');
       else if (cmd === 'pasteplain') active = !!inst._pastePlain;
       else if (cmd === 'formatmatch') active = !!inst._painter;
       else if (cmd === 'markdown') active = !!(inst.mdApi && inst.mdApi.isActive && inst.mdApi.isActive());
@@ -708,7 +717,7 @@ export function mountToolbar(inst) {
       } else {
         toggleable = false;
       }
-      b.classList.toggle('lry-btn-tool-active', active);
+      b.classList.toggle('ry-btn-tool-active', active);
       if (toggleable) b.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
   };
@@ -749,9 +758,9 @@ let fsOrigOverflow = '';
 
 function toggleFullscreen(inst, btn) {
   const w = inst.wrapper;
-  const on = w.classList.toggle('lry-fullscreen');
+  const on = w.classList.toggle('ry-fullscreen');
   if (btn) {
-    btn.classList.toggle('lry-btn-tool-active', on);
+    btn.classList.toggle('ry-btn-tool-active', on);
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
   if (on) {
@@ -760,7 +769,7 @@ function toggleFullscreen(inst, btn) {
     document.body.style.overflow = 'hidden';
     if (!inst._fsEsc) {
       inst._fsEsc = (e) => {
-        if (e.key === 'Escape' && inst.wrapper.classList.contains('lry-fullscreen') && !hasOpenDialog() && !hasOpenPopover()) {
+        if (e.key === 'Escape' && inst.wrapper.classList.contains('ry-fullscreen') && !hasOpenDialog() && !hasOpenPopover()) {
           toggleFullscreen(inst, btn);
         }
       };
@@ -771,4 +780,13 @@ function toggleFullscreen(inst, btn) {
     if (fsCount === 0) document.body.style.overflow = fsOrigOverflow;
     if (inst._fsEsc) { document.removeEventListener('keydown', inst._fsEsc); inst._fsEsc = null; }
   }
+}
+
+/* ---------- 插件登记的按钮(2026-12-14,2.0) ---------- */
+/* 插件用 commands: { 按钮名: 规格 } 往上面那张 REG 里添按钮(规格同形:icon / title / label / fn(inst) / custom(inst, btn) / cmd …),
+   再在 toolbar: ['按钮名', '|', …] 里写上按钮名,这一组就追加在工具栏末尾。
+   重名时后登记的覆盖先登记的——内置按钮也能被插件换掉 */
+export function registerToolbarCommands(cmds) {
+  if (!cmds || typeof cmds !== 'object') return;
+  Object.keys(cmds).forEach((k) => { if (cmds[k]) REG[k] = cmds[k]; });
 }

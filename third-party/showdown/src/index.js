@@ -8,7 +8,7 @@ import { Converter } from './converter.js';
 import { BUILD } from './version.js';
 
 showdown.Converter = Converter;
-showdown.lryBuild = BUILD; /* 维护版标识:加载方据此确认拿到的是本包的这一份 */
+showdown.ryBuild = BUILD; /* 维护版标识:加载方据此确认拿到的是本包的这一份 */
 
 export default showdown;
 export const VERSION = BUILD;

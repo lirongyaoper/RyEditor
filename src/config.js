@@ -1,35 +1,10 @@
 /**
- * lry-editor 全局配置:工具栏预设 / 字体字号 / 代码语言 / 特殊字符 / 模板
+ * ry-editor 全局配置:工具栏预设 / 字体字号 / 代码语言 / 特殊字符 / 模板
  * 工具栏预设与旧 UEditor 90 按钮全量对齐(2026-11-15 方案定稿)。
  */
 
-/* 代码块语言表(与旧 UEditor insertcode 55 项一致,brush 名为准) */
-export const CODE_LANGS = {
-  as3: 'ActionScript', bash: 'Bash/Shell', c: 'C', cpp: 'C/C++', csharp: 'C#',
-  css: 'CSS', dart: 'Dart', delphi: 'Delphi/Pascal', diff: 'Diff',
-  dockerfile: 'Dockerfile', erlang: 'Erlang', go: 'Go', gradle: 'Gradle',
-  groovy: 'Groovy', haskell: 'Haskell', html: 'HTML', http: 'HTTP',
-  ini: 'INI/TOML', java: 'Java', js: 'JavaScript', json: 'JSON',
-  julia: 'Julia', kotlin: 'Kotlin', latex: 'LaTeX', less: 'Less', lua: 'Lua',
-  makefile: 'Makefile', matlab: 'Matlab', markdown: 'Markdown', nginx: 'Nginx',
-  objectivec: 'Objective-C', perl: 'Perl', php: 'PHP', plain: '纯文本',
-  powershell: 'PowerShell', properties: 'Properties', protobuf: 'Protobuf',
-  python: 'Python', r: 'R', ruby: 'Ruby', rust: 'Rust', scala: 'Scala',
-  scss: 'SCSS', sql: 'SQL', swift: 'Swift', ts: 'TypeScript', vb: 'VB',
-  vbnet: 'VB.net', wasm: 'WebAssembly', xml: 'XML', yaml: 'YAML',
-  apache: 'Apache', cmake: 'CMake', clojure: 'Clojure', elixir: 'Elixir',
-  graphql: 'GraphQL'
-};
-
-/* highlight.js 语言 id → 上述 brush 名的映射(渲染高亮用;不在表中的以 plain 处理) */
-export const BRUSH_TO_HLJS = {
-  as3: 'actionscript', /* 构建里一直带着这个语法,此前差这一行映射:下拉里选 ActionScript 却不着色(2026-12-12 审计) */
-  js: 'javascript', cpp: 'cpp', csharp: 'csharp', html: 'xml', xml: 'xml',
-  ts: 'typescript', plain: 'plaintext', delphi: 'delphi', objectivec: 'objectivec',
-  vbnet: 'vbnet', vb: 'vbnet', scss: 'scss', less: 'less', yaml: 'yaml',
-  json: 'json', dockerfile: 'dockerfile', makefile: 'makefile', ini: 'ini',
-  properties: 'ini', graphql: 'graphql', wasm: 'x86asm'
-};
+/* 代码块语言表与 highlight.js 语言映射(唯一事实源在 src/contract/rules.js,编辑器与前台渲染器共用) */
+export { CODE_LANGS, BRUSH_TO_HLJS } from './contract/rules.js';
 
 export const FONTS = [
   { label: '默认', value: '' },
@@ -87,7 +62,7 @@ export const TEMPLATES = [
     title: '代码教程', html: '<h2>环境准备</h2><p>先安装依赖:</p><pre class="brush:bash;toolbar:false;">npm install</pre><h2>开始使用</h2><p>示例代码:</p><pre class="brush:js;toolbar:false;">console.log("hello");</pre>'
   },
   {
-    title: '提示块', html: '<blockquote class="lry-alert lry-alert-warning"><p>注意事项:这里是提示内容。</p></blockquote><blockquote class="lry-alert lry-alert-info"><p>补充说明:这里是说明内容。</p></blockquote>'
+    title: '提示块', html: '<blockquote class="ry-alert ry-alert-warning"><p>注意事项:这里是提示内容。</p></blockquote><blockquote class="ry-alert ry-alert-info"><p>补充说明:这里是说明内容。</p></blockquote>'
   }
 ];
 
@@ -96,7 +71,7 @@ export const TOOLBAR_FULL = [
   ['fullscreen', 'focusmode', 'source', 'markdown', '|', 'undo', 'redo', '|',
     'bold', 'italic', 'underline', 'fontborder', 'strikethrough', 'superscript', 'subscript', '|',
     'removeformat', 'formatmatch', 'pasteplain', 'autotypeset', 'blockquote', '|',
-    'forecolor', 'backcolor', 'lrymark', '|',
+    'forecolor', 'backcolor', 'rymark', '|',
     'insertorderedlist', 'insertunorderedlist', '|', 'selectall', 'cleardoc', '|',
     'rowspacingtop', 'rowspacingbottom', 'lineheight', 'letterspacing', '|',
     'customstyle', 'paragraph', 'fontfamily', 'fontsize', '|',
