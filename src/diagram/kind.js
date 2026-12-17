@@ -58,6 +58,7 @@ export function detectKind(src) {
 /** 可视化编辑(在图上直接增删改)支持的图型;其余只有「源码 + 实时预览」 */
 export const VISUAL_KINDS = ['flow', 'mind', 'class'];
 
+/* 示例图源:回归测试当夹具、文档当示例用(2026-12-17 起「新建画板」不再预填示例节点,界面入口改用下面的 BLANK) */
 export const STARTER = {
   flow: 'graph TD\n  A([开始]) --> B[处理步骤]\n  B --> C{判断?}\n  C -->|是| D([结束])\n  C -->|否| B',
   mind: 'mindmap\n  root(中心主题)\n    分支一\n      要点 1\n      要点 2\n    分支二\n      要点 1',
@@ -82,9 +83,9 @@ export const STARTER = {
 };
 
 /** 各图型的空白起点(画板块「新建」时用)。空流程图 Mermaid 可渲染;空类图只有头行会解析失败,带上一条 direction 才行;
- *  思维导图至少要有根节点 */
+ *  思维导图只有头行时是空画板,编辑器会在第一次添加时再建根节点 */
 export const BLANK = {
   flow: 'graph TD',
-  mind: 'mindmap\n  root(中心主题)',
+  mind: 'mindmap',
   class: 'classDiagram\ndirection TB'
 };

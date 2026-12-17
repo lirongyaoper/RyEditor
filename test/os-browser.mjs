@@ -106,7 +106,8 @@ try {
   ok(s.buttons >= 80 && s.hasInst, 'full: 工具栏 ' + s.buttons + ' 钮,实例已建');
   ok(s.adapterGlobals === 'function/function', 'full: 适配器全局入口(setAdapter / createUrlAdapter)');
   ok(s.mermaid, 'third-party 基址推断:mermaid 已从包内 third-party/ 加载');
-  ok(s.diagram && s.diagramKind === 'flow' && s.diagramCanvas && s.diagramTools === 8, '画板:流程图可视化编辑与 8 个自由画布工具已接入');
+  /* 2026-12-17 起左侧工具条 11 个工具:多了素材库 / 画笔 / 矢量绘图 */
+  ok(s.diagram && s.diagramKind === 'flow' && s.diagramCanvas && s.diagramTools === 11, '画板:流程图可视化编辑与 11 个自由画布工具已接入(含素材库 / 画笔 / 矢量绘图)');
   /* v1.5.0 的样例块随首页载入;书签卡「获取信息」由 demo 在 memory 适配器之上补的 bookmarkMeta 提供 */
   const demoBlocks = await page.evaluate(async () => {
     const i = [...window.RyEditor.instances.values()][0];

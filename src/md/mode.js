@@ -11,7 +11,6 @@
  *  - 退出:零转换,预览内容原样保留
  */
 import { ensureShowdown, safeMdToHtml, safeHtmlToMd, normalizeYuqueHtml } from './ensure.js';
-import { STARTER } from '../diagram/kind.js';
 
 /* 预览回灌前的归一化(2026-12-08 审计):走完整的存量归一化。以前只做画板围栏、任务清单两项,
    源码栏手写的存量写法——<a name="top">文字</a>、<font color="red">红字</font>——被原子节点整个吃掉文字。
@@ -835,11 +834,11 @@ export function openSrcLineMenu(inst, ta, line, anchor) {
     G(T('插入(下方)')),
     I(T('分割线'), insertBelow('---'), '---'),
     I(T('表格'), insertBelow('| 列1 | 列2 |\n| --- | --- |\n|  |  |'), '| |'),
-    /* 与富文本模式的起始模板同一份(diagram/kind.js);围栏在导出侧也带 mermaid 标记,往返不丢画板 */
-    I(T('画板(流程图)'), insertBelow('```mermaid\n' + STARTER.flow + '\n```'), 'mermaid'),
-    I(T('思维导图'), insertBelow('```mermaid\n' + STARTER.mind + '\n```'), 'mindmap'),
+    /* 新画板不预填示例内容;围栏在导出侧也带 mermaid 标记,往返不丢画板 */
+    I(T('流程图'), insertBelow('```mermaid\ngraph TD\n```'), 'mermaid'),
+    I(T('思维导图'), insertBelow('```mermaid\nmindmap\n```'), 'mindmap'),
     /* 此前这条缺结尾围栏,未闭合的围栏会把它下面的内容全吞进代码块 */
-    I(T('UML 类图'), insertBelow('```mermaid\n' + STARTER.class + '\n```'), 'uml')
+    I(T('UML 类图'), insertBelow('```mermaid\nclassDiagram\ndirection TB\n```'), 'uml')
   );
   popover(anchor, menu, { className: 'ry-row-pop' });
 }

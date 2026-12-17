@@ -1,7 +1,7 @@
 import * as d from "yjs";
 import { encodeAwarenessUpdate as m, applyAwarenessUpdate as b, Awareness as _ } from "y-protocols/awareness.js";
 import { yUndoPluginKey as p, redo as v, prosemirrorToYXmlFragment as A, ySyncPlugin as C, yUndoPlugin as M, yCursorPlugin as D, undo as U } from "@tiptap/y-tiptap";
-import { t as L } from "./index-DtiJUMEm.js";
+import { t as L } from "./index-CMyfWOeg.js";
 const h = (s) => Array.from(s || []), y = (s) => Uint8Array.from(s || []);
 class E {
   /**

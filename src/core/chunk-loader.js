@@ -3,6 +3,8 @@
  *
  * 主包里只留"打开编辑器就一定要"的部分;体积大、又不是人人都用的功能做成独立的分块文件,用到时才加载:
  *   diagram-studio  画板的可视化编辑器(流程图 / 思维导图 / 类图与自由画布),见 src/chunks/diagram-studio.js
+ *   diagram-assets  画板素材库(鱼骨图 / 雷达图 / UML),见 src/chunks/diagram-assets.js
+ *   diagram-draw    画笔(铅笔 / 马克笔 / 橡皮)与矢量绘图,见 src/chunks/diagram-draw.js
  *   review-studio   审阅侧栏(修订的接受 / 拒绝、批注、历史版本对比),见 src/chunks/review-studio.js(2026-12-15)
  *   ai-studio       划词内联 AI 改写面板,见 src/chunks/ai-studio.js(2026-12-15)
  *   collab-yjs      多人实时协作(Yjs + Collaboration 绑定 + BroadcastChannel 同步),见 src/chunks/collab-yjs.js(2026-12-15)
@@ -27,6 +29,8 @@ const pending = {};    /* 加载中:名字 → Promise */
 /* 全部分块:名字 → 在 window 上的全局名(<script> 构建用)、给人看的叫法 */
 const CHUNKS = {
   'diagram-studio': { global: 'RyChunk_diagram_studio', label: '画板编辑器' },
+  'diagram-assets': { global: 'RyChunk_diagram_assets', label: '画板素材库' },
+  'diagram-draw': { global: 'RyChunk_diagram_draw', label: '画笔与矢量绘图' },
   'review-studio': { global: 'RyChunk_review_studio', label: '审阅侧栏' },
   'ai-studio': { global: 'RyChunk_ai_studio', label: 'AI 改写' },
   'collab-yjs': { global: 'RyChunk_collab_yjs', label: '协作' }
@@ -34,6 +38,8 @@ const CHUNKS = {
 /* 报错时怎么称呼各个分块(跟界面语言;CHUNKS 里的 label 是给读源码的人看的) */
 const LABELS = {
   'diagram-studio': () => t('画板编辑器'),
+  'diagram-assets': () => t('画板素材库'),
+  'diagram-draw': () => t('画笔与矢量绘图'),
   'review-studio': () => t('审阅侧栏'),
   'ai-studio': () => t('AI 改写'),
   'collab-yjs': () => t('协作')
@@ -43,6 +49,8 @@ const LABELS = {
 function fromEsm(name) {
   switch (name) {
     case 'diagram-studio': return import('../chunks/diagram-studio.js');
+    case 'diagram-assets': return import('../chunks/diagram-assets.js');
+    case 'diagram-draw': return import('../chunks/diagram-draw.js');
     case 'review-studio': return import('../chunks/review-studio.js');
     case 'ai-studio': return import('../chunks/ai-studio.js');
     case 'collab-yjs': return import('../chunks/collab-yjs.js');

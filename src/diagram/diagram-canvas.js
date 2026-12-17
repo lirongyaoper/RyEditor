@@ -149,6 +149,9 @@ export class DiagramCanvas {
     s.removeEventListener('keyup', this.onKeyUp);
     this.endEdit(true);
     this.destroyTools();
+    /* 按需分块挂在画布上的收尾(画笔工具摘掉自己挂在 window / 画布容器上的监听,2026-12-18):不摘的话,
+       钢笔路径收到一半时画布被销毁(切到源码模式、画板被删),window 上那层捕获监听会一直吞掉整页的 Enter / 退格 */
+    if (this.destroyHooks) this.destroyHooks.forEach((fn) => { try { fn(); } catch (err) { console.error('[ry-editor] 画布收尾失败', err); } });
     if (this.ro) { this.ro.disconnect(); this.ro = null; }
     if (this.hud) { this.hud.remove(); this.hud = null; }
   }
@@ -588,7 +591,7 @@ export class DiagramCanvas {
   // refNodeKey(ref)      选中对象对应的节点在坐标表里的键(不是节点类对象时返回 null)
   // refRect(ref)         选中对象在画布里的矩形(对不上时返回 null)
   // selectableRefs()     可以被框选 / 全选的对象
-  // isEmpty()            图是空的(点空白 = 加第一个节点,而不是框选)
+  // isEmpty()            图是空的(没有节点也没有自由元素):画布中央出「画板是空的」提示
   // deleteRefs(refs)     一次删掉一组对象(一个撤销步)
   // toolPlace(tool, …)   用工具条往画布上放东西
 

@@ -15,16 +15,16 @@ import { openFormulaDialog } from '../ui/formula.js';
 import { openBookmarkDialog } from '../ui/block-dialogs.js';
 import { insertFootnote } from '../ui/footnote.js';
 import { insertDiagram } from '../ui/mermaid-view.js';
-import { STARTER } from '../diagram/kind.js';
 import { t, T, asT, fmtDate } from '../i18n/index.js';
 import { paintTheme } from '../ui/theme.js';
 import { loadChunk, chunkErrorText } from '../core/chunk-loader.js';
+import { BLANK } from '../diagram/kind.js';
 
 const MERMAID = {
-  flow: STARTER.flow,
-  mind: STARTER.mind,
+  flow: BLANK.flow, /* 新画板默认空,不塞示例节点;写了图型的菜单项直接建成那种空画板 */
+  mind: BLANK.mind,
   seq: 'sequenceDiagram\nparticipant 用户\nparticipant 服务器\n用户->>服务器: 请求\n服务器-->>用户: 响应',
-  cls: STARTER.class, /* UML 类图:与行柄、Markdown 模式同一份起始模板 */
+  cls: BLANK.class,
   state: 'stateDiagram-v2\n[*] --> 草稿\n草稿 --> 发布: 审核\n发布 --> [*]',
   arch: 'graph LR\nnginx --> php-fpm\nphp-fpm --> mysql\nphp-fpm --> oss',
   gantt: 'gantt\n  title 项目计划\n  dateFormat YYYY-MM-DD\n  section 阶段一\n  需求 :a1, 2026-11-16, 7d\n  section 阶段二\n  开发 :a2, after a1, 14d',

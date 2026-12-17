@@ -409,6 +409,11 @@ kbd {
 .ry-rendered .ry-mermaid-box { margin: 10px 0; padding: 14px; background: var(--rye-c-fbfcfe); border: 1px solid var(--rye-c-e3e9f2); border-radius: 8px; overflow-x: auto; text-align: center; }
 .ry-rendered .ry-mermaid-box svg { max-width: 100%; height: auto; }
 .ry-mermaid-fallback { font-size: 12px; color: var(--rye-c-8a919c); text-align: left; }
+/* 深色前台(2026-12-18):画板上没指定颜色的文字、连线文字、雷达图标签换成浅色(默认色是深色,深色画布上看不见;与编辑器样式同一条规则) */
+[data-ry-theme="dark"] g.ry-item div[data-ry-text-default] { color: var(--rye-text) !important; }
+[data-ry-theme="dark"] g.ry-item text.ry-item-label { fill: var(--rye-text); }
+[data-ry-theme="dark"] svg .ry-radar-label { fill: var(--rye-text); }
+[data-ry-theme="dark"] svg .ry-radar-legend { fill: var(--rye-text-muted); }
 .ry-mermaid-fallback pre { margin: 6px 0 0; white-space: pre-wrap; }
 
 /* 折叠块 */

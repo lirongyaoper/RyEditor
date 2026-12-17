@@ -1,4 +1,4 @@
-import { t as c, h as s, T as a, bd as ot, a2 as C, ba as $, be as it, b8 as B, bf as rt, bg as st } from "./index-DtiJUMEm.js";
+import { t as c, h as s, T as a, bs as ot, af as C, bp as $, bt as it, bn as B, bu as rt, bv as st } from "./index-CMyfWOeg.js";
 const Y = 6e4, j = /* @__PURE__ */ new Set();
 function ct() {
   Array.from(j).forEach((l) => {
@@ -44,7 +44,7 @@ function dt(l, h, S) {
   const y = l.options.doc || document, P = e.state.selection;
   let o = { from: P.from, to: P.to };
   const f = o.to > o.from ? e.state.doc.textBetween(o.from, o.to, `
-`) : "", w = S || {}, N = ({ transaction: t, appendedTransactions: i }) => {
+`) : "", v = S || {}, N = ({ transaction: t, appendedTransactions: i }) => {
     if (!t || !t.docChanged) return;
     const r = [t.mapping].concat((i || []).map((d) => d.mapping));
     for (const d of r) {
@@ -55,20 +55,20 @@ function dt(l, h, S) {
     o.from = Math.max(0, Math.min(o.from, n)), o.to = Math.max(o.from, Math.min(o.to, n));
   };
   e.on("transaction", N);
-  const q = s("div", { class: "ry-ai-inline-presets", role: "group", "aria-label": a("改写方式") }), v = s("input", { type: "text", class: "ry-input ry-ai-inline-instr", placeholder: a("自定义要求,如:改成三点总结"), "aria-label": a("自定义改写要求") }), W = s("button", { type: "button", class: "ry-btn ry-btn-primary" }, a("生成")), b = s("div", { class: "ry-ai-inline-status", "aria-live": "polite" }), _ = s("div", { class: "ry-ai-inline-view" }), M = s("div", { class: "ry-ai-inline-acts" }), Z = s("button", { type: "button", class: "ry-btn", onclick: () => {
+  const q = s("div", { class: "ry-ai-inline-presets", role: "group", "aria-label": a("改写方式") }), w = s("input", { type: "text", class: "ry-input ry-ai-inline-instr", placeholder: a("自定义要求,如:改成三点总结"), "aria-label": a("自定义改写要求") }), W = s("button", { type: "button", class: "ry-btn ry-btn-primary" }, a("生成")), b = s("div", { class: "ry-ai-inline-status", "aria-live": "polite" }), _ = s("div", { class: "ry-ai-inline-view" }), M = s("div", { class: "ry-ai-inline-acts" }), Z = s("button", { type: "button", class: "ry-btn", onclick: () => {
     O = !0, m && m.abort();
   } }, a("停止")), tt = s("button", { type: "button", class: "ry-btn", onclick: () => k(F) }, a("重试")), G = s("button", { type: "button", class: "ry-btn", onclick: () => I() }, a("取消")), U = s("button", { type: "button", class: "ry-btn ry-btn-primary", onclick: () => Q("replace") }, a("替换原文")), et = s("button", { type: "button", class: "ry-btn", onclick: () => Q("below") }, a("插入下方")), u = s(
     "div",
     { class: "ry-ai-inline", role: "dialog", "aria-label": a("AI 改写") },
     s("div", { class: "ry-ai-inline-head" }, s("strong", null, a("AI 改写")), f ? s("span", { class: "ry-ai-inline-len" }, c("{n} 字", { n: f.length })) : null),
     q,
-    s("div", { class: "ry-ai-inline-cmd" }, v, W),
+    s("div", { class: "ry-ai-inline-cmd" }, w, W),
     b,
     _,
     M
   );
   u.style.visibility = "hidden", ot(u, l), (y.body || y.documentElement).appendChild(u), u.addEventListener("mousedown", (t) => {
-    t.target !== v && t.preventDefault();
+    t.target !== w && t.preventDefault();
   });
   let p = "", F = "", m = null, x = 0, H = !1, T = !1, A = 0, O = !1;
   const R = (t) => {
@@ -184,15 +184,15 @@ function dt(l, h, S) {
       B(c("请先选中要改写的内容"), "error");
       return;
     }
-    k(D("", v.value, f));
-  }), v.addEventListener("keydown", (t) => {
+    k(D("", w.value, f));
+  }), w.addEventListener("keydown", (t) => {
     t.key === "Enter" && !t.isComposing && (t.preventDefault(), W.click());
-  }), y.addEventListener("keydown", V, !0), window.addEventListener("scroll", L, !0), window.addEventListener("resize", L), R(!1), L(), $(f ? c("已打开 AI 改写,选区 {n} 字", { n: f.length }) : c("已打开 AI 改写")), w.preset || w.instruction)
-    w.instruction && (v.value = String(w.instruction)), k(D(w.preset, w.instruction, f));
+  }), y.addEventListener("keydown", V, !0), window.addEventListener("scroll", L, !0), window.addEventListener("resize", L), R(!1), L(), $(f ? c("已打开 AI 改写,选区 {n} 字", { n: f.length }) : c("已打开 AI 改写")), v.preset || v.instruction)
+    v.instruction && (w.value = String(v.instruction)), k(D(v.preset, v.instruction, f));
   else if (!f) C(b, "textContent", a("先选中一段文字,再选一种改写方式"));
   else
     try {
-      v.focus({ preventScroll: !0 });
+      w.focus({ preventScroll: !0 });
     } catch {
     }
   const K = { close: I, run: (t) => k(t), el: u };

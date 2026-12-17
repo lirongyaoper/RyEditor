@@ -9,7 +9,6 @@
 import { Extension } from '@tiptap/core';
 import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { DOMParser as PMParser, Slice } from '@tiptap/pm/model';
-import { STARTER } from '../diagram/kind.js';
 import { focusDiagramAt } from '../ui/mermaid-view.js';
 import { normalizeHref } from '../ui/dialogs.js';
 import { mdPipeline } from '../md-core/index.js';
@@ -282,7 +281,7 @@ export const TyporaRules = Extension.create({
       {
         find: /^```mermaid$/,
         handler({ state, range }) {
-          const node = state.schema.nodes.ryMermaid.createAndFill({ src: STARTER.flow });
+          const node = state.schema.nodes.ryMermaid.createAndFill({ src: '' });
           if (!node) return false;
           const { tr } = state;
           const $from = state.doc.resolve(range.from);

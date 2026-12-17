@@ -68,6 +68,12 @@ export function materialize(root, makeNode, place, off) {
 }
 
 export class MindEditor extends DiagramCanvas {
+  constructor(stage, ui, ctx) {
+    super(stage, ui, ctx);
+    this.emptyHint = '画板是空的——从左侧工具栏添加内容';
+  }
+
+  renderSource() { return this.model?.root ? this.src : 'mindmap\n  __ry_blank__'; }
   parse(src) { return parseMind(src); }
   serialize(m) { return serializeMind(m); }
 
@@ -197,7 +203,7 @@ export class MindEditor extends DiagramCanvas {
     return nd || (g && nodeRect(g)) ? (nd ? nodeRectOf(nd) : nodeRect(g)) : null;
   }
 
-  flat() { return this.model ? flattenMind(this.model.root) : []; }
+  flat() { return this.model && this.model.root ? flattenMind(this.model.root) : []; }
   indexOf(node) { return this.flat().findIndex((x) => x.node === node); }
   /* 选中对象是节点对象本身(按身份比);自由元素是 { kind:'item', ref:id } */
   sameSel(a, b) {
@@ -215,13 +221,17 @@ export class MindEditor extends DiagramCanvas {
   }
 
   afterRender(svg, renderId) {
+    if (!this.model.root) {
+      svg.innerHTML = '<g></g>';
+      svg.setAttribute('viewBox', '0 0 800 360');
+    }
     const flat = this.flat();
     this.nodeEls = mapMindSvg(svg, renderId, flat);
     this.setupScene(svg, 'mind'); /* 认图 + 布局:树形自动排版(或已存的坐标)+ 曲线 + 配色 */
     this.afterLayout(); /* 这一步的结构变化(加 / 挂 / 换序 / 删)在新图上落位 */
     this.ov = this.newOverlay();
     this.dyn = svgEl('g', { class: 'ry-ov-dyn' }, this.ov);
-    this.ctx.onState({ empty: false });
+    this.ctx.onState({ empty: !this.model.root });
     this.refresh();
     if (this.sel) this.showTools(); /* 图变了位置:工具条跟着重定位 */
     else this.hideTools();
@@ -412,6 +422,7 @@ export class MindEditor extends DiagramCanvas {
   }
 
   addChild(node) {
+    if (!node) return this.addLoose();
     let created = null;
     const prevLast = node.children[node.children.length - 1] || null;
     this.mutate('添加子节点', (m) => {
@@ -427,7 +438,18 @@ export class MindEditor extends DiagramCanvas {
     return created;
   }
 
+  addLoose() {
+    if (this.model.root) return null;
+    const created = this.newNode(t('中心主题'));
+    created.shape = 'rounded';
+    this.pendingEdit = created;
+    this.mutate(t('添加根节点'), (m) => { m.root = created; });
+    this.select(created);
+    return created;
+  }
+
   addSibling(node) {
+    if (!node) return this.addLoose();
     const parent = this.parentOf(node);
     if (!parent) { this.addChild(node); return; } /* 根节点没有同级:加一个子节点 */
     let created = null;
@@ -515,7 +537,7 @@ export class MindEditor extends DiagramCanvas {
   }
 
   addChildFromSelection() {
-    if (!this.sel || this.sel.kind === 'item') return;
+    if (!this.sel || this.sel.kind === 'item') return this.addLoose();
     this.addChild(this.sel);
   }
 
@@ -525,7 +547,7 @@ export class MindEditor extends DiagramCanvas {
 
   toolsAnchor() {
     if (!this.sel || !this.nodeEls) return null;
-    if (this.sel.kind === 'item') { const b = this.itemBoxOf(this.sel.ref); return b ? this.toStageRect(b) : null; }
+    if (this.sel.kind === 'item') { const b = this.itemsAnchorRect(); return b ? this.toStageRect(b) : null; } /* 多选 = 整体的外接矩形 */
     const r = this.nodeBox(this.sel);
     return r ? this.toStageRect(r) : null;
   }
@@ -548,7 +570,7 @@ export class MindEditor extends DiagramCanvas {
 
   toolsFor(sel) {
     if (!sel) return null; /* 多选后右键空白:ref=null(2026-12-09 审计) */
-    if (sel.kind === 'item') return this.itemTools(sel);
+    if (sel.kind === 'item') return this.toolsForItems(sel); /* 多选且全是自由元素 = 批量样式条 */
     const node = sel;
     return [
       { label: '子级', title: '添加子节点 (Tab)', icon: MINI.branch, quick: true, onPick: () => this.addChild(node) },
@@ -583,7 +605,7 @@ export class MindEditor extends DiagramCanvas {
     (this.layout.items || []).forEach((it) => { if (it && it.id) out.push({ kind: 'item', ref: it.id }); });
     return out;
   }
-  isEmpty() { return false; /* 思维导图总有根节点 */ }
+  isEmpty() { return !this.model.root && !(this.layout.items || []).length; }
   nodeRefAt(t) { const g = t.closest('g.mindmap-node'); return g ? this.nodeAt(g) : null; }
 
   /* 右键菜单比工具条多一项:选中整棵子树(之后可以整组拖动、删除、复制) */
@@ -669,6 +691,7 @@ export class MindEditor extends DiagramCanvas {
 
   /* 自动排版按树结构添加子节点;自由摆放才把新节点放到工具点击的位置,随后进入文字编辑 */
   placeNodeAt(x, y) {
+    if (!this.model.root) return this.addLoose();
     const parent = this.sel && this.sel.kind !== 'item' && this.model.root && containsMind(this.model.root, this.sel) ? this.sel : this.model.root;
     if (!this.free) return this.addChild(parent);
     let created = null;

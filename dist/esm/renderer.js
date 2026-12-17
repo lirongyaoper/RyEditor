@@ -1,22 +1,22 @@
-const ut = "ry-toc";
-const Le = "（无标题）", _e = "（无标题文字）";
-function ft(e, t) {
+const yt = "ry-toc";
+const ke = "（无标题）", Ne = "（无标题文字）";
+function pt(e, t) {
   return String(e ?? "").split(/\s+/).indexOf(t) >= 0;
 }
-const pt = /^\[toc\]$/i;
-function yt(e) {
-  return pt.test(String(e ?? "").replace(/[\u00a0\u200b\ufeff]/g, " ").trim());
-}
-function mt(e) {
-  return !e || !e.getAttribute ? !1 : ft(e.getAttribute("class"), ut) && yt(e.textContent);
-}
+const mt = /^\[toc\]$/i;
 function ht(e) {
-  return String(e ?? "").replace(/[\u200b\ufeff]/g, "").replace(/\s+/g, " ").trim();
+  return mt.test(String(e ?? "").replace(/[\u00a0\u200b\ufeff]/g, " ").trim());
 }
 function gt(e) {
-  return String(e ?? "").trim().replace(/^\\\(|\\\)$/g, "").replace(/^\\\[|\\\]$/g, "").trim();
+  return !e || !e.getAttribute ? !1 : pt(e.getAttribute("class"), yt) && ht(e.textContent);
 }
 function wt(e) {
+  return String(e ?? "").replace(/[\u200b\ufeff]/g, "").replace(/\s+/g, " ").trim();
+}
+function vt(e) {
+  return String(e ?? "").trim().replace(/^\\\(|\\\)$/g, "").replace(/^\\\[|\\\]$/g, "").trim();
+}
+function bt(e) {
   if (!e || typeof e.cloneNode != "function") return "";
   const t = e.ownerDocument, n = e.cloneNode(!0);
   n.querySelectorAll(".ry-fn, .ry-fn-label").forEach((o) => {
@@ -26,32 +26,32 @@ function wt(e) {
   });
   const r = n.querySelectorAll(".ry-math");
   for (let o = 0; o < r.length; o++)
-    r[o].textContent = " " + gt(r[o].textContent) + " ";
-  return ht(n.textContent);
+    r[o].textContent = " " + vt(r[o].textContent) + " ";
+  return wt(n.textContent);
 }
-function vt(e, t, n, r) {
+function Tt(e, t, n, r) {
   const o = e.createElement("div");
   o.className = "ry-toc-box";
   const i = e.createElement("div");
   i.className = "ry-toc-title", i.textContent = r ? r("目录") : "目录";
   const a = e.createElement("div");
-  return a.className = "ry-toc-list", o.appendChild(i), o.appendChild(a), ke(a, t, n, r), { box: o, list: a };
+  return a.className = "ry-toc-list", o.appendChild(i), o.appendChild(a), Oe(a, t, n, r), { box: o, list: a };
 }
-function ke(e, t, n, r) {
+function Oe(e, t, n, r) {
   for (; e.firstChild; ) e.removeChild(e.firstChild);
   const o = (i) => r ? r(i) : i;
   if (!t.length) {
     const i = e.ownerDocument.createElement("span");
-    i.className = "ry-toc-empty", i.textContent = o(Le), e.appendChild(i);
+    i.className = "ry-toc-empty", i.textContent = o(ke), e.appendChild(i);
     return;
   }
   t.forEach((i, a) => {
-    const c = n(i, a);
-    c.className = "ry-toc-item ry-toc-l" + i.level, c.textContent = i.text || o(_e), e.appendChild(c);
+    const s = n(i, a);
+    s.className = "ry-toc-item ry-toc-l" + i.level, s.textContent = i.text || o(Ne), e.appendChild(s);
   });
 }
-const Tt = /(^|\s|;)ry-code-wrap(?=\s|;|$)/;
-function Ct(e) {
+const Ct = /(^|\s|;)ry-code-wrap(?=\s|;|$)/;
+function xt(e) {
   const t = String(e || ""), n = /brush:\s*([^;\s]+)/i.exec(t), r = /theme:\s*([^;\s]+)/i.exec(t);
   return { brush: n ? n[1] : "", theme: r ? r[1] : "" };
 }
@@ -112,7 +112,7 @@ const fe = {
   clojure: "Clojure",
   elixir: "Elixir",
   graphql: "GraphQL"
-}, bt = {
+}, Et = {
   as3: "actionscript",
   /* 构建里一直带着这个语法,此前差这一行映射:下拉里选 ActionScript 却不着色(2026-12-12 审计) */
   js: "javascript",
@@ -144,38 +144,38 @@ const fe = {
   "c++": "cpp",
   md: "markdown"
 };
-function xt(e, t) {
-  const n = String(e || "").toLowerCase(), r = [n, bt[n]];
+function St(e, t) {
+  const n = String(e || "").toLowerCase(), r = [n, Et[n]];
   for (let o = 0; o < r.length; o++)
     if (r[o] && t && t.getLanguage && t.getLanguage(r[o])) return r[o];
   return "plaintext";
 }
-const pe = { plain: "文本", plaintext: "文本", ini: "INI", toml: "INI", delphi: "Delphi" }, Et = { md: "markdown", ps: "powershell", pl: "perl", "c#": "csharp", "c++": "cpp" };
-function Ne(e, t, n) {
+const ye = { plain: "文本", plaintext: "文本", ini: "INI", toml: "INI", delphi: "Delphi" }, At = { md: "markdown", ps: "powershell", pl: "perl", "c#": "csharp", "c++": "cpp" };
+function Re(e, t, n) {
   const r = String(e || "").toLowerCase();
   if (t && t[r]) return t[r];
   const o = (a) => n ? n(a) : a;
-  if (pe[r]) return o(pe[r]);
-  const i = Et[r] || r;
+  if (ye[r]) return o(ye[r]);
+  const i = At[r] || r;
   return fe[i] ? o(fe[i]) : r ? r.charAt(0).toUpperCase() + r.slice(1) : "";
 }
-const St = 5e3, ye = Object.freeze({ maxSize: 50, maxExpand: 500 });
-function Oe(e, t) {
+const Lt = 5e3, pe = Object.freeze({ maxSize: 50, maxExpand: 500 });
+function Me(e, t) {
   return !e || /^\s|\s$/.test(e) || /\d/.test(t || "") || /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/.test(e) && !/[\\^_{}]/.test(e) ? !1 : /[\\^_{}]/.test(e) || /[A-Za-z\u0370-\u03ff]/.test(e);
 }
-const At = [
+const _t = [
   { key: "info", label: "信息", color: "#0969DA" },
   { key: "success", label: "成功", color: "#1A7F37" },
   { key: "warning", label: "警示", color: "#BF8700" },
   { key: "danger", label: "危险", color: "#CF222E" }
-], Lt = { note: "info", tip: "success", important: "info", warning: "warning", caution: "danger" };
-["ry-card"].concat(At.map((e) => "ry-card-" + e.key)).concat(["ry-alert"], Object.keys(Lt).map((e) => "ry-alert-" + e));
-const Re = "20261215a";
-function _t(e) {
+], kt = { note: "info", tip: "success", important: "info", warning: "warning", caution: "danger" };
+["ry-card"].concat(_t.map((e) => "ry-card-" + e.key)).concat(["ry-alert"], Object.keys(kt).map((e) => "ry-alert-" + e));
+const Ie = "20261218a";
+function Nt(e) {
   return String(e).replace(/^(\d{4})(\d{2})(\d{2})([a-z]*)$/, "$1-$2-$3$4");
 }
-const S = /* @__PURE__ */ new Map(), me = /* @__PURE__ */ new Map(), kt = /* @__PURE__ */ new Set();
-let W = "zh-CN", Me = null, Pe = null;
+const S = /* @__PURE__ */ new Map(), me = /* @__PURE__ */ new Map(), Ot = /* @__PURE__ */ new Set();
+let W = "zh-CN", Pe = null, De = null;
 const x = /* @__PURE__ */ new Set(), he = /* @__PURE__ */ new WeakMap();
 let ge = 0;
 const ne = (e, t) => Object.prototype.hasOwnProperty.call(e, t);
@@ -185,11 +185,11 @@ function L(e) {
   const n = /^([A-Za-z]{2,3})(?:[-_]([A-Za-z]{2,4}))?$/.exec(t);
   return n ? n[1].toLowerCase() + (n[2] ? "-" + n[2].toUpperCase() : "") : t;
 }
-function Ie(e, t) {
+function je(e, t) {
   const n = L(e);
   if (!n) throw new Error("语言名不能为空");
   if (!t || typeof t != "object") throw new Error("语言包要是一个对象: " + n);
-  return S.set(n, Object.assign({}, t, { messages: Object.assign({}, t && t.messages || {}) })), qt(() => !0), kt.forEach((r) => {
+  return S.set(n, Object.assign({}, t, { messages: Object.assign({}, t && t.messages || {}) })), Bt(() => !0), Ot.forEach((r) => {
     try {
       r(n);
     } catch (o) {
@@ -197,60 +197,60 @@ function Ie(e, t) {
     }
   }), n;
 }
-function je(e) {
+function qe(e) {
   if (S.has(e)) return !0;
   const t = e.split("-")[0];
   return e.indexOf("-") < 0 && Array.from(S.keys()).some((n) => n.slice(0, t.length + 1) === t + "-");
 }
-function Nt(e) {
+function Rt(e) {
   const t = L(e);
-  return !t || Be(t) || je(t) ? Promise.resolve(!0) : me.has(t) ? me.get(t) : Promise.resolve(!1);
+  return !t || $e(t) || qe(t) ? Promise.resolve(!0) : me.has(t) ? me.get(t) : Promise.resolve(!1);
 }
-function qe() {
+function Be() {
   const e = typeof window < "u" ? window : null, t = e && e.RyEditorLocales;
   if (!t || typeof t != "object") return 0;
   let n = 0;
   return Object.keys(t).forEach((r) => {
-    t[r] && !S.has(L(r)) && (Ie(r, t[r]), n++);
+    t[r] && !S.has(L(r)) && (je(r, t[r]), n++);
   }), n;
 }
-const Be = (e) => !e || e === "zh" || e === "zh-cn" || e.slice(0, 3) === "zh-";
-function Ot(e, t) {
+const $e = (e) => !e || e === "zh" || e === "zh-cn" || e.slice(0, 3) === "zh-";
+function Mt(e, t) {
   const n = L(t) || W;
-  if (Be(n)) return e;
+  if ($e(n)) return e;
   const r = [n], o = n.split("-")[0];
   o !== n && r.push(o);
   for (let i = 0; i < r.length; i++) {
     const a = S.get(r[i]);
     if (a && ne(a.messages, e)) {
-      const c = a.messages[e];
-      return c == null ? e : String(c);
+      const s = a.messages[e];
+      return s == null ? e : String(s);
     }
   }
-  if (je(n) || Nt(n), r.length === 1) {
+  if (qe(n) || Rt(n), r.length === 1) {
     for (const i of S.keys())
       if (i.slice(0, n.length + 1) === n + "-") {
         const a = S.get(i);
         if (a && ne(a.messages, e)) {
-          const c = a.messages[e];
-          return c == null ? e : String(c);
+          const s = a.messages[e];
+          return s == null ? e : String(s);
         }
       }
   }
   return e;
 }
-function Rt(e, t) {
+function It(e, t) {
   return t ? e.replace(/\{([A-Za-z_$][\w$]*)\}/g, (n, r) => ne(t, r) ? String(t[r]) : n) : e;
 }
-function De() {
-  return F || z(Pe) || z(Me) || W;
+function Fe() {
+  return F || z(De) || z(Pe) || W;
 }
 let F = "";
 function z(e) {
   const t = e && e._locale;
   return t ? L(t) : "";
 }
-function $e(e, t, n) {
+function He(e, t, n) {
   if (e && e.__ryT && (n = n || t, t = e.params, e = e.key), typeof e == "function")
     if (n) {
       const o = F;
@@ -262,36 +262,36 @@ function $e(e, t, n) {
       }
     } else e = e();
   if (typeof e != "string" || !e) return e;
-  const r = Ot(e, n || De());
-  return t ? Rt(r, t) : r;
+  const r = Mt(e, n || Fe());
+  return t ? It(r, t) : r;
 }
-function Mt(e, t) {
+function Pt(e, t) {
   return { __ryT: !0, key: e, params: t };
 }
-function Fe(e) {
+function ze(e) {
   return !!e && e.__ryT === !0;
 }
-function He(e, t) {
-  return Fe(e) ? $e(e.key, e.params, t || De()) : e;
+function Ve(e, t) {
+  return ze(e) ? He(e.key, e.params, t || Fe()) : e;
 }
-function Pt(e, t, n, r, o) {
+function Dt(e, t, n, r, o) {
   let i = he.get(e);
   i || (i = /* @__PURE__ */ new Map(), he.set(e, i));
-  const a = t + ":" + n, c = i.get(a);
-  c && x.delete(c);
-  const l = { el: e, kind: t, name: n, value: r, owner: o || Pe || Me || null };
-  i.set(a, l), x.add(l), ++ge >= 300 && x.size > 600 && (x.forEach((s) => {
-    s.el.isConnected || x.delete(s);
+  const a = t + ":" + n, s = i.get(a);
+  s && x.delete(s);
+  const l = { el: e, kind: t, name: n, value: r, owner: o || De || Pe || null };
+  i.set(a, l), x.add(l), ++ge >= 300 && x.size > 600 && (x.forEach((c) => {
+    c.el.isConnected || x.delete(c);
   }), ge = 0);
 }
-function It(e, t, n, r) {
-  Fe(n) && Pt(e, "prop", t, n, r);
-}
-function jt(e) {
-  const t = He(e.value, z(e.owner) || W);
-  e.kind === "attr" ? e.el.setAttribute(e.name, t) : e.el[e.name] = t;
+function jt(e, t, n, r) {
+  ze(n) && Dt(e, "prop", t, n, r);
 }
 function qt(e) {
+  const t = Ve(e.value, z(e.owner) || W);
+  e.kind === "attr" ? e.el.setAttribute(e.name, t) : e.el[e.name] = t;
+}
+function Bt(e) {
   x.forEach((t) => {
     if (!t.el.isConnected) {
       x.delete(t);
@@ -299,117 +299,117 @@ function qt(e) {
     }
     if (e(t))
       try {
-        jt(t);
+        qt(t);
       } catch {
         x.delete(t);
       }
   });
 }
-function T(e, t, n, r) {
+function b(e, t, n, r) {
   if (!e) return;
-  It(e, t, n, r);
-  const o = He(n, r ? z(r) || W : void 0);
+  jt(e, t, n, r);
+  const o = Ve(n, r ? z(r) || W : void 0);
   t === "innerHTML" ? e.innerHTML = o : e[t] = o;
 }
-qe();
-function Bt(e, t, n, r) {
+Be();
+function $t(e, t, n, r) {
   let o = 0;
   const i = () => {
     if (o >= t.length)
       return;
     const a = t[o++];
-    let c = !1;
+    let s = !1;
     const l = () => {
-      c || (c = !0, i());
+      s || (s = !0, i());
     };
     try {
-      const s = a(e, n || {}, l);
-      s && typeof s.then == "function" && s.then(() => {
-        c || l();
+      const c = a(e, n || {}, l);
+      c && typeof c.then == "function" && c.then(() => {
+        s || l();
       }, (d) => {
-        typeof console < "u" && console.error("[ry-editor] 渲染阶段异常", d), c || l();
+        typeof console < "u" && console.error("[ry-editor] 渲染阶段异常", d), s || l();
       });
-    } catch (s) {
-      typeof console < "u" && console.error("[ry-editor] 渲染阶段异常", s), c || l();
+    } catch (c) {
+      typeof console < "u" && console.error("[ry-editor] 渲染阶段异常", c), s || l();
     }
   };
   i();
 }
-let Dt = 0;
-function $t() {
-  return "ry-h-" + ++Dt;
+let Ft = 0;
+function Ht() {
+  return "ry-h-" + ++Ft;
 }
-function Ft(e) {
-  const t = e || {}, n = t.doc || document, r = t.mode === "front" ? "front" : "editor", o = typeof t.onPick == "function" ? t.onPick : null, i = [], a = (f, y) => {
-    let p;
+function zt(e) {
+  const t = e || {}, n = t.doc || document, r = t.mode === "front" ? "front" : "editor", o = typeof t.onPick == "function" ? t.onPick : null, i = [], a = (f, p) => {
+    let y;
     if (r === "front") {
-      p = n.createElement("a");
+      y = n.createElement("a");
       const m = f && f.el && f.el.id != null ? f.el.id : "";
-      p.href = "#" + m, (!f || !f.text) && i.push(p);
+      y.href = "#" + m, (!f || !f.text) && i.push(y);
     } else
-      p = n.createElement("span"), p.setAttribute("role", "link"), p.tabIndex = 0, T(p, "title", Mt("跳到这个标题")), p.setAttribute("data-toc-index", String(y)), p.addEventListener("keydown", (m) => {
-        (m.key === "Enter" || m.key === " ") && (m.preventDefault(), m.stopPropagation(), p.click());
+      y = n.createElement("span"), y.setAttribute("role", "link"), y.tabIndex = 0, b(y, "title", Pt("跳到这个标题")), y.setAttribute("data-toc-index", String(p)), y.addEventListener("keydown", (m) => {
+        (m.key === "Enter" || m.key === " ") && (m.preventDefault(), m.stopPropagation(), y.click());
       });
-    return p.addEventListener("click", (m) => {
-      o && o(f, y, m, p);
-    }), p;
-  }, c = vt(n, t.headings || [], a, t.tr), l = c.box, s = c.list, d = l.querySelector(".ry-toc-title");
-  return l.__ryEmptyTocItems = i, { box: l, list: s, titleEl: d, emptyItems: i, update: (f, y) => {
-    const p = y || {};
+    return y.addEventListener("click", (m) => {
+      o && o(f, p, m, y);
+    }), y;
+  }, s = Tt(n, t.headings || [], a, t.tr), l = s.box, c = s.list, d = l.querySelector(".ry-toc-title");
+  return l.__ryEmptyTocItems = i, { box: l, list: c, titleEl: d, emptyItems: i, update: (f, p) => {
+    const y = p || {};
     i.length = 0;
-    const m = p.tr || t.tr;
+    const m = y.tr || t.tr;
     if (d) {
-      const C = m ? m("目录") : "目录";
-      d.textContent !== C && (d.textContent = C);
+      const T = m ? m("目录") : "目录";
+      d.textContent !== T && (d.textContent = T);
     }
-    ke(s, f || [], a, m);
+    Oe(c, f || [], a, m);
   } };
 }
-function Ht(e, t, n) {
+function Vt(e, t, n) {
   const r = t || {}, o = e && e.ownerDocument || document, i = e.querySelectorAll("p.ry-toc, .ry-toc");
   for (let a = 0; a < i.length; a++) {
-    const c = i[a];
-    if (c.getAttribute("data-ry-rendered")) continue;
-    if (!mt(c)) {
-      c.classList.remove("ry-toc");
+    const s = i[a];
+    if (s.getAttribute("data-ry-rendered")) continue;
+    if (!gt(s)) {
+      s.classList.remove("ry-toc");
       continue;
     }
-    c.setAttribute("data-ry-rendered", "1");
-    const l = e.querySelectorAll("h1,h2,h3,h4,h5,h6"), s = [];
+    s.setAttribute("data-ry-rendered", "1");
+    const l = e.querySelectorAll("h1,h2,h3,h4,h5,h6"), c = [];
     for (let u = 0; u < l.length; u++) {
       const f = l[u];
-      f.id || (f.id = $t()), s.push({ level: parseInt(f.tagName.charAt(1), 10), text: wt(f), el: f });
+      f.id || (f.id = Ht()), c.push({ level: parseInt(f.tagName.charAt(1), 10), text: bt(f), el: f });
     }
-    const d = Ft({
+    const d = zt({
       doc: o,
       mode: "front",
       tr: r.tr,
-      headings: s,
-      onPick: function(u, f, y, p) {
-        const m = p.getAttribute("href") || "", C = (typeof document < "u" ? document : o).getElementById(m.slice(1));
-        C && r.revealTarget && r.revealTarget(C, e) && (y.preventDefault(), typeof window < "u" && (window.location.hash = m));
+      headings: c,
+      onPick: function(u, f, p, y) {
+        const m = y.getAttribute("href") || "", T = (typeof document < "u" ? document : o).getElementById(m.slice(1));
+        T && r.revealTarget && r.revealTarget(T, e) && (p.preventDefault(), typeof window < "u" && (window.location.hash = m));
       }
     });
-    c.parentNode && c.parentNode.replaceChild(d.box, c);
+    s.parentNode && s.parentNode.replaceChild(d.box, s);
   }
   typeof n == "function" && n();
 }
-function ze(e, t) {
+function Ke(e, t) {
   const n = t || {}, r = n.katex || (typeof window < "u" ? window.katex : null);
   if (!r || typeof r.renderToString != "function") throw new Error("KaTeX 未就绪");
   const o = {
     displayMode: !!n.display,
     throwOnError: typeof n.throwOnError == "boolean" ? n.throwOnError : !1,
-    maxSize: ye.maxSize,
-    maxExpand: ye.maxExpand
+    maxSize: pe.maxSize,
+    maxExpand: pe.maxExpand
   };
   return n.output && (o.output = n.output), r.renderToString(String(e ?? ""), o);
 }
-function zt(e) {
+function Kt(e) {
   const t = String(e ?? "").replace(/^\s+|\s+$/g, ""), n = t.match(/^\\([\[(])([\s\S]*?)\\[\])]$/), r = n ? n[2] : t.replace(/^\$+|\$+$/g, "");
   return { text: t, match: n, latex: r, display: !!(n && n[1] === "[") };
 }
-function Vt(e, t) {
+function Ut(e, t) {
   const n = [], r = e.indexOf("\\(");
   if (r !== -1) {
     const l = e.indexOf("\\)", r + 2);
@@ -425,38 +425,38 @@ function Vt(e, t) {
     const l = e.indexOf("$$", i + 2);
     l !== -1 && n.push({ start: i, raw: e.substring(i, l + 2), latex: e.substring(i + 2, l), display: !0 });
   }
-  const a = typeof t == "function" ? t : Oe;
-  let c = e.indexOf("$");
-  for (; c !== -1; ) {
-    const l = e.indexOf("$", c + 1);
+  const a = typeof t == "function" ? t : Me;
+  let s = e.indexOf("$");
+  for (; s !== -1; ) {
+    const l = e.indexOf("$", s + 1);
     if (l === -1) break;
-    const s = e.substring(c + 1, l);
-    if (a(s, e.charAt(l + 1) || "")) {
-      n.push({ start: c, raw: e.substring(c, l + 1), latex: s, display: !1 });
+    const c = e.substring(s + 1, l);
+    if (a(c, e.charAt(l + 1) || "")) {
+      n.push({ start: s, raw: e.substring(s, l + 1), latex: c, display: !1 });
       break;
     }
-    c = l;
+    s = l;
   }
-  return n.length ? (n.sort((l, s) => l.start - s.start), n[0]) : null;
+  return n.length ? (n.sort((l, c) => l.start - c.start), n[0]) : null;
 }
-function Ve(e) {
+function Ue(e) {
   const t = String(e || "").toLowerCase();
   return /^[a-z0-9_-]{1,32}$/.test(t) ? "theme-" + t : "";
 }
-function Ke(e) {
+function Xe(e) {
   const t = e || (typeof window < "u" ? window : null), n = t && t.RyCodeThemes;
   return n && typeof n == "object" ? n : null;
 }
-function Kt(e, t) {
-  const n = Ke(t);
+function Xt(e, t) {
+  const n = Xe(t);
   try {
     return e && n && typeof n.palette == "function" ? n.palette(e) : null;
   } catch {
     return null;
   }
 }
-function Ue(e, t) {
-  const n = Ke(t);
+function We(e, t) {
+  const n = Xe(t);
   if (n && typeof n.normalize == "function")
     try {
       return n.normalize(e);
@@ -464,66 +464,66 @@ function Ue(e, t) {
     }
   return String(e || "");
 }
-function Xe(e, t) {
-  const n = Kt(e, t);
+function Ye(e, t) {
+  const n = Xt(e, t);
   return !!(n && n.dark);
 }
-function Y(e) {
+function J(e) {
   return String(e).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
-function Ut(e, t) {
+function Wt(e, t) {
   if (e.getAttribute("data-ry-rendered")) return null;
   e.setAttribute("data-ry-rendered", "1");
   const n = t || {}, r = n.win || (typeof window < "u" ? window : null);
   if (!(n.themes || r && r.RyCodeThemes)) return null;
-  const i = Ct(e.className), a = i.theme, c = !a, l = Ue(a || (n.defaultTheme ? n.defaultTheme() : ""), r);
+  const i = xt(e.className), a = i.theme, s = !a, l = We(a || (n.defaultTheme ? n.defaultTheme() : ""), r);
   typeof n.injectThemeCss == "function" && n.injectThemeCss(l);
-  const s = e.textContent.replace(/\u00a0/g, " ").replace(/\n+$/, ""), d = (e.getAttribute("title") || "").replace(/^\s+|\s+$/g, ""), u = Tt.test(e.className || ""), f = s ? s.split(`
-`).length : 1, y = i.brush.toLowerCase(), p = n.hljs || r && r.hljs;
+  const c = e.textContent.replace(/\u00a0/g, " ").replace(/\n+$/, ""), d = (e.getAttribute("title") || "").replace(/^\s+|\s+$/g, ""), u = Ct.test(e.className || ""), f = c ? c.split(`
+`).length : 1, p = i.brush.toLowerCase(), y = n.hljs || r && r.hljs;
   let m;
   try {
-    const v = xt(y, p);
-    m = p.highlight(s, { language: v, ignoreIllegals: !0 }).value;
+    const v = St(p, y);
+    m = y.highlight(c, { language: v, ignoreIllegals: !0 }).value;
   } catch {
-    m = Y(s);
+    m = J(c);
   }
-  const C = typeof n.tr == "function" ? n.tr : function(v) {
+  const T = typeof n.tr == "function" ? n.tr : function(v) {
     return v;
-  }, dt = Ne(y, n.langNames, C), b = e.ownerDocument || document, g = b.createElement("div");
-  g.className = "ry-code", Xe(l, r) && (g.className += " ry-code-dark"), u && (g.className += " ry-code-wrap"), f > 24 && (g.className += " ry-code-collapsed"), g.setAttribute("data-ry-theme", l), g.__ryCodeLang = y, c && typeof n.onAutoTheme == "function" && n.onAutoTheme(g);
-  const j = b.createElement("div");
-  j.className = "ry-code-head";
-  const G = b.createElement("span");
-  G.className = "ry-code-meta", G.innerHTML = '<span class="ry-code-lang">' + Y(dt || "CODE") + "</span>" + (d ? '<span class="ry-code-title">' + Y(d) + "</span>" : "");
-  const q = b.createElement("span");
-  q.className = "ry-code-acts";
-  const N = b.createElement("button");
-  N.type = "button", N.className = "ry-code-wrapbtn" + (u ? " active" : ""), N.setAttribute("aria-pressed", u ? "true" : "false"), N.textContent = C("换行");
-  const O = b.createElement("button");
-  O.type = "button", O.className = "ry-code-copy", O.textContent = typeof n.copyText == "function" ? n.copyText() : C("复制"), O.__ryCode = s, q.appendChild(N), q.appendChild(O), j.appendChild(G), j.appendChild(q);
-  const J = b.createElement("pre");
-  if (J.className = "ry-code-hl " + Ve(l), J.innerHTML = "<code>" + m + "</code>", g.appendChild(j), g.appendChild(J), f > 24) {
-    const v = b.createElement("button");
-    v.type = "button", v.className = "ry-code-expand", v.setAttribute("data-lines", String(f)), v.setAttribute("aria-expanded", "false"), v.textContent = C("展开全部 (共 {lineCount} 行)", { lineCount: f }), g.appendChild(v);
+  }, ft = Re(p, n.langNames, T), C = e.ownerDocument || document, g = C.createElement("div");
+  g.className = "ry-code", Ye(l, r) && (g.className += " ry-code-dark"), u && (g.className += " ry-code-wrap"), f > 24 && (g.className += " ry-code-collapsed"), g.setAttribute("data-ry-theme", l), g.__ryCodeLang = p, s && typeof n.onAutoTheme == "function" && n.onAutoTheme(g);
+  const D = C.createElement("div");
+  D.className = "ry-code-head";
+  const Y = C.createElement("span");
+  Y.className = "ry-code-meta", Y.innerHTML = '<span class="ry-code-lang">' + J(ft || "CODE") + "</span>" + (d ? '<span class="ry-code-title">' + J(d) + "</span>" : "");
+  const j = C.createElement("span");
+  j.className = "ry-code-acts";
+  const N = C.createElement("button");
+  N.type = "button", N.className = "ry-code-wrapbtn" + (u ? " active" : ""), N.setAttribute("aria-pressed", u ? "true" : "false"), N.textContent = T("换行");
+  const O = C.createElement("button");
+  O.type = "button", O.className = "ry-code-copy", O.textContent = typeof n.copyText == "function" ? n.copyText() : T("复制"), O.__ryCode = c, j.appendChild(N), j.appendChild(O), D.appendChild(Y), D.appendChild(j);
+  const G = C.createElement("pre");
+  if (G.className = "ry-code-hl " + Ue(l), G.innerHTML = "<code>" + m + "</code>", g.appendChild(D), g.appendChild(G), f > 24) {
+    const v = C.createElement("button");
+    v.type = "button", v.className = "ry-code-expand", v.setAttribute("data-lines", String(f)), v.setAttribute("aria-expanded", "false"), v.textContent = T("展开全部 (共 {lineCount} 行)", { lineCount: f }), g.appendChild(v);
   }
   return e.parentNode && e.parentNode.replaceChild(g, e), g;
 }
-function Xt(e, t, n) {
+function Yt(e, t, n) {
   const r = e.querySelectorAll("pre[class*='brush:']");
   if (!r.length) {
     typeof n == "function" && n();
     return;
   }
   t.ensureHljs(function(o) {
-    if (o) for (let i = 0; i < r.length; i++) Ut(r[i], t);
+    if (o) for (let i = 0; i < r.length; i++) Wt(r[i], t);
     typeof n == "function" && n();
   });
 }
-const Wt = /^lry-(?:toc(?:-|$)|code(?:-|$)|math(?:-|$)|mermaid(?:-|$)|fold(?:-|$)|col(?:s)?(?:-|$)|status(?:-|$)|filecard(?:-|$)|task(?:-|$)|tabs?(?:-|$)|tabpane(?:-|$)|bookmark(?:-|$)|fn(?:-|$)|footnotes(?:-|$)|pagebreak(?:-|$)|card(?:-|$)|alert(?:-|$)|list-|highlight(?:-|$)|h-|rendered(?:-|$)|mmd-)/;
-function Gt(e, t) {
-  return !e || e.indexOf("lry-") === -1 ? e : /^brush:/.test(e) ? e.replace(/lry-code-wrap/g, "ry-code-wrap") : e.indexOf("lry-") === 0 && (t || Wt.test(e)) ? "ry-" + e.slice(4) : e;
-}
+const Gt = /^lry-(?:toc(?:-|$)|code(?:-|$)|math(?:-|$)|mermaid(?:-|$)|fold(?:-|$)|col(?:s)?(?:-|$)|status(?:-|$)|filecard(?:-|$)|task(?:-|$)|tabs?(?:-|$)|tabpane(?:-|$)|bookmark(?:-|$)|fn(?:-|$)|footnotes(?:-|$)|pagebreak(?:-|$)|card(?:-|$)|alert(?:-|$)|list-|highlight(?:-|$)|h-|rendered(?:-|$)|mmd-)/;
 function Jt(e, t) {
+  return !e || e.indexOf("lry-") === -1 ? e : /^brush:/.test(e) ? e.replace(/lry-code-wrap/g, "ry-code-wrap") : e.indexOf("lry-") === 0 && (t || Gt.test(e)) ? "ry-" + e.slice(4) : e;
+}
+function Qt(e, t) {
   if (!e || typeof e.querySelectorAll != "function") return e;
   const n = !!(t && t.broad), r = [];
   t && t.includeRoot && e.nodeType === 1 && r.push(e);
@@ -532,39 +532,39 @@ function Jt(e, t) {
   for (let i = 0; i < r.length; i++) {
     const a = r[i];
     if (!a || a.nodeType !== 1) continue;
-    const c = a.getAttribute ? a.getAttribute("class") : null;
-    if (c && c.indexOf("lry-") !== -1) {
-      const s = c.split(/\s+/);
+    const s = a.getAttribute ? a.getAttribute("class") : null;
+    if (s && s.indexOf("lry-") !== -1) {
+      const c = s.split(/\s+/);
       let d = !1;
-      for (let u = 0; u < s.length; u++) {
-        const f = Gt(s[u], n);
-        f !== s[u] && (s[u] = f, d = !0);
+      for (let u = 0; u < c.length; u++) {
+        const f = Jt(c[u], n);
+        f !== c[u] && (c[u] = f, d = !0);
       }
-      d && a.setAttribute("class", s.join(" "));
+      d && a.setAttribute("class", c.join(" "));
     }
     if (!a.attributes) continue;
     const l = Array.from(a.attributes);
-    for (let s = 0; s < l.length; s++) {
-      const d = l[s].name, u = l[s].value;
+    for (let c = 0; c < l.length; c++) {
+      const d = l[c].name, u = l[c].value;
       d.indexOf("data-lry-") === 0 ? (a.setAttribute("data-ry-" + d.slice(9), u), a.removeAttribute(d)) : d === "style" && u.indexOf("--lrye-") !== -1 ? a.setAttribute("style", u.replace(/--lrye-/g, "--rye-")) : (d === "id" || d === "name" || d === "for") && u.indexOf("lry-") === 0 ? a.setAttribute(d, "ry-" + u.slice(4)) : (d === "href" || d === "xlink:href") && u.indexOf("#lry-") !== -1 && a.setAttribute(d, u.replace(/#lry-/g, "#ry-"));
     }
     if (a.classList && a.classList.contains("ry-pagebreak") && typeof a.textContent == "string" && a.textContent.indexOf("_lry_content_page_") !== -1) {
-      const s = a.ownerDocument.createTreeWalker(
+      const c = a.ownerDocument.createTreeWalker(
         a,
         4
         /* SHOW_TEXT */
       );
-      for (let d = s.nextNode(); d; d = s.nextNode())
+      for (let d = c.nextNode(); d; d = c.nextNode())
         d.nodeValue.indexOf("_lry_content_page_") !== -1 && (d.nodeValue = d.nodeValue.replace(/_lry_content_page_/g, "_ry_content_page_"));
     }
   }
   return e;
 }
-const We = "ry-fold", V = "ry-fold-close", Ge = "ry-fold-head";
-function Yt(e) {
+const Ge = "ry-fold", V = "ry-fold-close", Je = "ry-fold-head";
+function Zt(e) {
   if (!e || e.getAttribute("data-ry-fold-bound")) return !1;
   e.setAttribute("data-ry-fold-bound", "1");
-  const t = e.querySelector(":scope > ." + Ge);
+  const t = e.querySelector(":scope > ." + Je);
   if (!t) return !1;
   const n = () => {
     t.setAttribute("aria-expanded", e.classList.contains(V) ? "false" : "true");
@@ -580,19 +580,19 @@ function Yt(e) {
     (o.key === "Enter" || o.key === " ") && (o.preventDefault(), r());
   }), !0;
 }
-function Qt(e) {
-  e.querySelectorAll("div." + We + ":not([data-ry-fold-bound])").forEach(Yt);
+function en(e) {
+  e.querySelectorAll("div." + Ge + ":not([data-ry-fold-bound])").forEach(Zt);
 }
-function Zt(e, t, n) {
-  Qt(e), typeof n == "function" && n();
+function tn(e, t, n) {
+  en(e), typeof n == "function" && n();
 }
-const en = "ry-tabs", Je = "ry-tabs-nav", Ye = "ry-tab", we = "ry-tab-on", re = "ry-tabpane", Qe = "ry-tabpane-on", tn = "ry-tabs-ready";
-function nn(e) {
+const nn = "ry-tabs", Qe = "ry-tabs-nav", Ze = "ry-tab", we = "ry-tab-on", re = "ry-tabpane", et = "ry-tabpane-on", rn = "ry-tabs-ready";
+function on(e) {
   if (!e || e.getAttribute("data-ry-tabs-bound")) return !1;
   e.setAttribute("data-ry-tabs-bound", "1");
-  const t = e.querySelector(":scope > ." + Je), n = e.querySelectorAll(":scope > ." + re);
+  const t = e.querySelector(":scope > ." + Qe), n = e.querySelectorAll(":scope > ." + re);
   if (!t || !n.length) return !1;
-  const r = t.querySelectorAll(":scope > ." + Ye);
+  const r = t.querySelectorAll(":scope > ." + Ze);
   if (!r.length) return !1;
   t.setAttribute("role", "tablist");
   let o = 0;
@@ -602,59 +602,59 @@ function nn(e) {
       break;
     }
   o >= n.length && (o = 0);
-  const i = (a, c) => {
+  const i = (a, s) => {
     if (!(a < 0 || a >= r.length)) {
       for (let l = 0; l < r.length; l++) {
-        const s = l === a;
-        r[l].classList.toggle(we, s), r[l].setAttribute("aria-selected", s ? "true" : "false"), r[l].setAttribute("tabindex", s ? "0" : "-1");
+        const c = l === a;
+        r[l].classList.toggle(we, c), r[l].setAttribute("aria-selected", c ? "true" : "false"), r[l].setAttribute("tabindex", c ? "0" : "-1");
       }
-      for (let l = 0; l < n.length; l++) n[l].classList.toggle(Qe, l === a);
-      c && r[a].focus && r[a].focus();
+      for (let l = 0; l < n.length; l++) n[l].classList.toggle(et, l === a);
+      s && r[a].focus && r[a].focus();
     }
   };
   for (let a = 0; a < r.length; a++)
-    (function(c) {
-      r[c].setAttribute("role", "tab"), r[c].addEventListener("click", () => i(c, !1)), r[c].addEventListener("keydown", (l) => {
-        l.key === "ArrowRight" ? (l.preventDefault(), i((c + 1) % r.length, !0)) : l.key === "ArrowLeft" ? (l.preventDefault(), i((c - 1 + r.length) % r.length, !0)) : l.key === "Home" ? (l.preventDefault(), i(0, !0)) : l.key === "End" && (l.preventDefault(), i(r.length - 1, !0));
+    (function(s) {
+      r[s].setAttribute("role", "tab"), r[s].addEventListener("click", () => i(s, !1)), r[s].addEventListener("keydown", (l) => {
+        l.key === "ArrowRight" ? (l.preventDefault(), i((s + 1) % r.length, !0)) : l.key === "ArrowLeft" ? (l.preventDefault(), i((s - 1 + r.length) % r.length, !0)) : l.key === "Home" ? (l.preventDefault(), i(0, !0)) : l.key === "End" && (l.preventDefault(), i(r.length - 1, !0));
       });
     })(a);
   for (let a = 0; a < n.length; a++) n[a].setAttribute("role", "tabpanel");
-  return e.classList.add(tn), i(o, !1), !0;
+  return e.classList.add(rn), i(o, !1), !0;
 }
-function rn(e) {
-  e.querySelectorAll("div." + en + ":not([data-ry-tabs-bound])").forEach(nn);
+function an(e) {
+  e.querySelectorAll("div." + nn + ":not([data-ry-tabs-bound])").forEach(on);
 }
-function on(e, t, n) {
-  rn(e), typeof n == "function" && n();
+function ln(e, t, n) {
+  an(e), typeof n == "function" && n();
 }
-function an(e, t) {
+function sn(e, t) {
   let n = !1;
   for (let r = e; r && r !== t; r = r.parentNode)
     if (r.nodeType === 1) {
-      if (r.classList.contains(We) && r.classList.contains(V)) {
+      if (r.classList.contains(Ge) && r.classList.contains(V)) {
         r.classList.remove(V);
-        const o = r.querySelector(":scope > ." + Ge);
+        const o = r.querySelector(":scope > ." + Je);
         o && o.setAttribute("aria-expanded", "true"), n = !0;
       } else if (r.classList.contains(re)) {
-        const o = r.parentNode, i = o ? o.querySelector(":scope > ." + Je) : null;
-        if (i && !r.classList.contains(Qe)) {
-          const a = i.querySelectorAll(":scope > ." + Ye), c = Array.prototype.indexOf.call(o.querySelectorAll(":scope > ." + re), r);
-          c >= 0 && a[c] && (a[c].click(), n = !0);
+        const o = r.parentNode, i = o ? o.querySelector(":scope > ." + Qe) : null;
+        if (i && !r.classList.contains(et)) {
+          const a = i.querySelectorAll(":scope > ." + Ze), s = Array.prototype.indexOf.call(o.querySelectorAll(":scope > ." + re), r);
+          s >= 0 && a[s] && (a[s].click(), n = !0);
         }
       }
     }
   return n;
 }
-let ln = 0;
-function cn(e) {
+let cn = 0;
+function dn(e) {
   try {
-    return e.__ryFnPrefix || (e.__ryFnPrefix = "ry-fn-" + ++ln + "-"), e.__ryFnPrefix;
+    return e.__ryFnPrefix || (e.__ryFnPrefix = "ry-fn-" + ++cn + "-"), e.__ryFnPrefix;
   } catch {
     return "ry-fn-";
   }
 }
-function sn(e) {
-  const t = cn(e), n = e.querySelectorAll("sup.ry-fn:not([data-ry-rendered])");
+function un(e) {
+  const t = dn(e), n = e.querySelectorAll("sup.ry-fn:not([data-ry-rendered])");
   for (let o = 0; o < n.length; o++) {
     if (n[o].setAttribute("data-ry-rendered", "1"), n[o].querySelector("a.ry-fn-link")) continue;
     const i = (n[o].textContent || "").replace(/[\s\[\]]/g, "");
@@ -668,8 +668,8 @@ function sn(e) {
     i && !r[o].id && (r[o].id = t + encodeURIComponent((i.textContent || "").replace(/[\s\[\]]/g, "")));
   }
 }
-function dn(e, t, n) {
-  sn(e), typeof n == "function" && n();
+function fn(e, t, n) {
+  un(e), typeof n == "function" && n();
 }
 const ve = {
   startOnLoad: !1,
@@ -731,44 +731,44 @@ Object.assign({}, ve, {
     titleColor: "#e8ebf2"
   })
 });
-let Q = Promise.resolve(), un = 0;
-function fn(e) {
+let Q = Promise.resolve(), yn = 0;
+function pn(e) {
   return e === "dark" ? "dark" : "light";
 }
-function Ze(e, t, n) {
+function tt(e, t, n) {
   const r = e || (typeof window < "u" ? window : null);
   if (!r || !r.mermaid || typeof r.mermaid.initialize != "function") return !1;
-  const o = fn(t), i = n || {};
+  const o = pn(t), i = n || {};
   if (!i.force && r.__ryMermaidTheme === o) return !1;
   const a = i.layout || r.RyDiagramLayout || null;
-  let c = null;
-  return i.layoutReady && a ? c = typeof a.mermaidInitFor == "function" ? a.mermaidInitFor(o) : a.MERMAID_INIT : i.layoutInitKept || (c = { startOnLoad: !1, theme: o === "dark" ? "dark" : "default", securityLevel: "strict" }), c ? (r.mermaid.initialize(c), r.__ryMermaidTheme = o, !0) : !1;
+  let s = null;
+  return i.layoutReady && a ? s = typeof a.mermaidInitFor == "function" ? a.mermaidInitFor(o) : a.MERMAID_INIT : i.layoutInitKept || (s = { startOnLoad: !1, theme: o === "dark" ? "dark" : "default", securityLevel: "strict" }), s ? (r.mermaid.initialize(s), r.__ryMermaidTheme = o, !0) : !1;
 }
-function Te(e, t) {
+function be(e, t) {
   const n = e || (typeof window < "u" ? window : null), r = n && (n.document || (typeof document < "u" ? document : null));
   r && [t, "d" + t].forEach((o) => {
     const i = r.getElementById(o);
     i && i.parentNode && i.parentNode.removeChild(i);
   });
 }
-function pn(e, t, n) {
-  const r = e || (typeof window < "u" ? window : null), o = n || {}, i = o.theme === "dark" ? "dark" : "light", a = o.idPrefix || "rydg", c = o.timeoutMs === void 0 ? 3e4 : o.timeoutMs, l = () => {
-    const s = a + ++un;
-    Ze(r, i, o);
+function mn(e, t, n) {
+  const r = e || (typeof window < "u" ? window : null), o = n || {}, i = o.theme === "dark" ? "dark" : "light", a = o.idPrefix || "rydg", s = o.timeoutMs === void 0 ? 3e4 : o.timeoutMs, l = () => {
+    const c = a + ++yn;
+    tt(r, i, o);
     let d = 0;
-    const u = new Promise((y, p) => {
-      c > 0 && (d = setTimeout(() => p(new Error(o.timeoutMessage || "mermaid render timeout")), c));
-    }), f = Promise.resolve().then(() => r.mermaid.render(s, t)).then((y) => {
-      if (!y || !y.svg) throw new Error(o.emptyMessage || "mermaid render result is empty");
-      return { svgText: y.svg, renderId: s };
+    const u = new Promise((p, y) => {
+      s > 0 && (d = setTimeout(() => y(new Error(o.timeoutMessage || "mermaid render timeout")), s));
+    }), f = Promise.resolve().then(() => r.mermaid.render(c, t)).then((p) => {
+      if (!p || !p.svg) throw new Error(o.emptyMessage || "mermaid render result is empty");
+      return { svgText: p.svg, renderId: c };
     });
-    return Promise.race([f, u]).then((y) => (d && clearTimeout(d), Te(r, s), y), (y) => {
-      throw d && clearTimeout(d), Te(r, s), y;
+    return Promise.race([f, u]).then((p) => (d && clearTimeout(d), be(r, c), p), (p) => {
+      throw d && clearTimeout(d), be(r, c), p;
     });
   };
   return Q = Q.then(l, l), Q;
 }
-function yn(e, t, n) {
+function hn(e, t, n) {
   const r = n || (typeof window < "u" ? window.RyDiagramLayout : null), o = e.querySelector("svg");
   if (!r || !o) return !1;
   const i = r.layoutKind(t);
@@ -779,7 +779,22 @@ function yn(e, t, n) {
   }
   return !0;
 }
-function mn(e, t, n) {
+const gn = /^(?:graph|flowchart)\b|^mindmap\b|^classDiagram\b/m, Te = /^(?:direction\s+\w+|linkStyle\b|classDef\b|style\b|click\s)/i;
+function Ce(e) {
+  const t = String(e || "");
+  if (!t.trim()) return !0;
+  const n = (o) => o.split(/\r?\n/).map((i) => i.trim()).filter((i) => i && !/^%%/.test(i)), r = typeof window < "u" ? window.RyDiagramLayout : null;
+  if (!r)
+    return !/%% ry-layout v\d/.test(t) && gn.test(t) && n(t).slice(1).every((o) => Te.test(o));
+  try {
+    if (!r.layoutKind(t)) return !1;
+    const o = r.parseLayout(t);
+    return o && o.items && o.items.length ? !1 : n(r.stripLayout(t)).slice(1).every((i) => Te.test(i));
+  } catch {
+    return !1;
+  }
+}
+function wn(e, t, n) {
   const r = t || {}, o = e.querySelectorAll("pre.ry-mermaid:not([data-ry-rendered])");
   if (!o.length) {
     typeof n == "function" && n();
@@ -790,35 +805,46 @@ function mn(e, t, n) {
     if (!(--i > 0))
       try {
         typeof n == "function" && n();
-      } catch (c) {
+      } catch (l) {
         setTimeout(() => {
-          throw c;
+          throw l;
         }, 0);
       }
   };
-  r.ensureMermaid(function(c) {
-    if (c) {
+  if (Array.from(o).filter((l) => Ce(l.textContent || "")).length === o.length) {
+    o.forEach((l) => {
+      l.setAttribute("data-ry-rendered", "1"), l.setAttribute("data-ry-blank", "1"), l.style.display = "none";
+    }), typeof n == "function" && n();
+    return;
+  }
+  r.ensureMermaid(function(l) {
+    if (l) {
       typeof n == "function" && n();
       return;
     }
     typeof r.onReady == "function" && r.onReady();
-    const l = e && e.ownerDocument || document;
-    o.forEach((s) => {
-      if (s.getAttribute("data-ry-rendered")) {
+    const c = e && e.ownerDocument || document;
+    o.forEach((d) => {
+      if (d.getAttribute("data-ry-rendered")) {
         a();
         return;
       }
-      if (!s.parentNode) {
+      if (!d.parentNode) {
         a();
         return;
       }
-      s.setAttribute("data-ry-rendered", "1");
-      const d = s.textContent || "", u = l.createElement("div");
-      u.className = "ry-mermaid-box", s.parentNode.insertBefore(u, s), s.style.display = "none", Promise.resolve(r.draw(u, d)).then(a, a);
+      d.setAttribute("data-ry-rendered", "1");
+      const u = d.textContent || "";
+      if (Ce(u)) {
+        d.setAttribute("data-ry-blank", "1"), d.style.display = "none", a();
+        return;
+      }
+      const f = c.createElement("div");
+      f.className = "ry-mermaid-box", d.parentNode.insertBefore(f, d), d.style.display = "none", Promise.resolve(r.draw(f, u)).then(a, a);
     });
   });
 }
-const hn = _t(Re);
+const vn = Nt(Ie);
 var w = {
   base: "",
   defaultTheme: "github",
@@ -831,8 +857,8 @@ var w = {
 if (window.RyContentRenderOptions)
   for (var Z in window.RyContentRenderOptions)
     Object.prototype.hasOwnProperty.call(window.RyContentRenderOptions, Z) && (w[Z] = window.RyContentRenderOptions[Z]);
-qe();
-var Ce = {
+Be();
+var xe = {
   复制: "Copy",
   已复制: "Copied",
   复制失败: "Failed to copy",
@@ -846,7 +872,7 @@ var Ce = {
   文本: "Text",
   纯文本: "Plain text",
   '<div class="ry-mermaid-fallback">🖼 画板源码:<pre>{src}</pre></div>': '<div class="ry-mermaid-fallback">🖼 Diagram source:<pre>{src}</pre></div>'
-}, P = w.lang || "", ie = !!(window.RyContentRenderOptions && Object.prototype.hasOwnProperty.call(window.RyContentRenderOptions, "theme")), R = ie ? ae(w.theme) : "";
+}, I = w.lang || "", ie = !!(window.RyContentRenderOptions && Object.prototype.hasOwnProperty.call(window.RyContentRenderOptions, "theme")), R = ie ? ae(w.theme) : "";
 function ae(e) {
   return e = String(e ?? "").toLowerCase(), /^(light|dark|auto)$/.test(e) ? e : "light";
 }
@@ -854,51 +880,51 @@ function le() {
   var e = document.documentElement && document.documentElement.getAttribute("data-ry-theme");
   return ae(R || e);
 }
-var B = null;
-function ce() {
+var q = null;
+function se() {
   var e = le();
   if (e === "dark") return !0;
   if (e !== "auto") return !1;
   try {
-    return B === null && (B = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : !1), !!(B && B.matches);
+    return q === null && (q = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : !1), !!(q && q.matches);
   } catch {
     return !1;
   }
 }
-var gn = !!(window.RyContentRenderOptions && Object.prototype.hasOwnProperty.call(window.RyContentRenderOptions, "defaultTheme"));
-function et() {
-  return gn ? w.defaultTheme : ce() ? "one-dark" : "github";
+var bn = !!(window.RyContentRenderOptions && Object.prototype.hasOwnProperty.call(window.RyContentRenderOptions, "defaultTheme"));
+function nt() {
+  return bn ? w.defaultTheme : se() ? "one-dark" : "github";
 }
-function tt() {
+function rt() {
   return document.documentElement && document.documentElement.getAttribute("lang") || "";
 }
-function nt() {
-  return P || tt() || void 0;
+function ot() {
+  return I || rt() || void 0;
 }
-function wn() {
+function Tn() {
   var e = typeof window < "u" && window.RyEditor && window.RyEditor.getLocale ? window.RyEditor.getLocale() : "";
-  return /^en(?:-|$)/i.test(String(P || tt() || e || "zh-CN"));
+  return /^en(?:-|$)/i.test(String(I || rt() || e || "zh-CN"));
 }
 function h(e, t) {
-  var n = $e(e, void 0, nt());
-  return n === e && Ce[e] && wn() && (n = Ce[e]), t && (n = n.replace(/\{(\w+)\}/g, function(r, o) {
+  var n = He(e, void 0, ot());
+  return n === e && xe[e] && Tn() && (n = xe[e]), t && (n = n.replace(/\{(\w+)\}/g, function(r, o) {
     return t[o] !== void 0 ? String(t[o]) : r;
   })), n;
 }
 function K() {
   return h(w.copyText);
 }
-function se() {
+function ce() {
   return h(w.copiedText);
 }
-function vn() {
+function Cn() {
   for (var e = document.getElementsByTagName("script"), t = e.length - 1; t >= 0; t--) {
     var n = e[t].src || "";
     if (/\/dist\/ry-renderer\.js|\/js\/ry-content-render\.js/.test(n)) return n;
   }
   return "";
 }
-function rt() {
+function it() {
   var e = function(i) {
     return String(i || "").replace(/\/?$/, "/");
   };
@@ -911,18 +937,18 @@ function rt() {
   }
   return "/rybase/resources/plugin/ry-editor/";
 }
-var I = null;
+var P = null;
 function A(e) {
-  return I + e;
+  return P + e;
 }
-var Tn = (function() {
-  var e = /[?&]v=([^&#]+)/.exec(vn());
-  return e ? decodeURIComponent(e[1]) : Re;
-})(), ot = function(e) {
-  return e.indexOf("?") === -1 ? e + "?v=" + Tn : e;
+var xn = (function() {
+  var e = /[?&]v=([^&#]+)/.exec(Cn());
+  return e ? decodeURIComponent(e[1]) : Ie;
+})(), at = function(e) {
+  return e.indexOf("?") === -1 ? e + "?v=" + xn : e;
 }, _ = {}, E = {};
 function k(e, t) {
-  var n = ot(e);
+  var n = at(e);
   if (_[n]) {
     t && t();
     return;
@@ -953,8 +979,8 @@ function k(e, t) {
       }
   }, (document.head || document.getElementsByTagName("head")[0]).appendChild(r);
 }
-function Cn(e) {
-  var t = ot(e);
+function En(e) {
+  var t = at(e);
   if (_[t] || document.querySelector('link[data-ry="' + e + '"]')) {
     _[t] = !0;
     return;
@@ -963,7 +989,7 @@ function Cn(e) {
   n.rel = "stylesheet", n.href = t, n.setAttribute("data-ry", e), (document.head || document.getElementsByTagName("head")[0]).appendChild(n), _[t] = !0;
 }
 var ee = [];
-function bn(e) {
+function Sn(e) {
   if (window.hljs && window.RyCodeThemes) {
     e(!0);
     return;
@@ -978,24 +1004,24 @@ function bn(e) {
     });
   }
 }
-var te = [], D = 0;
-function xn(e) {
+var te = [], B = 0;
+function An(e) {
   if (!w.katex) {
     e(!1);
     return;
   }
   var t = !!(window.katex && window.katex.renderToString), n = !!(t && window.katex.macros && typeof window.katex.macros["\\ce"] < "u");
-  if (D === 2 || n) {
-    D = 2, e(!0);
+  if (B === 2 || n) {
+    B = 2, e(!0);
     return;
   }
   if (te.push(e), !(te.length > 1)) {
     var r = function(i) {
-      D = i ? 2 : 0;
-      for (var a = te.splice(0), c = 0; c < a.length; c++)
-        a[c](i);
+      B = i ? 2 : 0;
+      for (var a = te.splice(0), s = 0; s < a.length; s++)
+        a[s](i);
     };
-    D = 1;
+    B = 1;
     var o = function(i) {
       if (!i) {
         r(!1);
@@ -1009,47 +1035,47 @@ function xn(e) {
       o(!0);
       return;
     }
-    Cn(A("third-party/katex/katex.min.css")), k(A("third-party/katex/katex.min.js"), function() {
+    En(A("third-party/katex/katex.min.css")), k(A("third-party/katex/katex.min.js"), function() {
       o(!!(window.katex && window.katex.renderToString));
     });
   }
 }
-var be = {};
-function it(e) {
-  if (!(be[e] || !window.RyCodeThemes)) {
-    be[e] = 1;
+var Ee = {};
+function lt(e) {
+  if (!(Ee[e] || !window.RyCodeThemes)) {
+    Ee[e] = 1;
     var t = document.createElement("style");
     t.setAttribute("data-ry-theme", e), t.textContent = window.RyCodeThemes.css(e), (document.head || document.getElementsByTagName("head")[0]).appendChild(t);
   }
 }
 var H = [];
-function En() {
+function Ln() {
   if (window.RyCodeThemes) {
-    var e = Ue(et());
-    it(e), H = H.filter(function(t) {
+    var e = We(nt());
+    lt(e), H = H.filter(function(t) {
       return t.isConnected;
     }), H.forEach(function(t) {
       if (t.getAttribute("data-ry-theme") !== e) {
         var n = t.querySelector("pre.ry-code-hl");
-        n && (n.className = "ry-code-hl " + Ve(e)), t.setAttribute("data-ry-theme", e), t.classList.toggle("ry-code-dark", Xe(e));
+        n && (n.className = "ry-code-hl " + Ue(e)), t.setAttribute("data-ry-theme", e), t.classList.toggle("ry-code-dark", Ye(e));
       }
     });
   }
 }
-function Sn(e, t) {
+function _n(e, t) {
   var n = e.querySelectorAll(".ry-math"), r = n.length > 0, o = !1;
   if (!r)
     for (var i = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, {
       acceptNode: function(a) {
         if (!a.nodeValue || a.nodeValue.indexOf("\\(") === -1 && a.nodeValue.indexOf("\\[") === -1 && a.nodeValue.indexOf("$") === -1)
           return NodeFilter.FILTER_REJECT;
-        for (var c = a.parentNode; c && c !== e; ) {
-          if (c.nodeType === 1) {
-            var l = (c.tagName || "").toUpperCase(), s = ue(c);
-            if (l === "PRE" || l === "CODE" || l === "SCRIPT" || l === "STYLE" || l === "SVG" || l === "TEXTAREA" || l === "BUTTON" || s.indexOf("ry-code") !== -1 || s.indexOf("ry-mermaid-box") !== -1 || s.indexOf("ry-toc") !== -1)
+        for (var s = a.parentNode; s && s !== e; ) {
+          if (s.nodeType === 1) {
+            var l = (s.tagName || "").toUpperCase(), c = ue(s);
+            if (l === "PRE" || l === "CODE" || l === "SCRIPT" || l === "STYLE" || l === "SVG" || l === "TEXTAREA" || l === "BUTTON" || c.indexOf("ry-code") !== -1 || c.indexOf("ry-mermaid-box") !== -1 || c.indexOf("ry-toc") !== -1)
               return NodeFilter.FILTER_REJECT;
           }
-          c = c.parentNode;
+          s = s.parentNode;
         }
         return NodeFilter.FILTER_ACCEPT;
       }
@@ -1061,28 +1087,28 @@ function Sn(e, t) {
     t();
     return;
   }
-  xn(function(a) {
+  An(function(a) {
     if (!a) {
       t();
       return;
     }
-    for (var c = e.querySelectorAll(".ry-math:not([data-ry-rendered])"), l = 0; l < c.length; l++)
-      An(c[l]);
-    Ln(e), t();
+    for (var s = e.querySelectorAll(".ry-math:not([data-ry-rendered])"), l = 0; l < s.length; l++)
+      kn(s[l]);
+    Nn(e), t();
   });
 }
-var at = St;
-function An(e) {
+var st = Lt;
+function kn(e) {
   e.setAttribute("data-ry-rendered", "1");
-  var t = zt(e.textContent), n = t.latex, r = /ry-math-block/.test(e.className || "") || t.display;
-  if (!(n.length > at))
+  var t = Kt(e.textContent), n = t.latex, r = /ry-math-block/.test(e.className || "") || t.display;
+  if (!(n.length > st))
     try {
-      e.innerHTML = ze(n, { display: r, katex: window.katex });
+      e.innerHTML = Ke(n, { display: r, katex: window.katex });
     } catch {
       e.textContent = t.text;
     }
 }
-function Ln(e) {
+function Nn(e) {
   for (var t = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, {
     acceptNode: function(r) {
       if (!r.nodeValue)
@@ -1095,8 +1121,8 @@ function Ln(e) {
           var a = (i.tagName || "").toUpperCase();
           if (a === "PRE" || a === "CODE" || a === "SCRIPT" || a === "STYLE" || a === "SVG" || a === "TEXTAREA" || a === "BUTTON")
             return NodeFilter.FILTER_REJECT;
-          var c = ue(i);
-          if (c.indexOf("katex") !== -1 || c.indexOf("ry-math") !== -1 || c.indexOf("ry-mermaid-box") !== -1 || c.indexOf("ry-code") !== -1 || c.indexOf("ry-toc") !== -1)
+          var s = ue(i);
+          if (s.indexOf("katex") !== -1 || s.indexOf("ry-math") !== -1 || s.indexOf("ry-mermaid-box") !== -1 || s.indexOf("ry-code") !== -1 || s.indexOf("ry-toc") !== -1)
             return NodeFilter.FILTER_REJECT;
         }
         i = i.parentNode;
@@ -1113,37 +1139,37 @@ function Ln(e) {
           i = !0;
           break;
         }
-      for (var c = document.createDocumentFragment(), l = o, s = !1, d = window.UE && window.UE._mdPipeline && window.UE._mdPipeline.looksLikeInlineMath || Oe; l; ) {
-        var u = Vt(l, d);
+      for (var s = document.createDocumentFragment(), l = o, c = !1, d = window.UE && window.UE._mdPipeline && window.UE._mdPipeline.looksLikeInlineMath || Me; l; ) {
+        var u = Ut(l, d);
         if (!u)
           break;
-        u.start > 0 && c.appendChild(document.createTextNode(l.substring(0, u.start)));
+        u.start > 0 && s.appendChild(document.createTextNode(l.substring(0, u.start)));
         var f = document.createElement(u.display && !i ? "p" : "span");
         f.className = u.display ? "ry-math ry-math-block" : "ry-math", f.setAttribute("data-ry-rendered", "1");
         try {
-          if (u.latex.length > at) throw new Error("too long");
-          f.innerHTML = ze(u.latex, { display: u.display, katex: window.katex });
+          if (u.latex.length > st) throw new Error("too long");
+          f.innerHTML = Ke(u.latex, { display: u.display, katex: window.katex });
         } catch {
           f.textContent = u.raw;
         }
-        c.appendChild(f), l = l.substring(u.start + u.raw.length), s = !0;
+        s.appendChild(f), l = l.substring(u.start + u.raw.length), c = !0;
       }
-      s && (l && c.appendChild(document.createTextNode(l)), r.parentNode && r.parentNode.replaceChild(c, r));
+      c && (l && s.appendChild(document.createTextNode(l)), r.parentNode && r.parentNode.replaceChild(s, r));
     }
   });
 }
 var M = null, U = !1, de = !1, X = !1;
-function xe(e) {
-  Ze(window, ce() ? "dark" : "light", {
+function Se(e) {
+  tt(window, se() ? "dark" : "light", {
     force: !!e,
     layoutReady: U,
     layoutInitKept: X,
     layout: window.RyDiagramLayout || null
   });
 }
-function _n(e) {
+function On(e) {
   if (window.mermaid && window.RyDiagramLayout) {
-    U = !0, de = !0, xe(!1), e();
+    U = !0, de = !0, Se(!1), e();
     return;
   }
   if (M) {
@@ -1153,7 +1179,7 @@ function _n(e) {
   M = [e];
   var t = function() {
     k(A("dist/ry-diagram-layout.js"), function() {
-      U = !!window.RyDiagramLayout, xe(!0), Ee();
+      U = !!window.RyDiagramLayout, Se(!0), Ae();
     });
   };
   if (X = !!window.mermaid, window.mermaid) {
@@ -1162,59 +1188,59 @@ function _n(e) {
   }
   k(A("third-party/mermaid/mermaid.min.js"), function() {
     if (!window.mermaid) {
-      Ee(new Error("mermaid 加载失败"));
+      Ae(new Error("mermaid 加载失败"));
       return;
     }
     X = !1, t();
   });
 }
-function Ee(e) {
+function Ae(e) {
   var t = M || [];
   M = null, t.forEach(function(n) {
     n(e);
   });
 }
-function lt(e) {
+function ct(e) {
   return h('<div class="ry-mermaid-fallback">🖼 画板源码:<pre>{src}</pre></div>', { src: e.replace(/[<>&]/g, function(t) {
     return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[t];
   }) });
 }
-function ct(e, t) {
+function dt(e, t) {
   return new Promise(function(n) {
     var r = function() {
-      e.__ryMermaidSrc = t, T(e, "innerHTML", lt(t)), n();
-    }, o = pn(window, t.trim(), {
-      theme: ce() ? "dark" : "light",
+      e.__ryMermaidSrc = t, b(e, "innerHTML", ct(t)), n();
+    }, o = mn(window, t.trim(), {
+      theme: se() ? "dark" : "light",
       idPrefix: "ry-mmd-",
       layoutReady: U,
       layoutInitKept: X,
       layout: window.RyDiagramLayout || null
     });
     o.then(function(i) {
-      e.__ryMermaidSrc = t, e.innerHTML = i.svgText, yn(e, t, window.RyDiagramLayout || null), n();
+      e.__ryMermaidSrc = t, e.innerHTML = i.svgText, hn(e, t, window.RyDiagramLayout || null), n();
     }, r);
   });
 }
-function kn() {
+function Rn() {
   !de || !window.mermaid || document.querySelectorAll(".ry-mermaid-box").forEach(function(e) {
     var t = e.nextElementSibling;
-    t && t.tagName === "PRE" && ue(t).indexOf("ry-mermaid") !== -1 && ct(e, t.textContent || "");
+    t && t.tagName === "PRE" && ue(t).indexOf("ry-mermaid") !== -1 && dt(e, t.textContent || "");
   });
 }
-function st() {
-  En(), kn();
+function ut() {
+  Ln(), Rn();
 }
 try {
   if (window.matchMedia) {
-    var $ = window.matchMedia("(prefers-color-scheme: dark)"), Se = function() {
-      le() === "auto" && st();
+    var $ = window.matchMedia("(prefers-color-scheme: dark)"), Le = function() {
+      le() === "auto" && ut();
     };
-    $.addEventListener ? $.addEventListener("change", Se) : $.addListener && $.addListener(Se);
+    $.addEventListener ? $.addEventListener("change", Le) : $.addListener && $.addListener(Le);
   }
 } catch {
 }
-var Ae = !1;
-function Nn(e) {
+var _e = !1;
+function Mn(e) {
   var t = document.createElement("textarea");
   t.value = e, t.setAttribute("readonly", ""), t.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0", document.body.appendChild(t), t.select();
   var n = !1;
@@ -1225,8 +1251,8 @@ function Nn(e) {
   }
   return document.body.removeChild(t), n;
 }
-function On() {
-  Ae || (Ae = !0, document.addEventListener("click", function(e) {
+function In() {
+  _e || (_e = !0, document.addEventListener("click", function(e) {
     var t = e.target && e.target.closest ? e.target.closest(".ry-code-wrapbtn") : null;
     if (t) {
       var n = t.closest(".ry-code");
@@ -1240,61 +1266,61 @@ function On() {
     if (o) {
       var i = o.closest(".ry-code");
       if (i) {
-        var a = i.classList.toggle("ry-code-collapsed"), c = o.getAttribute("data-lines") || "";
-        o.setAttribute("aria-expanded", a ? "false" : "true"), T(o, "textContent", a ? h("展开全部 (共 {lines} 行)", { lines: c }) : h("收起代码"));
+        var a = i.classList.toggle("ry-code-collapsed"), s = o.getAttribute("data-lines") || "";
+        o.setAttribute("aria-expanded", a ? "false" : "true"), b(o, "textContent", a ? h("展开全部 (共 {lines} 行)", { lines: s }) : h("收起代码"));
       }
       return;
     }
     var l = e.target && e.target.closest ? e.target.closest(".ry-code-copy") : null;
     if (l) {
-      var s = l.closest(".ry-code"), d = s ? s.querySelector("pre code") : null, u = typeof l.__ryCode == "string" && l.__ryCode || (d ? d.textContent : "");
+      var c = l.closest(".ry-code"), d = c ? c.querySelector("pre code") : null, u = typeof l.__ryCode == "string" && l.__ryCode || (d ? d.textContent : "");
       if (u) {
         var f = function() {
-          l.textContent = se(), l.classList.add("copied"), setTimeout(function() {
+          l.textContent = ce(), l.classList.add("copied"), setTimeout(function() {
             l.textContent = K(), l.classList.remove("copied");
           }, 1600);
-        }, y = function() {
-          Nn(u) ? f() : (T(l, "textContent", h("复制失败")), setTimeout(function() {
+        }, p = function() {
+          Mn(u) ? f() : (b(l, "textContent", h("复制失败")), setTimeout(function() {
             l.textContent = K();
           }, 1600));
         };
-        navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(u).then(f, y) : y();
+        navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(u).then(f, p) : p();
       }
     }
   }));
 }
-function Rn() {
+function Pn() {
   var e, t = document.querySelectorAll(".ry-code-copy");
-  for (e = 0; e < t.length; e++) t[e].textContent = t[e].classList.contains("copied") ? se() : K();
+  for (e = 0; e < t.length; e++) t[e].textContent = t[e].classList.contains("copied") ? ce() : K();
   var n = document.querySelectorAll(".ry-code-wrapbtn");
-  for (e = 0; e < n.length; e++) T(n[e], "textContent", h("换行"));
+  for (e = 0; e < n.length; e++) b(n[e], "textContent", h("换行"));
   var r = document.querySelectorAll(".ry-code-expand");
   for (e = 0; e < r.length; e++) {
     var o = r[e].getAttribute("aria-expanded") === "true";
-    T(r[e], "textContent", o ? h("收起代码") : h("展开全部 (共 {lineCount} 行)", { lineCount: r[e].getAttribute("data-lines") || "" }));
+    b(r[e], "textContent", o ? h("收起代码") : h("展开全部 (共 {lineCount} 行)", { lineCount: r[e].getAttribute("data-lines") || "" }));
   }
   var i = document.querySelectorAll(".ry-code");
   for (e = 0; e < i.length; e++) {
     var a = i[e];
     if (typeof a.__ryCodeLang == "string") {
-      var c = a.querySelector(".ry-code-lang");
-      c && T(c, "textContent", Ne(a.__ryCodeLang, w.langNames, h) || "CODE");
+      var s = a.querySelector(".ry-code-lang");
+      s && b(s, "textContent", Re(a.__ryCodeLang, w.langNames, h) || "CODE");
     }
   }
   var l = document.querySelectorAll(".ry-toc-title");
-  for (e = 0; e < l.length; e++) T(l[e], "textContent", h("目录"));
-  var s = document.querySelectorAll(".ry-toc-empty");
-  for (e = 0; e < s.length; e++) T(s[e], "textContent", h(Le));
+  for (e = 0; e < l.length; e++) b(l[e], "textContent", h("目录"));
+  var c = document.querySelectorAll(".ry-toc-empty");
+  for (e = 0; e < c.length; e++) b(c[e], "textContent", h(ke));
   var d = document.querySelectorAll(".ry-toc-box");
   for (e = 0; e < d.length; e++)
-    for (var u = d[e].__ryEmptyTocItems || [], f = 0; f < u.length; f++) T(u[f], "textContent", h(_e));
-  var y = document.querySelectorAll(".ry-mermaid-box");
-  for (e = 0; e < y.length; e++) {
-    var p = y[e], m = p.querySelector(".ry-mermaid-fallback");
-    m && typeof p.__ryMermaidSrc == "string" && T(p, "innerHTML", lt(p.__ryMermaidSrc));
+    for (var u = d[e].__ryEmptyTocItems || [], f = 0; f < u.length; f++) b(u[f], "textContent", h(Ne));
+  var p = document.querySelectorAll(".ry-mermaid-box");
+  for (e = 0; e < p.length; e++) {
+    var y = p[e], m = y.querySelector(".ry-mermaid-fallback");
+    m && typeof y.__ryMermaidSrc == "string" && b(y, "innerHTML", ct(y.__ryMermaidSrc));
   }
 }
-function Mn(e) {
+function Dn(e) {
   return e ? typeof e == "string" ? document.querySelector(e) : e : document.body || document.documentElement;
 }
 function ue(e) {
@@ -1302,50 +1328,50 @@ function ue(e) {
   return t == null ? "" : typeof t == "string" ? t : t.baseVal || "";
 }
 function oe(e, t) {
-  P = t && t.lang ? t.lang : w.lang || "", I || (I = rt());
-  var n = Mn(e);
-  n && (Jt(n, { includeRoot: !0 }), n.classList.add("ry-rendered"), ie && document.documentElement.setAttribute("data-ry-theme", R), Bt(n, [
-    Zt,
-    on,
-    Ht,
-    dn,
+  I = t && t.lang ? t.lang : w.lang || "", P || (P = it());
+  var n = Dn(e);
+  n && (Qt(n, { includeRoot: !0 }), n.classList.add("ry-rendered"), ie && document.documentElement.setAttribute("data-ry-theme", R), $t(n, [
+    tn,
+    ln,
+    Vt,
+    fn,
     function(r, o, i) {
-      On(), i();
+      In(), i();
     },
-    Xt,
+    Yt,
     function(r, o, i) {
-      mn(r, {
-        ensureMermaid: _n,
+      wn(r, {
+        ensureMermaid: On,
         onReady: function() {
           de = !0;
         },
-        draw: ct
+        draw: dt
       }, function() {
         i();
       });
     },
     function(r, o, i) {
-      Sn(r, function() {
+      _n(r, function() {
         i();
       });
     }
   ], {
     tr: h,
-    revealTarget: an,
+    revealTarget: sn,
     win: window,
     langNames: w.langNames,
     copyText: K,
-    copiedText: se,
-    defaultTheme: et,
-    injectThemeCss: it,
+    copiedText: ce,
+    defaultTheme: nt,
+    injectThemeCss: lt,
     onAutoTheme: function(r) {
       H.push(r);
     },
-    ensureHljs: bn
+    ensureHljs: Sn
   }));
 }
-function Pn(e) {
-  I || (I = rt());
+function jn(e) {
+  P || (P = it());
   function t() {
     var n = !1;
     if (e)
@@ -1355,33 +1381,33 @@ function Pn(e) {
   }
   return document.readyState === "loading" ? (document.addEventListener("DOMContentLoaded", t), !0) : t();
 }
-const In = {
+const qn = {
   render: oe,
-  auto: Pn,
-  version: hn,
+  auto: jn,
+  version: vn,
   /* 界面语言(2026-12-15):setLocale('en') 换语言并刷新已渲染的界面文案;getLocale 看当前生效的 */
   setLocale: function(e) {
-    return P = L(e), Rn(), P;
+    return I = L(e), Pn(), I;
   },
   registerLocale: function(e, t) {
-    return Ie(e, t);
+    return je(e, t);
   },
   /* 主题(2026-12-15):setTheme("light" | "dark" | "auto") 换主题(写在 <html> 上,立即生效);getTheme 看当前的 */
   setTheme: function(e) {
-    return ie = !0, R = ae(e), document.documentElement.setAttribute("data-ry-theme", R), st(), R;
+    return ie = !0, R = ae(e), document.documentElement.setAttribute("data-ry-theme", R), ut(), R;
   },
   /* 当前生效的主题(配置 / setTheme 给的 > 页面 <html> 上标的 > light) */
   getTheme: function() {
     return le();
   },
   getLocale: function() {
-    return nt() || "zh-CN";
+    return ot() || "zh-CN";
   }
 };
-typeof window < "u" && (window.RyContentRender = In);
+typeof window < "u" && (window.RyContentRender = qn);
 export {
-  In as RyContentRender,
-  Pn as auto,
+  qn as RyContentRender,
+  jn as auto,
   oe as render,
-  hn as version
+  vn as version
 };

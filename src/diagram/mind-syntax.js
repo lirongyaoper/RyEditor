@@ -208,8 +208,7 @@ export function parseMind(src) {
     }
     stack.push([width, node]);
   }
-  if (!root) return { ok: false, reason: 'no-root' };
-  model.root = root;
+  model.root = root || null;
   model.post.unshift(...pending.map((c) => c.trim()));
   model.unit = tabs ? '\t' : ' '.repeat(Math.max(2, minDiff === Infinity ? 2 : minDiff));
   return { ok: true, model };
@@ -218,6 +217,7 @@ export function parseMind(src) {
 /** 先序列表(= 渲染结果里的 node_序号 顺序)。
     显式栈代替递归(2026-12-09 审计):约 4000 层节点递归即 RangeError,首次编辑就崩 */
 export function flattenMind(root) {
+  if (!root) return [];
   const out = [];
   const stack = [{ n: root, depth: 0, parent: null }];
   while (stack.length) {
@@ -230,7 +230,7 @@ export function flattenMind(root) {
 
 export function serializeMind(model) {
   const out = [...model.lead, 'mindmap', ...model.pre];
-  flattenMind(model.root).forEach(({ node, depth }) => {
+  if (model.root) flattenMind(model.root).forEach(({ node, depth }) => {
     const indent = model.base + model.unit.repeat(depth);
     /* 注释行连同它原有的缩进原样输出 */
     if (node.pre) node.pre.forEach((c) => out.push(c));

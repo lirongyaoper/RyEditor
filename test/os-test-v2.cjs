@@ -1110,8 +1110,9 @@ async function partL() {
   const chunkSrc = fs.readFileSync(chunkFile, 'utf8');
   const MARK = '抓手:拖动平移画布'; /* 只在画板工具条模块(src/diagram/canvas-tools.js)里出现的文字 */
   ok(coreSrc.indexOf(MARK) < 0 && chunkSrc.indexOf(MARK) >= 0, 'L0b 画板可视化编辑器的代码在分块里、不在主包里');
-  ok(coreSrc.length < 1120000 && chunkSrc.length < 120000, 'L0c 体积预算:主包 ' + (coreSrc.length / 1024).toFixed(0) + 'KB(上限 1094KB;2026-12-15 阶段 4 加了多块选择与审阅内核与表格交互手柄)、分块 '
-    + (chunkSrc.length / 1024).toFixed(0) + 'KB(上限 117KB)——主包变大说明有代码被并回去了');
+  /* 画板编辑器分块上限 142KB:2026-12-17 素材库 / 画笔 / 矢量绘图的入口,2026-12-18 鱼骨图骨架操作入口、多选批量样式条、组合与三级点选(与站内 run-v31-v2 同一个上限) */
+  ok(coreSrc.length < 1120000 && chunkSrc.length < 146000, 'L0c 体积预算:主包 ' + (coreSrc.length / 1024).toFixed(0) + 'KB(上限 1094KB;2026-12-15 阶段 4 加了多块选择与审阅内核与表格交互手柄)、分块 '
+    + (chunkSrc.length / 1024).toFixed(0) + 'KB(上限 142KB;2026-12-18 鱼骨图骨架操作入口、多选批量样式、组合进了画板编辑器分块)——主包变大说明有代码被并回去了');
   ok(fs.existsSync(liteFile) && PL.origReadFileSync(liteFile, 'utf8').length < 480000, 'L0d 留言版 ' + (PL.origReadFileSync(liteFile, 'utf8').length / 1024).toFixed(0) + 'KB(上限 468KB),不含分块的东西');
 
   /* 只加载主包的窗口(可选:注入可控的分块加载器) */
@@ -1257,7 +1258,7 @@ async function partL() {
     /* 只加载主包的窗口 + 可控的加载器:两个分块用到才取、各取一次 */
     const calls2 = [];
     const w9 = bare((name) => { calls2.push(name); return new Promise((resolve, reject) => { if (calls2.fail) { reject(new Error('offline')); return; } w9.eval(name === 'review-studio' ? rsSrc : aiSrc); resolve(w9[name === 'review-studio' ? 'RyChunk_review_studio' : 'RyChunk_ai_studio']); }); });
-    eq(w9.RyEditor._internals.chunkNames().sort(), ['ai-studio', 'collab-yjs', 'diagram-studio', 'review-studio'], 'L9d 分块清单(与 scripts/build-chunks.mjs 一致)');
+    eq(w9.RyEditor._internals.chunkNames().sort(), ['ai-studio', 'collab-yjs', 'diagram-assets', 'diagram-draw', 'diagram-studio', 'review-studio'], 'L9d 分块清单(与 scripts/build-chunks.mjs 一致;2026-12-17 起多了素材库与画笔两块)');
     const inst9 = w9.RyEditor.create({ mount: '#host', textarea: '#ta', value: '<p>甲乙丙</p>', autosave: false, wordCount: true, review: { storage: false } });
     await sleep(40);
     eq(calls2, [], 'L10 建实例(开着审阅)不取任何分块:侧栏与改写面板都是用到才加载');
@@ -1342,7 +1343,7 @@ async function partI() {
   /* ---- I2 语言包不随主包 / 留言版下发 ---- */
   const mainSrc = fs.readFileSync(DIST, 'utf8');
   const liteSrc = fs.readFileSync(LITE, 'utf8');
-  const PROBE_KEY = '画板是空的——点击这里添加第一个节点';
+  const PROBE_KEY = '画板是空的——从左侧工具栏添加内容';
   const probe = entries[PROBE_KEY];
   ok(typeof probe === 'string' && probe.length > 10, 'I2 (前提)取一句英文译文当探针: ' + probe);
   ok(mainSrc.indexOf(probe) < 0 && liteSrc.indexOf(probe) < 0, 'I2b 英文词典不在主包 / 留言版里(中文页面一个字节都不多下)');
@@ -1952,10 +1953,10 @@ async function partM() {
   const valOf = (b, n) => { const m = new RegExp('^\\s+' + n + ': (.+);$', 'm').exec(b); return m ? m[1] : null; };
   const ln = names(lightBlock), dn = names(darkBlock), an = names(autoBlock);
   const palette = ln.filter((n) => /^--rye-c-/.test(n));
-  eq([ln.length, palette.length, ln.length - palette.length, J(dn) === J(ln), J(an) === J(ln)], [251, 230, 21, true, true], 'M2 浅色 / 暗色 / 跟随系统三组令牌的名字完全相同(230 项调色板 + 21 项语义令牌(2026-12-15 起少一种:原先只给占位提示用的浅灰提了对比度,不再使用))');
+  eq([ln.length, palette.length, ln.length - palette.length, J(dn) === J(ln), J(an) === J(ln)], [253, 232, 21, true, true], 'M2 浅色 / 暗色 / 跟随系统三组令牌的名字完全相同(232 项调色板 + 21 项语义令牌;2026-12-17 新增画笔与矢量绘图用的文字 / 图形色)');
   eq(autoBlock.split('\n').map((l) => l.replace(/^  /, '')).join('\n').trim() === darkBlock.trim(), true, 'M2b "跟随系统"在系统是深色时用的就是暗色那一套(整段逐字相同)');
   const differing = palette.filter((n) => valOf(lightBlock, n) !== valOf(darkBlock, n));
-  eq(differing.length, 213, 'M3 调色板 230 项里 213 项暗色换了值,其余 17 项是两边通用的中间色(主色系 / 成功色等,暗色下原值就看得清)');
+  eq(differing.length, 215, 'M3 调色板 232 项里 215 项暗色换了值,其余 17 项是两边通用的中间色(主色系 / 成功色等,暗色下原值就看得清)');
   /* 浅色的值就是令牌名里写的那个色值——"浅色与令牌化之前一个像素都不变"的前提 */
   const badLight = palette.filter((n) => {
     const m = /^--rye-c-([0-9a-f]{6})(?:-(.+))?$/.exec(n);
@@ -3139,7 +3140,7 @@ async function partE() {
     li.destroy();
   }
   if (R) {
-    eq([typeof R.render, typeof R.auto, R.version], ['function', 'function', '2026-12-15a'], 'E6 前台渲染器 ESM 入口:render / auto / version');
+    eq([typeof R.render, typeof R.auto, R.version], ['function', 'function', '2026-12-18a'], 'E6 前台渲染器 ESM 入口:render / auto / version');
     eq(typeof w.RyContentRender, 'object', 'E6b 副作用:window.RyContentRender 也挂上了');
   }
   /* 撤掉借给 Node 的全局 */

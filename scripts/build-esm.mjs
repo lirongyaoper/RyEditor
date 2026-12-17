@@ -23,7 +23,7 @@ if (check) {
   }
   if (!fs.existsSync(path.join(PKG, 'types/index.d.ts'))) bad.push('types/index.d.ts 不存在');
   const chunks = fs.existsSync(path.join(OUT, 'chunks')) ? fs.readdirSync(path.join(OUT, 'chunks')) : [];
-  for (const name of ['diagram-studio', 'review-studio', 'ai-studio', 'collab-yjs', 'en-US']) {
+  for (const name of ['diagram-studio', 'diagram-assets', 'diagram-draw', 'review-studio', 'ai-studio', 'collab-yjs', 'en-US']) {
     if (!chunks.some((f) => new RegExp('^' + name + '-[\\w-]+\\.js$').test(f))) bad.push('dist/esm/chunks/ 里没有 ' + name + ' 分块');
   }
   if (!chunks.some((f) => /^en-US-[\w-]+\.js$/.test(f))) bad.push('dist/esm/chunks/ 里没有 en-US 语言包按需块');

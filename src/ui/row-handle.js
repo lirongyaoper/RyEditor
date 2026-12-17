@@ -26,7 +26,7 @@ import { insertFootnote } from './footnote.js';
 import { isBlankParagraph, slotRange, settleAfterBlock } from './insert-slot.js';
 import { headingFoldPlan, sectionHasBody, sectionBlocks, toggleHeadingFold, remapHeadingFolds, isHeading, FOLD_SHORTCUT_LABEL, foldKey } from './outline.js';
 import { focusDiagramAt } from './mermaid-view.js';
-import { STARTER } from '../diagram/kind.js';
+import { BLANK } from '../diagram/kind.js';
 import { t, T, setText, setAttr } from '../i18n/index.js';
 import { paintTheme } from './theme.js';
 /* 多块选择(2026-12-15,2.0):Shift 点行柄选一块 range、拖着整个选区走;见 ui/block-select.js */
@@ -995,10 +995,12 @@ function openMenu(editor, anchor, pos, node, idx) {
     I(T('脚注'), () => { inlineSlot().run(); insertFootnote(ed); }),
     /* 状态卡是行内胶囊:落点规则同上(此前落在块边界上,是个越界的非法光标位置) */
     I(T('状态卡'), () => inlineSlot().insertStatus('info', '进行中').run()),
-    I(T('画板'), () => putDiagram(STARTER.flow)),
-    I(T('思维导图'), () => putDiagram(STARTER.mind)),
-    I(T('流程图'), () => putDiagram(STARTER.flow)),
-    I(T('UML 类图'), () => putDiagram(STARTER.class)),
+    /* 新画板都是空白的(2026-12-17 起不预填示例节点);写了图型的那几项直接建成那种空画板——
+       「思维导图」「流程图」「UML 类图」此前三件一个样(都插一块空板再让人选图型),2026-12-18 订正;「画板」才弹图型选择 */
+    I(T('画板'), () => putDiagram('')),
+    I(T('思维导图'), () => putDiagram(BLANK.mind)),
+    I(T('流程图'), () => putDiagram(BLANK.flow)),
+    I(T('UML 类图'), () => putDiagram(BLANK.class)),
     /* 打开公式对话框(此前直接插入 E=mc^2 占位块,既不弹输入框也没法改) */
     I(T('公式'), () => openFormulaDialog(ed, { mode: 'block', blockPos: pos })),
     I(T('分割线'), () => putBlock(ed.schema.nodes.horizontalRule.create())),

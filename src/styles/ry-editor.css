@@ -607,7 +607,7 @@ textarea.ry-input { resize: vertical; }
 .ry-mermaid-box.ry-diagram { position: relative; }
 .ry-diagram .ry-mermaid-bar { flex-wrap: wrap; row-gap: 4px; }
 .ry-diagram-tabs { display: inline-flex; border: 1px solid var(--rye-c-cfd8e6); border-radius: 6px; overflow: hidden; }
-.ry-diagram-tab { border: 0; background: var(--rye-c-ffffff); padding: 2px 10px; font-size: 12px; color: var(--rye-c-5a626e); cursor: pointer; }
+.ry-diagram-tab { border: 0; background: var(--rye-c-ffffff); padding: 4px 10px; font-size: 12px; color: var(--rye-c-5a626e); cursor: pointer; } /* 上下各 4px:点按目标至少 24px 高(WCAG 2.2 的目标大小,axe target-size;2026-12-18) */
 .ry-diagram-tab + .ry-diagram-tab { border-left: 1px solid var(--rye-c-cfd8e6); }
 .ry-diagram-tab:hover { background: var(--rye-c-eef1f6); }
 .ry-diagram-tab.ry-diagram-tab-on { background: var(--rye-c-1a66d6); color: var(--rye-c-ffffff); }
@@ -803,6 +803,19 @@ body.ry-diagram-fs-on .ry-popover { z-index: 10080; }
 .ry-diagram-stage .ry-ov-hud .ry-ov-handle[data-act="resize"] svg { width: 8px; height: 8px; }
 .ry-diagram-stage .ry-ov-hud .ry-ov-handle[data-act="iend"] { cursor: crosshair; }
 .ry-diagram-stage .ry-ov-hud .ry-ov-handle[data-act="iend"] svg { width: 10px; height: 10px; }
+/* 整组(素材 / 自己组合的)与整根大骨的选中框(2026-12-18):一个虚线框把整体框起来,不逐个画小框 */
+.ry-diagram-stage svg .ry-ov .ry-ov-selbox-group { stroke-dasharray: 6 4; }
+.ry-diagram-stage svg .ry-ov .ry-ov-selbox-cluster { stroke-dasharray: 3 3; }
+/* 深色界面(2026-12-18):画板上没指定颜色的文字(文字元素、鱼骨图的原因文字)、连线文字、雷达图的标签,换成浅色——
+   它们的默认色是深色,深色画布上看不见。指定了颜色的照旧(那是用户自己选的) */
+[data-ry-theme="dark"] g.ry-item div[data-ry-text-default] { color: var(--rye-text) !important; }
+[data-ry-theme="dark"] g.ry-item text.ry-item-label { fill: var(--rye-text); }
+[data-ry-theme="dark"] svg .ry-radar-label { fill: var(--rye-text); }
+[data-ry-theme="dark"] svg .ry-radar-legend { fill: var(--rye-text-muted); }
+/* 鱼骨图主轴 / 大骨上的加骨 ⊕(2026-12-18):小一圈、平时半透明,悬停才醒目 */
+.ry-diagram-stage .ry-ov-hud .ry-ov-handle.ry-ov-fish-add { border-radius: 50%; color: var(--rye-c-1a66d6); border-color: var(--rye-c-7fa9ee); opacity: .6; transition: opacity .12s, background-color .12s; }
+.ry-diagram-stage .ry-ov-hud .ry-ov-handle.ry-ov-fish-add svg { width: 11px; height: 11px; }
+.ry-diagram-stage .ry-ov-hud .ry-ov-handle.ry-ov-fish-add:hover { opacity: 1; background: var(--rye-c-dceafe); color: var(--rye-c-1554b3); }
 /* 右键菜单:危险项标红;贴纸面板顶上的说明 */
 .ry-menu-item.ry-menu-danger { color: var(--rye-c-e5484d); }
 .ry-menu-item.ry-menu-danger:hover { background: var(--rye-c-fdecec); color: var(--rye-c-cf2f35); }
@@ -2106,3 +2119,87 @@ button.ry-wordcount { border: 0; background: none; font: inherit; color: var(--r
   user-select: none;
 }
 .ry-editor .ProseMirror-yjs-selection { border-radius: 2px; }
+
+/* ---- 画板画笔 / 矢量绘图(按需分块 diagram-draw) ---- */
+.ry-diagram-stage[data-tool="brush"] svg, .ry-diagram-stage[data-tool="brush"] svg *,
+.ry-diagram-stage[data-tool="vector"] svg, .ry-diagram-stage[data-tool="vector"] svg * { cursor: crosshair; }
+.ry-diagram-stage svg .ry-draw-preview, .ry-diagram-stage svg .ry-draw-erase-preview { pointer-events: none; }
+.ry-diagram-stage svg .ry-draw-node { pointer-events: none; }
+.ry-diagram-stage svg .ry-draw-erase-preview { stroke: var(--rye-c-697386); stroke-width: 1.2; stroke-dasharray: 4 3; fill: var(--rye-c-1a66d6-080); }
+.ry-draw-panel-body { width: 276px; max-width: calc(100vw - 20px); padding: 12px; display: flex; flex-direction: column; gap: 8px; color: var(--rye-c-333a46); }
+.ry-draw-title { font-size: 13px; font-weight: 600; color: var(--rye-c-1f2329); }
+.ry-draw-subtitle { margin-top: 2px; font-size: 12px; color: var(--rye-c-5a626e); }
+.ry-draw-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.ry-draw-option { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 32px; padding: 4px 6px; border: 1px solid var(--rye-c-dfe3ea); border-radius: 6px; background: var(--rye-c-ffffff); color: var(--rye-c-333a46); font-size: 12px; cursor: pointer; }
+.ry-draw-option:hover { border-color: var(--rye-c-7fa9ee); background: var(--rye-c-f3f7ff); }
+.ry-draw-option-on { border-color: var(--rye-c-1a66d6); background: var(--rye-c-dceafe); color: var(--rye-c-1554b3); }
+.ry-draw-option-icon { display: inline-flex; }
+.ry-draw-sizes, .ry-draw-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ry-draw-size { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--rye-c-dfe3ea); border-radius: 6px; background: var(--rye-c-ffffff); color: var(--rye-c-1a66d6); cursor: pointer; }
+.ry-draw-size > span { display: block; border-radius: 50%; background: currentColor; }
+.ry-draw-size:hover { border-color: var(--rye-c-7fa9ee); }
+.ry-draw-size-on { border-color: var(--rye-c-1a66d6); background: var(--rye-c-dceafe); }
+.ry-draw-swatch { width: 22px; height: 22px; padding: 0; border: 1px solid var(--rye-c-000000-220); border-radius: 5px; cursor: pointer; box-shadow: inset 0 0 0 1px var(--rye-c-ffffff-140); }
+.ry-draw-swatch-none { background: repeating-linear-gradient(135deg, var(--rye-c-ffffff) 0 3px, var(--rye-c-e5484d) 3px 5px); }
+.ry-draw-swatch-on { outline: 2px solid var(--rye-c-1a66d6); outline-offset: 1px; }
+.ry-draw-custom { display: inline-flex; width: 24px; height: 24px; padding: 2px; border: 1px solid var(--rye-c-dfe3ea); border-radius: 5px; background: var(--rye-c-ffffff); cursor: pointer; }
+.ry-draw-custom input { width: 18px; height: 18px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+
+/* ---- 画板素材库(按需分块 diagram-assets) ---- */
+.ry-radar-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 14px; align-items: start; }
+.ry-radar-editor-main, .ry-radar-editor-side { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.ry-radar-editor-series { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ry-radar-editor-series-item { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ry-radar-editor-color { width: 26px; height: 26px; padding: 0; border: 1px solid var(--rye-c-dfe3ea); border-radius: 6px; background: none; cursor: pointer; flex: none; }
+.ry-radar-editor-series-item .ry-radar-editor-del { width: 24px; height: 24px; flex: none; }
+.ry-radar-editor-series-item .ry-input { min-width: 0; flex: 1; }
+.ry-radar-editor-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.ry-radar-editor-rows { display: flex; flex-direction: column; gap: 6px; max-height: 56vh; overflow: auto; padding-right: 2px; }
+.ry-radar-editor-row { display: grid; grid-template-columns: minmax(120px, 1fr) repeat(2, 82px) 30px; gap: 6px; align-items: center; }
+.ry-radar-editor-head { padding: 0 2px; font-size: 12px; color: var(--rye-c-5a626e); }
+.ry-radar-editor-row .ry-input { width: 100%; min-width: 0; box-sizing: border-box; }
+.ry-radar-editor-del { width: 28px; height: 28px; padding: 0; border: 1px solid var(--rye-c-dfe3ea); border-radius: 6px; background: var(--rye-c-ffffff); color: var(--rye-c-5a626e); cursor: pointer; }
+.ry-radar-editor-del:hover { border-color: var(--rye-c-e5484d); color: var(--rye-c-cf1322); }
+.ry-radar-editor-del:disabled { opacity: .4; cursor: not-allowed; }
+.ry-radar-editor-preview-title { font-size: 12px; color: var(--rye-c-5a626e); }
+.ry-radar-editor-svg { display: block; width: 100%; aspect-ratio: 680 / 600; border: 1px solid var(--rye-c-eef1f6); border-radius: 6px; background: var(--rye-c-fbfcfe); }
+.ry-diagram-stage .ry-ov-hud .ry-ov-handle[data-act="radar-point"] { border-radius: 50%; cursor: crosshair; padding: 2px; }
+.ry-diagram-stage .ry-ov-hud .ry-ov-handle[data-act="radar-point"] svg { width: 8px; height: 8px; }
+.ry-radar-value-pop { width: 240px; }
+.ry-radar-value-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+.ry-radar-value-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--rye-c-5a626e); }
+.ry-radar-value-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.ry-radar-value-row { display: flex; align-items: center; gap: 8px; }
+.ry-radar-value-num { width: 70px; flex: none; }
+.ry-radar-value-unit { color: var(--rye-c-5a626e); }
+.ry-radar-value-range { flex: 1; min-width: 0; accent-color: var(--rye-c-1a66d6); }
+.ry-diagram svg .ry-radar-label, .ry-diagram svg .ry-radar-legend, .ry-material-svg .ry-radar-label, .ry-material-svg .ry-radar-legend { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif; pointer-events: none; }
+@media (max-width: 720px) {
+  .ry-radar-editor { grid-template-columns: 1fr; }
+  .ry-radar-editor-side { order: -1; }
+  .ry-radar-editor-rows { max-height: 42vh; }
+}
+.ry-material-panel { display: flex; flex-direction: column; gap: 10px; }
+.ry-material-head { display: flex; flex-direction: column; gap: 8px; }
+.ry-material-search { width: 100%; box-sizing: border-box; }
+.ry-material-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.ry-material-tab { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--rye-c-dfe3ea); border-radius: 6px; background: var(--rye-c-ffffff); color: var(--rye-c-5a626e); font-size: 12px; cursor: pointer; }
+.ry-material-tab:hover { border-color: var(--rye-c-7fa9ee); color: var(--rye-c-1a66d6); }
+.ry-material-tab-on { border-color: var(--rye-c-1a66d6); background: var(--rye-c-dceafe); color: var(--rye-c-1554b3); }
+.ry-material-count { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--rye-c-f2f3f5); color: var(--rye-c-6b7280); font-size: 11px; line-height: 18px; text-align: center; }
+.ry-material-tab-on .ry-material-count { background: var(--rye-c-ffffff); color: var(--rye-c-1554b3); }
+.ry-material-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-height: 58vh; overflow: auto; padding: 2px; }
+.ry-material-card { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 8px; border: 1px solid var(--rye-c-dfe3ea); border-radius: 8px; background: var(--rye-c-ffffff); color: var(--rye-c-333a46); text-align: left; cursor: pointer; }
+.ry-material-card[hidden] { display: none; }
+.ry-material-card:hover { border-color: var(--rye-c-1a66d6); box-shadow: 0 4px 12px var(--rye-c-1a66d6-140); }
+.ry-material-preview { display: block; aspect-ratio: 16 / 10; padding: 6px; border: 1px solid var(--rye-c-eef1f6); border-radius: 6px; background: var(--rye-c-fbfcfe); overflow: hidden; }
+.ry-material-svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+.ry-material-card-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.ry-material-name { min-width: 0; overflow: hidden; font-size: 13px; font-weight: 500; color: var(--rye-c-1f2329); text-overflow: ellipsis; white-space: nowrap; }
+.ry-material-use { flex: none; font-size: 12px; color: var(--rye-c-1a66d6); }
+.ry-material-empty { padding: 26px 10px; color: var(--rye-c-6b7280); font-size: 13px; text-align: center; }
+.ry-material-empty[hidden] { display: none; }
+@media (max-width: 640px) {
+  .ry-material-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 62vh; }
+  .ry-material-card { padding: 6px; }
+}

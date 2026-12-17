@@ -56,7 +56,7 @@ export class FlowEditor extends DiagramCanvas {
     this.edgePaths.forEach((p, i) => {
       if (p) svgEl('path', { d: p.getAttribute('d'), class: 'ry-ov-edgehit', 'data-edge': i }, base);
     });
-    this.ctx.onState({ empty: !this.model.nodes.length });
+    this.ctx.onState({ empty: this.isEmpty() });
     this.refresh();
     if (this.sel) this.showTools(); /* 图变了位置:工具条跟着重定位 */
     else this.hideTools();
@@ -208,7 +208,7 @@ export class FlowEditor extends DiagramCanvas {
     const li = this.edgeIndexAt(document.elementFromPoint(e.clientX, e.clientY)); /* 双击连线文字 */
     if (hit) this.editEdgeLabel(+hit.getAttribute('data-edge'));
     else if (li >= 0) this.editEdgeLabel(li);
-    else if (!this.model.nodes.length) this.addLoose();
+    /* 空画板双击不自动建节点:保持空白,由用户从左侧工具栏显式添加 */
   }
 
   /* 拖动期间的统一收尾:记录指针下的节点,重画橡皮筋 */
@@ -394,7 +394,7 @@ export class FlowEditor extends DiagramCanvas {
 
   toolsAnchor() {
     if (!this.sel || !this.nodeEls) return null;
-    if (this.sel.kind === 'item') { const r = this.itemBoxOf(this.sel.ref); return r ? this.toStageRect(r) : null; }
+    if (this.sel.kind === 'item') { const r = this.itemsAnchorRect(); return r ? this.toStageRect(r) : null; } /* 多选 = 整体的外接矩形 */
     if (this.sel.kind === 'node') {
       const g = this.nodeEls[this.sel.ref];
       return g ? this.toStageRect(nodeRect(g)) : null;
@@ -409,7 +409,7 @@ export class FlowEditor extends DiagramCanvas {
   toolsFor(sel) {
     if (!sel) return null; /* 多选后右键空白:ref=null(2026-12-09 审计),读 sel.kind 会崩 */
     const m = this.model;
-    if (sel.kind === 'item') return this.itemTools(sel);
+    if (sel.kind === 'item') return this.toolsForItems(sel); /* 多选且全是自由元素 = 批量样式条 */
     if (sel.kind === 'node') {
       const node = m.byId[sel.ref];
       if (!node) return null;
@@ -461,7 +461,8 @@ export class FlowEditor extends DiagramCanvas {
     (this.layout.items || []).forEach((it) => { if (it && it.id) out.push({ kind: 'item', ref: it.id }); });
     return out;
   }
-  isEmpty() { return !this.model.nodes.length; }
+  /* 没有节点也没有自由元素才算空:空白画板上放了文字 / 图形 / 素材之后,「画板是空的」提示要收掉(2026-12-18) */
+  isEmpty() { return !this.model.nodes.length && !(this.layout.items || []).length; }
   edgeRefAt(i) { return this.model.edges[i] ? { kind: 'edge', index: i } : null; }
   nodeRefAt(t) {
     const g = t.closest('g.node');

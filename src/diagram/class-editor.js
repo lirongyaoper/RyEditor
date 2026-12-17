@@ -41,7 +41,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 export class ClassEditor extends DiagramCanvas {
   constructor(stage, ui, ctx) {
     super(stage, ui, ctx);
-    this.emptyHint = '画板是空的——点击这里添加第一个类';
+    this.emptyHint = '画板是空的——从左侧工具栏添加内容';
   }
 
   parse(src) { return parseClass(src); }
@@ -96,7 +96,7 @@ export class ClassEditor extends DiagramCanvas {
     /* 悬停对象在重渲染后可能已对不上(成员行号会随改动变化):对不上的清掉,等指针再动时重建 */
     const hv = this.hover;
     if (hv && (hv.kind === 'note' ? !this.noteEls[hv.ref] : (hv.kind === 'member' ? !this.memberRect(hv.ref, hv.mi) : !this.nodeEls[hv.ref]))) this.hover = null;
-    this.ctx.onState({ empty: !this.model.classes.length });
+    this.ctx.onState({ empty: this.isEmpty() });
     this.refresh();
     if (this.sel) this.showTools(); /* 图变了位置:工具条跟着重定位 */
     else this.hideTools();
@@ -348,7 +348,7 @@ export class ClassEditor extends DiagramCanvas {
     const li = this.edgeIndexAt(el); /* 双击关系文字 */
     if (li >= 0) { this.editRelLabel(li); return; }
     const at = this.locate(el);
-    if (!at) { if (!this.model.classes.length) this.addLoose(); return; }
+    if (!at) return; /* 空画板双击不自动建类:保持空白,用左侧工具显式添加 */
     if (at.kind === 'note') { this.editNote(at.ref); return; }
     const cls = this.model.byId[at.ref];
     if (at.kind === 'member') { const m = cls.members[at.mi]; if (m) this.editMember(cls, m); return; }
@@ -731,7 +731,7 @@ export class ClassEditor extends DiagramCanvas {
   toolsAnchor() {
     const sel = this.sel;
     if (!sel || !this.nodeEls) return null;
-    if (sel.kind === 'item') { const r = this.itemBoxOf(sel.ref); return r ? this.toStageRect(r) : null; }
+    if (sel.kind === 'item') { const r = this.itemsAnchorRect(); return r ? this.toStageRect(r) : null; } /* 多选 = 整体的外接矩形 */
     if (sel.kind === 'class') { const g = this.nodeEls[sel.ref]; return g ? this.toStageRect(nodeRect(g)) : null; }
     if (sel.kind === 'note') { const g = this.noteEls[sel.ref]; return g ? this.toStageRect(nodeRect(g)) : null; }
     if (sel.kind === 'member') {
@@ -746,7 +746,7 @@ export class ClassEditor extends DiagramCanvas {
 
   toolsFor(sel) {
     if (!sel) return null; /* 多选后右键空白:ref=null(2026-12-09 审计) */
-    if (sel.kind === 'item') return this.itemTools(sel);
+    if (sel.kind === 'item') return this.toolsForItems(sel); /* 多选且全是自由元素 = 批量样式条 */
     if (sel.kind === 'class') {
       const node = this.cls(sel.ref);
       if (!node) return null;
@@ -835,7 +835,7 @@ export class ClassEditor extends DiagramCanvas {
     (this.layout.items || []).forEach((it) => { if (it && it.id) out.push({ kind: 'item', ref: it.id }); });
     return out;
   }
-  isEmpty() { return !this.model.classes.length; }
+  isEmpty() { return !this.model.classes.length && !(this.layout.items || []).length; }
   edgeRefAt(i) { return this.model.rels[i] ? { kind: 'rel', ref: i } : null; }
   nodeRefAt(t) { return this.locate(t); }
 

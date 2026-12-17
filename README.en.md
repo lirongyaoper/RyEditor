@@ -8,7 +8,7 @@
 
 **Why RyEditor**
 
-- **Genuinely WYSIWYG**: headings, bold, lists, quotes, columns, folding blocks and tabs are the final layout; merged table cells, LaTeX math, mermaid diagrams, the visual free canvas and syntax-highlighted code settle right in the editing area — no markup language to write, no "edit → preview" round trips
+- **Genuinely WYSIWYG**: headings, bold, lists, quotes, columns, folding blocks and tabs are the final layout; merged table cells, LaTeX math, mermaid diagrams, the visual free canvas (material library / fishbone diagrams / brushes / vector drawing) and syntax-highlighted code settle right in the editing area — no markup language to write, no "edit → preview" round trips
 - **Every Yuque-style block**: folding blocks, column layouts, tabs, task lists, status chips, file cards, bookmark cards, footnotes, callout cards, `[TOC]` blocks, a 37-item row handle menu and 57 slash-menu cards
 - **New in 2.0**: track changes + comments + version diff, inline AI rewrite, the AI panel, real-time collaboration, light / dark themes, Chinese / English UI, a plugin system and structured JSON read/write
 - **Runs with zero backend**: the default memory adapter makes a single `<script>` embed enough; switching to a real backend means swapping one adapter (bookmark metadata, AI and chunked uploads all go through the same layer)
@@ -83,7 +83,13 @@ The editing area is the finished layout: how text is set, how table cells are me
 
 - **Markdown dual-pane**: source on the left (per-line "+" gutter handle), WYSIWYG on the right, debounced two-way sync without stealing focus, lossless exit, and direct `.md` / `.markdown` import; `Tab` / `Shift+Tab` indent / outdent the whole line in the source pane, `Ctrl/⌘ + B / I / K` bold / italic / link
 - **Diagrams**: mermaid flowcharts / mindmaps / sequence / gantt / UML, rendered live in the editor
-- **Visual free canvas**: edit flowcharts, mindmaps and UML class diagrams directly; multi-select, marquee selection, text/shapes/connectors/stickers/images, context menus, clipboard, zoom and PNG/SVG export. Layout travels with the Mermaid source and shares one layout layer with the renderer
+- **Visual free canvas**: edit flowcharts, mindmaps and UML class diagrams directly; multi-select, marquee selection, text/shapes/connectors/stickers/images, context menus, clipboard, zoom and PNG/SVG export. Layout travels with the Mermaid source and shares one layout layer with the renderer (since 2.1:)
+  - **Material library**: fishbone diagrams (countermeasure / problem / cause), radar charts (5 / 6 / 12 axes), 8 UML diagrams (sequence / class / object / package / component / state / activity / use-case); each inserted as one group
+  - **Fishbone diagrams**: straight bones by default, switchable to curved; click once to select the whole diagram → again for one bone (with its sub-bones and causes) → again for a single element; ⊕ on the spine adds a bone, ⊕ on a bone adds a sub-bone (the whole diagram re-flows, the spine grows when needed); color schemes and re-layout for the whole diagram
+  - **Brushes and vector drawing**: pencil / marker / eraser (width, color); vector curve / line / arrow / rectangle / ellipse / diamond
+  - **Batch styling and grouping**: after a marquee selection change line shape / style / width / color / fill / font size in one undoable step; group / ungroup; connectors can be straight or curved (the classic connector rendering is unchanged)
+  - **Radar charts**: a semantic element — drag the vertices or type values, with a dimension / series editor
+  - **New diagrams start blank**: flowcharts, mindmaps and class diagrams no longer come with sample nodes; add content from the left toolbar or the material library; empty diagram blocks render nothing on the front end
 - **Yuque-style blocks**: folding blocks, column layouts, tabs, task lists, status chips, file cards, link bookmark cards, footnotes, 4-color callout cards, code blocks, table-of-contents blocks (live `[TOC]` preview in the editor), LaTeX math (**live KaTeX preview and editing**, incl. chemistry with `\ce{…}`)
 - **List styles**: ordered lists take a numbering style (digits / lower & upper letters / lower & upper roman) and a start number, bullet lists take a bullet style (disc / circle / square / dash) — the small arrow next to the list buttons
 - **Table interactions**: hover a cell and a handle appears at the left of the row and at the top-right of the cell — click to select the whole row / column and open a menu (insert above/below, delete, clear, align, merge cells, table properties), drag the handle to reorder rows / columns (one undo step), hold Shift while dragging for a multi-row / multi-column selection; copy / cut a cell selection as tab-separated text (pastes straight into Excel), paste tab-separated text into a cell to fill the grid and auto-grow missing rows / columns; on touch screens or narrow windows a handle appears on tap and a persistent table toolbar sits at the bottom while the caret is in a table; Tab moves focus to a handle, Enter / Space activates it
@@ -118,7 +124,7 @@ The editing area is the finished layout: how text is set, how table cells are me
 
 ### Modern baseline (2.0)
 
-- **On-demand chunks**: the main bundle `dist/ry-editor.js` (about 1080KB) holds only what every page needs; the visual diagram editor (`diagram-studio`, 110KB), the review side panel (`review-studio`), inline AI rewrite (`ai-studio`), collaboration (`collab-yjs`, 131KB — the only place Yjs lives) and the English language pack are **downloaded the first time they are used, and only once**
+- **On-demand chunks**: the main bundle `dist/ry-editor.js` (about 1080KB) holds only what every page needs; the visual diagram editor (`diagram-studio`, 137KB), the material library (`diagram-assets`, 31KB — fishbone / radar / UML templates and the fishbone skeleton operations), brushes and vector drawing (`diagram-draw`, 23KB), the review side panel (`review-studio`), inline AI rewrite (`ai-studio`), collaboration (`collab-yjs`, 131KB — the only place Yjs lives) and the English language pack are **downloaded the first time they are used, and only once**
 - **Light / dark theme**: `create({ theme: 'light' | 'dark' | 'auto' })`, `inst.setTheme()`; every color is a design token `--rye-*`, available to skins and plugins; code blocks and diagrams follow the theme
 - **Chinese / English UI**: Chinese by default; `create({ locale: 'en-US' })` / `inst.setLocale()` switch to English (1100+ strings, built separately into `dist/locales/en-US.js` and loaded on demand); `registerLocale()` registers your own language
 - **Plugin system**: `RyEditor.use(plugin)` registers a global plugin, or `create({ plugins })` for one instance; a plugin may carry Tiptap extensions (`extensions`), UI mounting (`mount`, returning a cleanup function), toolbar buttons (`commands` / `toolbar`) and slash items (`slash`). The built-in features are plugins too — `create({ disablePlugins: [...] })` turns them off by name
@@ -303,7 +309,7 @@ Try it online: [https://lrybk.com](https://lrybk.com); local demo page: [demo/li
 │   ├── adapters.js #   server adapter layer: memoryAdapter / createUrlAdapter / createRyphpAdapter
 │   ├── contract/   #   single source of truth of the storage contract (rules.js + generated spec.json + old-name compat)
 │   ├── core/       #   plugin system, on-demand chunks, modules shared between main bundle and chunks
-│   ├── chunks/     #   on-demand chunk entries: diagram-studio / review-studio / ai-studio / collab-yjs
+│   ├── chunks/     #   on-demand chunk entries: diagram-studio / diagram-assets / diagram-draw / review-studio / ai-studio / collab-yjs
 │   ├── review/     #   track changes, comments, diff algorithms
 │   ├── collab/     #   collaboration hookup (Yjs + BroadcastChannel)
 │   ├── i18n/       #   UI language (Chinese keys + English dictionary)

@@ -144,13 +144,15 @@ import { detectKind, VISUAL_KINDS, STARTER, BLANK } from './diagram/kind.js';
 /* 画布布局层(v1.4.0 自由画布):同样是纯函数,挂到 _internals */
 import {
   LAYOUT_VERSION, emptyLayout, layoutHasContent, parseLayout, stripLayout, attachLayout, MERMAID_INIT, mermaidInitFor, MERMAID_INIT_DARK, MIND_PALETTE, MIND_TEXT, MIND_ROOT_BG,
-  ITEM_KINDS, SHAPE_FORMS, layoutKind, rectOf, unionRect, overlaps, avoidOverlap, anchorOf, pickSides, routePath, tidyLayout, itemRect, renderItems,
+  ITEM_KINDS, SHAPE_FORMS, layoutKind, rectOf, unionRect, overlaps, avoidOverlap, anchorOf, pickSides, routePath, tidyLayout, itemRect, renderItems, linePath,
   buildScene, nodeRectOf, setNodePos, rerouteEdges, fitCluster, fitViewBox, applyLayout, groupRect, mindPlaceSubtree, mindSpawnPos, mindSubtree, mindSwapSlots, mindCloseGap, placeNear
 } from './diagram/layout-core.js';
 /* v1.4.1 自由画布第二步:自由元素 / 剪贴板 / 导出的纯函数,同样挂到 _internals 供回归断言 */
 import { nextItemId, getItem, makeItem, cloneItem, offsetItem, resizeRect, resizeSticker, nearestSide, itemBox, linePoints, itemHasText, ITEM_LABELS, FORM_LABELS, FORMS, ITEM_FILLS, ITEM_STROKES, LINE_WIDTHS, FONT_SIZES, RESIZE_DIRS } from './diagram/items.js';
 import { encodeClipboard, decodeClipboard, COPY_MARK, setMemory, getMemory } from './diagram/clipboard.js';
 import { svgForExport, isSvgImageTextUnsafe } from './diagram/export.js';
+/* 空画板块的判定(2026-12-18):前台渲染阶段用它决定出不出框;挂到 _internals 供回归断言 */
+import { isBlankDiagram } from './render-kernel/mermaid.js';
 import './styles/ry-editor.css';
 /* 版本号的唯一事实源(src/version.js,与 package.json 一致,回归里有断言) */
 import { VERSION } from './version.js';
@@ -1423,6 +1425,8 @@ if (typeof window !== 'undefined') {
       detectKind, VISUAL_KINDS, STARTER, BLANK,
       LAYOUT_VERSION, emptyLayout, layoutHasContent, parseLayout, stripLayout, attachLayout, MERMAID_INIT, mermaidInitFor, MERMAID_INIT_DARK, MIND_PALETTE, MIND_TEXT, MIND_ROOT_BG,
       ITEM_KINDS, SHAPE_FORMS, layoutKind, rectOf, unionRect, overlaps, avoidOverlap, anchorOf, pickSides, routePath, tidyLayout, itemRect, renderItems,
+      linePath, /* 连线怎么画(直线 / 曲线 / 老的连接线写法,2026-12-18) */
+      isBlankDiagram,
       buildScene, nodeRectOf, setNodePos, rerouteEdges, fitCluster, fitViewBox, applyLayout, groupRect, mindPlaceSubtree, mindSpawnPos, mindSubtree, mindSwapSlots, mindCloseGap, placeNear,
       /* 主题(2026-12-15):回归用——isDarkNow 实例此刻是不是深色界面;systemThemeChanged 模拟系统的深浅切换 */
       normalizeTheme, setInstanceTheme, isDarkNow, systemThemeChanged, onThemeChange,

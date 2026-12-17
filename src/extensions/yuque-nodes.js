@@ -13,7 +13,6 @@
 import { Node } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { mermaidNodeView } from '../ui/mermaid-view.js';
-import { STARTER } from '../diagram/kind.js';
 import { existingUrlError } from '../ui/url.js';
 import { STATUS_TYPES } from '../contract/rules.js';
 import { foldClassName, FOLD_HEAD_CLASS, FOLD_BODY_CLASS, colsClassName, colClassName, statusClassName } from '../render-kernel/blocks.js';
@@ -46,7 +45,7 @@ export const RyMermaid = Node.create({
     return {
       insertMermaid: (source) => ({ commands }) => commands.insertContent({
         type: this.name,
-        attrs: { src: source || STARTER.flow }
+        attrs: { src: typeof source === 'string' ? source : '' }
       })
     };
   }

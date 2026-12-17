@@ -587,7 +587,7 @@ function ir(e) {
     ne[r] && ne[r].owner === e && (ne[r].close(!0), t++);
   return t;
 }
-const re = "2.0.0", ht = (() => {
+const re = "2.1.0", ht = (() => {
   try {
     const e = typeof document < "u" && document.currentScript;
     return e && e.getAttribute && e.getAttribute("src") || "";
@@ -1732,7 +1732,7 @@ function ln(e) {
   e.editor.on("update", o), o();
 }
 const $ = /* @__PURE__ */ new Map(), ye = /* @__PURE__ */ new WeakMap(), dn = typeof __RY_FORMAT__ > "u";
-Dt((e) => dn ? import("./chunks/en-US-CoSIdAD5.js").then((t) => {
+Dt((e) => dn ? import("./chunks/en-US-CbbqAG7P.js").then((t) => {
   pe("en-US", t.default);
 }) : lr(pt(dr() + "dist/locales/en-US.js"), 3e4));
 It(() => {

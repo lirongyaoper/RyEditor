@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG = path.resolve(HERE, '..');
 const OUT = path.join(PKG, 'dist/chunks');
-const CHUNKS = ['diagram-studio', 'review-studio', 'ai-studio', 'collab-yjs'];
+const CHUNKS = ['diagram-studio', 'diagram-assets', 'diagram-draw', 'review-studio', 'ai-studio', 'collab-yjs'];
 const check = process.argv.includes('--check');
 /* "生成物"提示横幅:压缩会把源码里的普通注释去掉,所以构建后写在文件开头 */
 const BANNER = (name) => '/* ry-editor 按需分块 ' + name + ':生成物——源码在 ry-editor/src/chunks/' + name + '.js,由 scripts/build-chunks.mjs 构建;须在 dist/ry-editor.js 之后加载,不要手改 */\n';

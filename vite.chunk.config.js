@@ -14,12 +14,14 @@ import { sharedGlobalName } from './src/core/shared-keys.js';
 const SRC = resolve(__dirname, 'src') + sep;
 const CHUNK_GLOBALS = {
   'diagram-studio': 'RyChunk_diagram_studio',
+  'diagram-assets': 'RyChunk_diagram_assets',
+  'diagram-draw': 'RyChunk_diagram_draw',
   'review-studio': 'RyChunk_review_studio',
   'ai-studio': 'RyChunk_ai_studio',
   'collab-yjs': 'RyChunk_collab_yjs'
 };
 /* 属于分块自己的源文件:其余 src/ 下的文件都是主包的 */
-const OWN = /[\\/]diagram[\\/](diagram-canvas|canvas-tools|flow-editor|mind-editor|class-editor)\.js$|[\\/]ai[\\/]inline-ai\.js$|[\\/]collab[\\/](?:index|broadcast-provider)\.js$/;
+const OWN = /[\\/]diagram[\\/](diagram-canvas|canvas-tools|flow-editor|mind-editor|class-editor|material-panel|radar-panel|draw-tools|draw-geometry|fishbone)\.js$|[\\/]diagram[\\/]materials[\\/][^\\/]+\.js$|[\\/]ai[\\/]inline-ai\.js$|[\\/]collab[\\/](?:index|broadcast-provider)\.js$/;
 const toKey = (id) => id.slice(SRC.length).split(sep).join('/');
 /* ProseMirror 的核心模块:分块里不打包,运行时取主包那一份(RyEditor._pm,见 src/core/shared.js)。
    匹配"写出来的包名"和"解析后的绝对路径"两种形态(rollup 问 external / globals 时两种都可能给) */

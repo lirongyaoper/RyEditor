@@ -455,29 +455,39 @@ const stripNum = (id) => String(id || '').replace(/-\d+$/, '');
 
 /* ---------- 自由元素 ---------- */
 
-export const ITEM_KINDS = ['text', 'shape', 'line', 'sticker', 'image'];
+export const ITEM_KINDS = ['text', 'shape', 'line', 'sticker', 'image', 'ink', 'vector', 'radar'];
 export const SHAPE_FORMS = ['rect', 'rounded', 'ellipse', 'diamond', 'para', 'hex'];
 
-function validItem(it) {
-  if (!it || typeof it !== 'object' || typeof it.k !== 'string' || ITEM_KINDS.indexOf(it.k) < 0) return false;
-  /* id 会被拼进 querySelector 的属性选择器:只认字母数字下划线连字符、最长 16(2026-12-09 审计,
-     与 items.js 的 ITEM_ID_RE 同一口径;本文件不引依赖,写一份正则) */
-  if (it.id !== undefined && !(typeof it.id === 'string' && /^[A-Za-z0-9_-]{1,16}$/.test(it.id))) return false;
-  const okNum = (v) => typeof v === 'number' && isFinite(v) && Math.abs(v) <= 1e6;
-  const optNum = (v) => v === undefined || okNum(v);
-  const optPosNum = (v) => v === undefined || (okNum(v) && v >= 0);
-  if (it.k === 'line') {
-    const okEnd = (p) => p === undefined || (Array.isArray(p) && p.length >= 2 && okNum(p[0]) && okNum(p[1])) ||
-      (!!p && typeof p === 'object' && !Array.isArray(p) && typeof p.n === 'string' && p.n.length > 0 && p.n.length <= 80);
-    return okEnd(it.a) && okEnd(it.b);
-  }
-  return optNum(it.x) && optNum(it.y) && optPosNum(it.w) && optPosNum(it.h) && optPosNum(it.s);
-}
+const ITEM_ID_RE = /^[A-Za-z0-9_-]{1,16}$/;
+const NUM_MAX = 1e6;
+const MAX_VECTOR_PARTS = 128;
+const MAX_PATH_CHARS = 24000;
+const MAX_INK_POINTS = 3000;
+const RADAR_MAX_DIMS = 24;
+const RADAR_COLORS = ['#1a66d6', '#d99a2b', '#4fa565'];
+const PATH_DATA_RE = /^[MmLlHhVvCcSsQqTtAaZz0-9eE+\-.,\s]+$/;
+/* 连线的线形(ln / bend)与鱼骨骨架标记(fb)(2026-12-18):与 items.js 的 lineShapeSound / FB_RE 同一口径。
+   本文件不引依赖(前台渲染器只要它),各写一份;run-v32 里对拍两边对同一批输入的判定 */
+const FB_RE = /^(s|t|h|b)(?::([ud]))?$|^([cng]):([A-Za-z0-9_-]{1,16})$/;
+const BEND_MAX = 300;
+const shapeTagOk = (it) => (it.fb === undefined || (typeof it.fb === 'string' && FB_RE.test(it.fb)))
+  && (it.ln === undefined || it.ln === 's' || it.ln === 'c')
+  && (it.bend === undefined || (typeof it.bend === 'number' && isFinite(it.bend) && Math.abs(it.bend) <= BEND_MAX));
 
 /* 布局块与剪贴板都是不可信输入:颜色只接受调色板输出的十六进制值,图片只接受安全协议 */
 function safeColor(value, fallback) {
   const color = String(value || '').trim();
   return /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color) || color === 'transparent' ? color : fallback;
+}
+
+/* 颜色值合法就原样给(空的也是空),不合法给 fallback——用来区分"没指定颜色"和"指定了颜色" */
+function cleanColorValue(value) {
+  const color = String(value == null ? '' : value).trim();
+  return color && safeColor(color, '') ? color : '';
+}
+function safeVectorColor(value, fallback) {
+  const color = String(value == null ? '' : value).trim();
+  return color === 'none' ? 'none' : safeColor(color, fallback);
 }
 
 function safeImageSrc(value) {
@@ -487,6 +497,124 @@ function safeImageSrc(value) {
   if (/^(?:https?:\/\/|\/(?!\/)|\.{1,2}\/)/i.test(src)) return src;
   if (!/^[a-z][a-z0-9+.-]*:/i.test(src) && !src.startsWith('//')) return src;
   return '';
+}
+
+const numOk = (v, min, max) => typeof v === 'number' && isFinite(v) && v >= min && v <= max;
+/* 雷达图数据:3..24 个维度、1..3 个系列,值统一用 0..100 的百分比 */
+function cleanRadar(it, loose) {
+  if (!it || !Array.isArray(it.dims) || it.dims.length < 3 || it.dims.length > RADAR_MAX_DIMS) return null;
+  const dims = [];
+  for (let i = 0; i < it.dims.length; i++) {
+    const v = it.dims[i];
+    if (!loose && (typeof v !== 'string' || v.length > 40)) return null;
+    dims.push(String(v == null ? '' : v).trim().slice(0, 40) || 'D' + (i + 1));
+  }
+  if (!Array.isArray(it.series) || it.series.length < 1 || it.series.length > 3) return null;
+  const series = [];
+  for (let s = 0; s < it.series.length; s++) {
+    const src = it.series[s];
+    if (!src || typeof src !== 'object' || Array.isArray(src) || !Array.isArray(src.vals) || src.vals.length !== dims.length) return null;
+    if (!loose && (typeof src.name !== 'string' || src.name.length > 40)) return null;
+    const vals = [];
+    for (let i = 0; i < src.vals.length; i++) {
+      const v = +src.vals[i];
+      if (!isFinite(v)) return null;
+      if (!loose && (v < 0 || v > 100)) return null;
+      vals.push(Math.round(Math.max(0, Math.min(100, v)) * 10) / 10);
+    }
+    const color = safeColor(src.color, RADAR_COLORS[s % RADAR_COLORS.length]);
+    if (!loose && src.color !== undefined && color !== src.color) return null;
+    series.push({ name: String(src.name == null ? '' : src.name).trim().slice(0, 40) || 'S' + (s + 1), color, vals });
+  }
+  return { dims, series };
+}
+export function radarDataSound(it) { return !!cleanRadar(it, false); }
+export function sanitizeRadarData(it) { return cleanRadar(it, true); }
+
+const optNumOk = (v, min, max) => v === undefined || numOk(v, min, max);
+const swOk = (v) => optNumOk(v, 0, 64);
+const opOk = (v) => optNumOk(v, 0, 1);
+const dashOk = (v) => v === undefined || v === '' || v === '4 4' || v === '8 6';
+
+function vectorPartOk(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
+  if (!swOk(p.sw) || !opOk(p.o) || !dashOk(p.dash)) return false;
+  if (p.s !== undefined && p.s !== '' && p.s !== 'none' && !safeColor(p.s, '')) return false;
+  if (p.f !== undefined && p.f !== '' && p.f !== 'none' && !safeColor(p.f, '')) return false;
+  if (p.t === 'path') return typeof p.d === 'string' && p.d.length > 0 && p.d.length <= MAX_PATH_CHARS && PATH_DATA_RE.test(p.d);
+  if (p.t === 'ellipse') return numOk(p.cx, -NUM_MAX, NUM_MAX) && numOk(p.cy, -NUM_MAX, NUM_MAX) && numOk(p.rx, 0, NUM_MAX) && numOk(p.ry, 0, NUM_MAX);
+  if (p.t === 'rect') return numOk(p.x, -NUM_MAX, NUM_MAX) && numOk(p.y, -NUM_MAX, NUM_MAX) && numOk(p.w, 0, NUM_MAX) && numOk(p.h, 0, NUM_MAX) && optNumOk(p.rx, 0, NUM_MAX);
+  return false;
+}
+
+function inkPointsOk(pts) {
+  if (!Array.isArray(pts) || pts.length < 2 || pts.length > MAX_INK_POINTS) return false;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (!Array.isArray(p) || p.length !== 2 || !numOk(p[0], 0, 1000) || !numOk(p[1], 0, 1000)) return false;
+  }
+  return true;
+}
+
+/** 向量片段:限类型 / 限长度 / 颜色与路径字符白名单,给布局解析与剪贴板共用 */
+export function vectorPartsSound(parts) {
+  return Array.isArray(parts) && parts.length <= MAX_VECTOR_PARTS && parts.every(vectorPartOk);
+}
+export function inkPointsSound(pts) { return inkPointsOk(pts); }
+
+export function sanitizeVectorParts(parts) {
+  if (!Array.isArray(parts)) return [];
+  const out = [];
+  for (let i = 0; i < parts.length && out.length < MAX_VECTOR_PARTS; i++) {
+    const p = parts[i];
+    if (!vectorPartOk(p)) continue;
+    const c = { t: p.t };
+    if (p.t === 'path') c.d = p.d;
+    else if (p.t === 'ellipse') Object.assign(c, { cx: p.cx, cy: p.cy, rx: p.rx, ry: p.ry });
+    else Object.assign(c, { x: p.x, y: p.y, w: p.w, h: p.h });
+    if (p.t === 'rect' && p.rx !== undefined) c.rx = p.rx;
+    if (p.f !== undefined) c.f = safeVectorColor(p.f, 'none');
+    if (p.s !== undefined) c.s = safeVectorColor(p.s, 'none');
+    if (p.sw !== undefined) c.sw = p.sw;
+    if (p.o !== undefined) c.o = p.o;
+    if (p.dash) c.dash = p.dash;
+    out.push(c);
+  }
+  return out;
+}
+
+export function sanitizeInkPoints(pts) {
+  if (!Array.isArray(pts)) return [];
+  const out = [];
+  for (let i = 0; i < pts.length && out.length < MAX_INK_POINTS; i++) {
+    const p = pts[i];
+    if (!Array.isArray(p) || p.length !== 2) continue;
+    const x = +p[0], y = +p[1];
+    if (!numOk(x, 0, 1000) || !numOk(y, 0, 1000)) continue;
+    out.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+  }
+  return out.length >= 2 ? out : [];
+}
+
+
+function validItem(it) {
+  if (!it || typeof it !== 'object' || typeof it.k !== 'string' || ITEM_KINDS.indexOf(it.k) < 0) return false;
+  if (!shapeTagOk(it)) return false;
+  /* id / gid 会进 DOM 属性或查询条件:只认字母数字下划线连字符、最长 16 */
+  if (it.id !== undefined && !(typeof it.id === 'string' && ITEM_ID_RE.test(it.id))) return false;
+  if (it.gid !== undefined && !(typeof it.gid === 'string' && ITEM_ID_RE.test(it.gid))) return false;
+  const okNum = (v) => typeof v === 'number' && isFinite(v) && Math.abs(v) <= NUM_MAX;
+  const optNum = (v) => v === undefined || okNum(v);
+  const optPosNum = (v) => v === undefined || (okNum(v) && v >= 0);
+  if (it.k === 'line') {
+    const okEnd = (p) => p === undefined || (Array.isArray(p) && p.length >= 2 && okNum(p[0]) && okNum(p[1])) ||
+      (!!p && typeof p === 'object' && !Array.isArray(p) && typeof p.n === 'string' && p.n.length > 0 && p.n.length <= 80);
+    return okEnd(it.a) && okEnd(it.b);
+  }
+  if (it.k === 'ink') return optNum(it.x) && optNum(it.y) && optPosNum(it.w) && optPosNum(it.h) && inkPointsOk(it.pts) && swOk(it.sw) && opOk(it.o) && (it.m === undefined || it.m === 'pencil' || it.m === 'marker');
+  if (it.k === 'vector') return optNum(it.x) && optNum(it.y) && optPosNum(it.w) && optPosNum(it.h) && optPosNum(it.vw) && optPosNum(it.vh) && vectorPartsSound(it.p) && swOk(it.sw) && opOk(it.o);
+  if (it.k === 'radar') return optNum(it.x) && optNum(it.y) && optPosNum(it.w) && optPosNum(it.h) && radarDataSound(it);
+  return optNum(it.x) && optNum(it.y) && optPosNum(it.w) && optPosNum(it.h) && optPosNum(it.s);
 }
 
 function svgEl(tag, attrs, parent) {
@@ -508,6 +636,9 @@ function shapePath(form, x, y, w, h) {
   }
 }
 
+/* 空画板的基准画布:不能让 Mermaid 的 16×16 空占位成为画布尺寸,否则自由元素 / 画笔 / 矢量工具都落在一个极小的坐标系里 */
+export const BLANK_VIEWBOX = { x: 0, y: 0, w: 960, h: 560 };
+
 /* 自由元素占的矩形(算画布范围用) */
 export function itemRect(it) {
   const x = +it.x || 0, y = +it.y || 0;
@@ -515,10 +646,18 @@ export function itemRect(it) {
   if (it.k === 'shape') return rectOf(x, y, +it.w || 120, +it.h || 56);
   if (it.k === 'sticker') { const s = +it.s || 40; return rectOf(x, y, s, s); }
   if (it.k === 'image') return rectOf(x, y, +it.w || 120, +it.h || 90);
+  if (it.k === 'ink') return rectOf(x, y, +it.w || 120, +it.h || 40);
+  if (it.k === 'vector') return rectOf(x, y, +it.w || 120, +it.h || 80);
+  if (it.k === 'radar') return rectOf(x, y, +it.w || 680, +it.h || 600);
   if (it.k === 'line') {
     /* 只算写死坐标的端点:绑在节点上的那一端位置随节点走(由 renderItems 现算),这里当它不存在。两端都没有坐标 = 画不出来,不占地方 */
     const pts = [it.a, it.b].filter(Array.isArray).map((p) => ({ x: +p[0] || 0, y: +p[1] || 0 }));
     if (!pts.length) return null;
+    /* 曲线连线的弯出线段之外,控制点也算进范围(选中框、框选命中、画布大小都要包住整条线) */
+    if (pts.length === 2 && it.ln === 'c') {
+      const c = curveControl(pts[0], pts[1], it.bend);
+      if (c) pts.push(c);
+    }
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
     return rectOf(Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs) - Math.min.apply(null, xs), Math.max.apply(null, ys) - Math.min.apply(null, ys));
   }
@@ -532,6 +671,26 @@ function itemPoint(p, scene) {
   return null;
 }
 
+/* 曲线连线(ln = 'c')的控制点:线段中点沿法线偏移"线段长度 × bend / 100"。bend = 0 或两端重合时没有弯,返回 null */
+function curveControl(a, b, bend) {
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), k = (+bend || 0) / 100;
+  if (!len || !k) return null;
+  return { x: (a.x + b.x) / 2 - dy * k, y: (a.y + b.y) / 2 + dx * k };
+}
+
+/**
+ * 连线怎么画(2026-12-18)。返回 { d: 路径, mid: 线上中点(连线文字、改文字的输入框落在它上面), ctrl: 曲线的控制点 | null }。
+ *  ln = 's' 直线;'c' 曲线(二次贝塞尔);不写 = 一直以来的画法(两端与节点相切的三次贝塞尔,给两个节点当连接线的 S 形)——存量内容照旧
+ */
+export function linePath(it, a, b) {
+  if (it.ln !== 's' && it.ln !== 'c') {
+    return { d: routePath(rectOf(a.x - 1, a.y - 1, 2, 2), rectOf(b.x - 1, b.y - 1, 2, 2)).d, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, ctrl: null };
+  }
+  const c = it.ln === 'c' ? curveControl(a, b, it.bend) : null;
+  if (!c) return { d: 'M' + f(a.x) + ' ' + f(a.y) + 'L' + f(b.x) + ' ' + f(b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, ctrl: null };
+  return { d: 'M' + f(a.x) + ' ' + f(a.y) + 'Q' + f(c.x) + ' ' + f(c.y) + ' ' + f(b.x) + ' ' + f(b.y), mid: { x: (a.x + 2 * c.x + b.x) / 4, y: (a.y + 2 * c.y + b.y) / 4 }, ctrl: c };
+}
+
 function htmlLabel(g, x, y, w, h, text, style) {
   const fo = svgEl('foreignObject', { x: f(x), y: f(y), width: f(w), height: f(h) }, g);
   const div = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
@@ -543,7 +702,71 @@ function htmlLabel(g, x, y, w, h, text, style) {
   return div;
 }
 
+/** 手绘归一化点 → 平滑的 SVG 路径 */
+function inkPath(pts) {
+  if (!pts.length) return '';
+  if (pts.length === 1) return 'M' + f(pts[0][0]) + ' ' + f(pts[0][1]) + 'L' + f(pts[0][0] + 0.01) + ' ' + f(pts[0][1]);
+  if (pts.length === 2) return 'M' + f(pts[0][0]) + ' ' + f(pts[0][1]) + 'L' + f(pts[1][0]) + ' ' + f(pts[1][1]);
+  let d = 'M' + f(pts[0][0]) + ' ' + f(pts[0][1]);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+    d += 'Q' + f(pts[i][0]) + ' ' + f(pts[i][1]) + ' ' + f(mx) + ' ' + f(my);
+  }
+  return d + 'L' + f(pts[pts.length - 1][0]) + ' ' + f(pts[pts.length - 1][1]);
+}
+
+/* 雷达图的本地几何:渲染、拖顶点、填百分制数值共用同一份计算 */
+export function radarGeometry(raw, w, h) {
+  const spec = cleanRadar(raw, false);
+  if (!spec) return null;
+  const W = Math.max(1, +w || 680), H = Math.max(1, +h || 600);
+  const n = spec.dims.length, padX = Math.min(86, W * 0.2), padT = Math.min(54, H * 0.18), padB = Math.min(34, H * 0.12);
+  const cx = W / 2, cy = padT + (H - padT - padB) / 2;
+  const R = Math.max(16, Math.min((W - padX * 2) / 2, (H - padT - padB) / 2));
+  const angle = (i) => -Math.PI / 2 + i * Math.PI * 2 / n;
+  const at = (i, p) => {
+    const a = angle(i), r = R * Math.max(0, Math.min(100, +p || 0)) / 100;
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  };
+  const valueAt = (i, px, py) => {
+    const a = angle(i), dx = px - cx, dy = py - cy;
+    const pct = (dx * Math.cos(a) + dy * Math.sin(a)) / R * 100;
+    return Math.round(Math.max(0, Math.min(100, pct)) * 10) / 10;
+  };
+  return { spec, n, cx, cy, R, at, valueAt };
+}
+
 /** 把自由元素画进 g.ry-items(每次重画都整组重建;编辑器在它上面叠交互层) */
+function drawRadar(g, raw, x, y, w, h) {
+  const geo = radarGeometry(raw, w, h);
+  if (!geo) return;
+  const { spec, n, cx: lx, cy: ly, R, at: localAt } = geo;
+  const cx = x + lx, cy = y + ly;
+  const at = (i, p) => { const q = localAt(i, p); return [x + q[0], y + q[1]]; };
+  const path = (vals) => vals.map((p, i) => (i ? 'L' : 'M') + f(p[0]) + ' ' + f(p[1])).join('') + 'Z';
+  for (let k = 1; k <= 5; k++) svgEl('path', { d: path(spec.dims.map((_, i) => at(i, k * 20))), class: 'ry-radar-grid', fill: 'none', stroke: '#dfe3ea', 'stroke-width': 1 }, g);
+  spec.dims.forEach((_, i) => { const p = at(i, 100); svgEl('line', { x1: f(cx), y1: f(cy), x2: f(p[0]), y2: f(p[1]), class: 'ry-radar-axis', stroke: '#dfe3ea', 'stroke-width': 1 }, g); });
+  spec.series.forEach((s, si) => {
+    const pts = s.vals.map((v, i) => at(i, v));
+    svgEl('path', { d: path(pts), class: 'ry-radar-series', 'data-series': si, fill: s.color, 'fill-opacity': 0.18, stroke: s.color, 'stroke-width': 2.2, 'stroke-linejoin': 'round' }, g);
+    pts.forEach((p, i) => {
+      const dot = svgEl('circle', { cx: f(p[0]), cy: f(p[1]), r: 3.4, class: 'ry-radar-point', 'data-series': si, 'data-dim': i, fill: '#ffffff', stroke: s.color, 'stroke-width': 2 }, g);
+      const tip = svgEl('title', null, dot); tip.textContent = spec.dims[i] + ' · ' + s.name + ' ' + s.vals[i] + '%';
+    });
+  });
+  const fs = Math.max(10, Math.min(13, R / 17));
+  spec.dims.forEach((label, i) => {
+    const a = -Math.PI / 2 + i * Math.PI * 2 / n, c = Math.cos(a), s = Math.sin(a);
+    const tx = cx + (R + 16) * c, ty = cy + (R + 14) * s;
+    const el = svgEl('text', { x: f(Math.max(x + 4, Math.min(x + w - 4, tx))), y: f(ty), class: 'ry-radar-label', fill: '#333a46', 'font-size': fs, 'text-anchor': Math.abs(c) < 0.24 ? 'middle' : c > 0 ? 'start' : 'end', 'dominant-baseline': 'middle' }, g);
+    el.textContent = label.slice(0, 14);
+  });
+  spec.series.forEach((s, i) => {
+    svgEl('rect', { x: f(x + 12), y: f(y + 10 + i * 18), width: 10, height: 10, rx: 2, fill: s.color }, g);
+    const t = svgEl('text', { x: f(x + 27), y: f(y + 19 + i * 18), class: 'ry-radar-legend', fill: '#5a626e', 'font-size': 12, 'dominant-baseline': 'middle' }, g); t.textContent = s.name.slice(0, 16);
+  });
+}
+
 export function renderItems(svg, scene, items) {
   const root = svg.querySelector('g') || svg;
   const old = svg.querySelector('g.ry-items');
@@ -559,8 +782,11 @@ export function renderItems(svg, scene, items) {
     /* data-iid:元素的 id(选中、拖动、缩放都按它找);data-item:在表里的序号 */
     const grp = svgEl('g', { class: 'ry-item', 'data-item': i, 'data-kind': it.k, 'data-iid': it.id || '' }, g);
     if (it.k === 'text') {
-      const div = htmlLabel(grp, x, y, +it.w || 80, +it.h || 24, it.t, 'justify-content:flex-start;text-align:left;font-size:' + (+it.s || 14) + 'px;color:' + safeColor(it.c, MIND_TEXT) + ';');
+      const own = cleanColorValue(it.c);
+      const div = htmlLabel(grp, x, y, +it.w || 80, +it.h || 24, it.t, 'justify-content:flex-start;text-align:left;font-size:' + (+it.s || 14) + 'px;color:' + (own || MIND_TEXT) + ';');
       div.setAttribute('data-ry-text', '1'); /* 编辑器按它量文字的实际高度 */
+      /* 没指定颜色的文字元素:深色界面 / 深色前台下由样式换成浅色(默认色是深色,深色画布上看不见;见样式里 data-ry-text-default 的规则) */
+      if (!own) div.setAttribute('data-ry-text-default', '1');
     } else if (it.k === 'shape') {
       const w = +it.w || 120, h = +it.h || 56, form = it.f || 'rect';
       const attrs = { fill: safeColor(it.fc, '#ffffff'), stroke: safeColor(it.sc, '#8f959e'), 'stroke-width': +it.sw || 1.5 };
@@ -582,17 +808,42 @@ export function renderItems(svg, scene, items) {
         const im = svgEl('image', { x: f(x), y: f(y), width: f(+it.w || 120), height: f(+it.h || 90), preserveAspectRatio: 'xMidYMid meet' }, grp);
         im.setAttribute('href', src);
       }
+    } else if (it.k === 'ink') {
+      const pts = sanitizeInkPoints(it.pts);
+      if (!pts.length) return;
+      const w = +it.w || 120, h = +it.h || 40, d = inkPath(pts), sw = Math.max(1, +it.sw || 4);
+      const art = svgEl('g', { transform: 'translate(' + f(x) + ' ' + f(y) + ') scale(' + f(w / 1000) + ' ' + f(h / 1000) + ')' }, grp);
+      svgEl('path', { d, fill: 'none', stroke: 'transparent', 'stroke-width': Math.max(16, sw + 10), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' }, art);
+      const ink = svgEl('path', { class: 'ry-ink-art', d, fill: 'none', stroke: safeColor(it.c, '#1a66d6'), 'stroke-width': sw, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' }, art);
+      const op = it.o === undefined ? (it.m === 'marker' ? 0.42 : 1) : Math.max(0, Math.min(1, +it.o));
+      if (op < 1) ink.setAttribute('opacity', f(op));
+    } else if (it.k === 'vector') {
+      const w = +it.w || 120, h = +it.h || 80, vw = +it.vw || w, vh = +it.vh || h;
+      const art = svgEl('g', { class: 'ry-vector-art', transform: 'translate(' + f(x) + ' ' + f(y) + ') scale(' + f(w / vw) + ' ' + f(h / vh) + ')' }, grp);
+      const gc = safeVectorColor(it.c, '#1a66d6'), gf = safeVectorColor(it.fc, 'none'), gs = +it.sw || 2, go = it.o === undefined ? 1 : +it.o;
+      sanitizeVectorParts(it.p).forEach((part) => {
+        const attrs = { fill: safeVectorColor(part.f, gf), stroke: safeVectorColor(part.s, gc), 'stroke-width': part.sw === undefined ? gs : part.sw, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' };
+        if (part.t === 'path') attrs.d = part.d;
+        else if (part.t === 'ellipse') Object.assign(attrs, { cx: f(part.cx), cy: f(part.cy), rx: f(part.rx), ry: f(part.ry) });
+        else Object.assign(attrs, { x: f(part.x), y: f(part.y), width: f(part.w), height: f(part.h), rx: part.rx ? f(part.rx) : undefined });
+        if (part.dash) attrs['stroke-dasharray'] = part.dash;
+        const op = part.o === undefined ? go : part.o;
+        if (op < 1) attrs.opacity = f(op);
+        svgEl(part.t, attrs, art);
+      });
+    } else if (it.k === 'radar') {
+      drawRadar(grp, it, x, y, +it.w || 680, +it.h || 600);
     } else if (it.k === 'line') {
       const a = itemPoint(it.a, scene), b = itemPoint(it.b, scene);
       if (!a || !b) return;
       const color = safeColor(it.c, '#8f959e');
-      const d = routePath(rectOf(a.x - 1, a.y - 1, 2, 2), rectOf(b.x - 1, b.y - 1, 2, 2)).d;
-      /* 加宽的透明线:细线本身点不中 */
-      svgEl('path', { d, class: 'ry-item-hit', fill: 'none', stroke: 'transparent', 'stroke-width': 14, 'stroke-linecap': 'round' }, grp);
-      const p = svgEl('path', { d, class: 'ry-item-line', fill: 'none', stroke: color, 'stroke-width': +it.sw || 1.5, 'stroke-linecap': 'round' }, grp);
+      const lp = linePath(it, a, b);
+      /* 加宽的透明线:细线本身点不中(曲线也用同一条路径,弯出去的地方照样点得中) */
+      svgEl('path', { d: lp.d, class: 'ry-item-hit', fill: 'none', stroke: 'transparent', 'stroke-width': 14, 'stroke-linecap': 'round' }, grp);
+      const p = svgEl('path', { d: lp.d, class: 'ry-item-line', fill: 'none', stroke: color, 'stroke-width': +it.sw || 1.5, 'stroke-linecap': 'round' }, grp);
       if (it.dash) p.setAttribute('stroke-dasharray', '6 4');
       if (it.arrow) p.setAttribute('marker-end', 'url(#' + itemArrowId(svg, color) + ')');
-      if (it.t) svgEl('text', { x: f((a.x + b.x) / 2), y: f((a.y + b.y) / 2 - 6), 'text-anchor': 'middle', fill: MIND_TEXT, 'font-size': 12 }, grp).textContent = it.t;
+      if (it.t) svgEl('text', { x: f(lp.mid.x), y: f(lp.mid.y - 6), 'text-anchor': 'middle', fill: MIND_TEXT, 'font-size': 12, class: 'ry-item-label' }, grp).textContent = it.t; /* 连线文字:深色下由样式换成浅色 */
     }
   });
   return g;
@@ -945,9 +1196,14 @@ export function fitViewBox(svg, scene, items) {
   }));
   (items || []).forEach((it) => rects.push(itemRect(it)));
   const u = unionRect(rects);
-  if (!u) return null;
-  const pad = 24;
-  const box = rectOf(u.x - pad, u.y - pad, u.w + pad * 2, u.h + pad * 2);
+  let box;
+  if (!u) {
+    /* 空画板也保留一块正常大小的坐标面:画笔 / 矢量钢笔不必先放一个节点才能定位 */
+    box = rectOf(BLANK_VIEWBOX.x, BLANK_VIEWBOX.y, BLANK_VIEWBOX.w, BLANK_VIEWBOX.h);
+  } else {
+    const pad = 24;
+    box = rectOf(u.x - pad, u.y - pad, u.w + pad * 2, u.h + pad * 2);
+  }
   svg.setAttribute('viewBox', f(box.x) + ' ' + f(box.y) + ' ' + f(box.w) + ' ' + f(box.h));
   svg.style.maxWidth = f(box.w) + 'px';
   return box;
@@ -980,7 +1236,7 @@ export function applyLayout(svg, scene, layout) {
   scene.clusters.forEach(fitCluster);
   rerouteEdges(scene);
   renderItems(svg, scene, L.items);
-  if (any || (L.items && L.items.length)) fitViewBox(svg, scene, L.items);
+  if (any || (L.items && L.items.length) || !scene.nodes.length) fitViewBox(svg, scene, L.items);
   return any;
 }
 

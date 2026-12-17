@@ -114,6 +114,7 @@ export function mermaidNodeView() {
       h('button', { type: 'button', class: 'ry-diagram-choose', onclick: () => createBlank('class') }, h('span', { class: 'ry-diagram-choose-icon', html: MINI.braces }), h('span', null, T('UML 类图'))));
     const loading = h('div', { class: 'ry-mermaid-empty ry-diagram-loading' }, T('正在加载绘图引擎…'));
     const stage = h('div', { class: 'ry-mermaid-stage ry-diagram-stage' }, scaler, loading, hint, chooser, ta, tools);
+    stage.tabIndex = 0;
     const note = h('div', { class: 'ry-diagram-note', hidden: true });
     const srcTa = h('textarea', { class: 'ry-mermaid-ta ry-diagram-src-ta', spellcheck: 'false', placeholder: T('Mermaid 源码,如:graph TD\n  A[开始] --> B[结束]'), 'aria-label': T('Mermaid 源码') });
     const preview = h('div', { class: 'ry-diagram-preview' });
@@ -249,11 +250,7 @@ export function mermaidNodeView() {
         load({ keepHistory: false });
         if (blankPending) {
           blankPending = false;
-          const c = canvas || ensureCanvas();
-          if (c) {
-            if (c.addLoose) c.addLoose(); /* 空流程图 / 空类图:直接建第一个节点(类)并进入文字编辑 */
-            else c.select(c.model.root);
-          }
+          if (!canvas) ensureCanvas();
         }
         if (canvas) canvas.focus();
       }, (e) => {
@@ -355,8 +352,7 @@ export function mermaidNodeView() {
       load();
       const c = ensureCanvas();
       if (!c) { blankPending = true; return; } /* 可视化编辑器还在加载:到了由 loadStudio 补上 */
-      if (c.addLoose) c.addLoose(); /* 空流程图 / 空类图:直接建第一个节点(类)并进入文字编辑 */
-      else { c.select(c.model.root); }
+      c.focus();
     };
 
     /* ---------- 顶栏 ---------- */
@@ -445,7 +441,7 @@ export function mermaidNodeView() {
       wrap.classList.toggle('ry-diagram-ro', readonlyNow()); /* 只读类跟随当下状态(setEditable 也会走到这里) */
       chooser.hidden = !!st.kind || readonlyNow();
       hint.hidden = !(st.mode === 'visual' && visual && st.empty && !st.busy);
-      setText(hint, 'textContent', canvas && canvas.emptyHint ? asT(canvas.emptyHint) : T('画板是空的——点击这里添加第一个节点'));
+      setText(hint, 'textContent', canvas && canvas.emptyHint ? asT(canvas.emptyHint) : T('画板是空的——从左侧工具栏添加内容'));
       loading.hidden = !(st.mode === 'visual' && st.busy);
       let msg = '';
       if (st.mode === 'source' && st.unsupported) msg = '这段源码含暂不支持在图上编辑的写法,已切到源码模式;Mermaid 照常渲染,简化写法后可切回可视化。';

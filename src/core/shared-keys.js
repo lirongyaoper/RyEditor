@@ -26,7 +26,8 @@ export const SHARED_KEYS = {
   'adapters.js': 'adapters',   /* 适配层(内联 AI 改写经它发请求) */
   'review/track.js': 'reviewTrack',   /* 审阅内核(2026-12-15):侧栏分块列建议、开 / 关修订 */
   'review/comments.js': 'reviewComments',
-  'review/diff.js': 'reviewDiff'   /* 差异算法:侧栏的版本对比与内联 AI 的流式预览共用 */
+  'review/diff.js': 'reviewDiff',   /* 差异算法:侧栏的版本对比与内联 AI 的流式预览共用 */
+  'core/chunk-loader.js': 'chunkLoader'   /* 分块内再按需加载分块(画板 → 素材库 / 画笔) */
 };
 
 /** 某个源文件在分块里的全局引用(供 vite.chunk.config.js 的 output.globals 用) */

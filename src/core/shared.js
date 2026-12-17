@@ -33,6 +33,7 @@ import * as adapters from '../adapters.js';
 import * as reviewTrack from '../review/track.js';
 import * as reviewComments from '../review/comments.js';
 import * as reviewDiff from '../review/diff.js';
+import * as chunkLoader from './chunk-loader.js';
 import { SHARED_KEYS } from './shared-keys.js';
 import * as pmView from 'prosemirror-view';
 import * as pmState from 'prosemirror-state';
@@ -49,7 +50,7 @@ export const pmShared = { view: pmView, state: pmState, model: pmModel, transfor
 
 const NAMESPACES = {
   uiDom, uiEmoji, uiDialogs, mermaidLoader, svgMap, layoutCore, items, clipboard, diagramExport,
-  flowSyntax, mindSyntax, classSyntax, kind, miniIcons, i18n, uiTheme, adapters, reviewTrack, reviewComments, reviewDiff
+  flowSyntax, mindSyntax, classSyntax, kind, miniIcons, i18n, uiTheme, adapters, reviewTrack, reviewComments, reviewDiff, chunkLoader
 };
 
 /** 挂到 RyEditor._shared 上的对象:名字 → 模块命名空间 */
