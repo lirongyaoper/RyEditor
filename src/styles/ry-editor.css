@@ -812,6 +812,10 @@ body.ry-diagram-fs-on .ry-popover { z-index: 10080; }
 [data-ry-theme="dark"] g.ry-item text.ry-item-label { fill: var(--rye-text); }
 [data-ry-theme="dark"] svg .ry-radar-label { fill: var(--rye-text); }
 [data-ry-theme="dark"] svg .ry-radar-legend { fill: var(--rye-text-muted); }
+/* Graphviz 与 PlantUML 出来的是"白底黑字"的成品图,没法像 Mermaid / Flowchart 那样换配色:
+   深色界面下把整张图反相、再把色相转回来(白底变深底、黑字变浅字,填充色基本保持原来的色系)。
+   图上带 data-ry-td-invert 标记(src/textdiagram/runtime.js 打的) */
+[data-ry-theme="dark"] [data-ry-td-invert] { filter: invert(0.9) hue-rotate(180deg); }
 /* 鱼骨图主轴 / 大骨上的加骨 ⊕(2026-12-18):小一圈、平时半透明,悬停才醒目 */
 .ry-diagram-stage .ry-ov-hud .ry-ov-handle.ry-ov-fish-add { border-radius: 50%; color: var(--rye-c-1a66d6); border-color: var(--rye-c-7fa9ee); opacity: .6; transition: opacity .12s, background-color .12s; }
 .ry-diagram-stage .ry-ov-hud .ry-ov-handle.ry-ov-fish-add svg { width: 11px; height: 11px; }
@@ -1620,6 +1624,10 @@ button.ry-wordcount { border: 0; background: none; font: inherit; color: var(--r
   color: var(--rye-c-1a1f29);
   letter-spacing: -0.01em;
   margin: 1.15em 0 0.5em;
+  display: block;
+  align-items: normal;
+  gap: normal;
+  padding: 0;
 }
 .ry-editor .ProseMirror > h1:first-child,
 .ry-editor .ProseMirror > h2:first-child,
@@ -1808,9 +1816,21 @@ button.ry-wordcount { border: 0; background: none; font: inherit; color: var(--r
 .ry-editor .ProseMirror li { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
 
 /* ---- 标题:不继承页面"分区标题"的定高 / 下划线 ----
-   论坛发帖页的 .lry_add h3 给编辑区里的三级标题套了 56px 定高和一条主题色下划线,标题换行时被裁切;
-   五、六级标题显式给字号(后台皮肤 h1-h6{font-size:100%} 会把它们归成和正文一样大,只剩加粗) */
+   论坛发帖页的 .lry_add h3 曾给编辑区里的三级标题套上 flex / 侧内边距、52px 定高和一条下划线;
+   其 ::before 还会把空的 H3 占位符挤成 4px 宽。五、六级标题显式给字号(后台皮肤 h1-h6{font-size:100%}) */
 .ry-editor .ProseMirror :is(h1, h2, h3, h4, h5, h6) { height: auto; position: static; }
+/* 宿主的 .lry_add h3::before 还会把 4px 绿色竖条带进来。空标题的占位符恰好也复用 ::before,
+   不隔离宽度就会让"标题 3"按 4px 折行(2026-12-18)。普通标题的 host 伪元素也一并去掉。 */
+.ry-editor .ProseMirror :is(h1, h2, h3, h4, h5, h6)::before {
+  content: none;
+  display: inline;
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
 .ry-editor .ProseMirror :is(h3, h4, h5, h6) { border-bottom: 0; }
 .ry-editor .ProseMirror h5 { font-size: 1em; }
 .ry-editor .ProseMirror h6 { font-size: .9em; }
@@ -2203,3 +2223,240 @@ button.ry-wordcount { border: 0; background: none; font: inherit; color: var(--r
   .ry-material-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 62vh; }
   .ry-material-card { padding: 6px; }
 }
+
+/* ================= 数据图表(2026-12-18) =================
+   工作室里的说明文字不小于 11px(2026-12-18 审阅:此前多处 9 ~ 10px,113% 缩放下糊成一片) */
+.ry-chart-node {
+  margin: 14px 0; border: 1px solid var(--rye-c-dfe3ea); border-radius: 10px;
+  background: var(--rye-c-ffffff); overflow: hidden;
+}
+.ry-chart-node.ProseMirror-selectednode,
+.ry-chart-node-selected { border-color: var(--rye-c-1a66d6); box-shadow: 0 0 0 2px var(--rye-c-1a66d6-140); }
+.ry-chart-node-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 38px;
+  padding: 5px 9px; border-bottom: 1px solid var(--rye-c-eef0f4);
+  background: var(--rye-c-f7f8fa); font-size: 12px;
+}
+.ry-chart-node-badge { display: inline-flex; align-items: center; gap: 4px; color: var(--rye-c-1a66d6); font-weight: 600; }
+.ry-chart-node-badge-icon, .ry-chart-node-btn-icon { display: inline-flex; }
+.ry-chart-node-title { min-width: 0; max-width: 44%; overflow: hidden; color: var(--rye-c-333a46); text-overflow: ellipsis; white-space: nowrap; }
+.ry-chart-node-title:empty, .ry-td-node-title:empty { display: none; }
+.ry-chart-node-spacer { flex: 1; min-width: 6px; }
+.ry-chart-node-btn {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 2px 8px;
+  border: 1px solid var(--rye-c-dfe3ea); border-radius: 5px; background: var(--rye-c-ffffff);
+  color: var(--rye-c-5a626e); font-size: 12px; cursor: pointer;
+}
+.ry-chart-node-btn:hover { border-color: var(--rye-c-7fa9ee); color: var(--rye-c-1a66d6); }
+.ry-chart-node-btn-danger:hover { border-color: var(--rye-c-e5484d); color: var(--rye-c-cf1322); }
+.ry-chart-node-btn:disabled { opacity: .45; cursor: not-allowed; }
+.ry-chart-node-stage { position: relative; min-height: 180px; background: var(--rye-c-ffffff); }
+.ry-chart-node-canvas { width: 100%; min-width: 0; }
+.ry-chart-node-canvas > svg.ry-chart-svg,
+.ry-chart-preview-canvas > svg.ry-chart-svg { display: block; width: 100%; height: 100%; }
+.ry-chart-node-status {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  max-width: calc(100% - 24px); padding: 6px 10px; border-radius: 6px;
+  background: var(--rye-c-ffffff); color: var(--rye-c-6b7280); font-size: 12px;
+  box-shadow: 0 2px 10px var(--rye-c-0a1432-120); white-space: nowrap;
+}
+.ry-chart-node-status[hidden], .ry-chart-node-canvas[hidden], .ry-chart-node-fallback-wrap[hidden] { display: none; }
+.ry-chart-node-fallback-wrap { padding: 12px; overflow: auto; }
+.ry-chart-node-fallback table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ry-chart-node-fallback th, .ry-chart-node-fallback td { padding: 5px 8px; border: 1px solid var(--rye-c-dfe3ea); text-align: left; white-space: nowrap; }
+.ry-chart-node-fallback th { background: var(--rye-c-f5f7fa); }
+.ry-chart-node-empty { padding: 24px 8px; color: var(--rye-c-6b7280); text-align: center; }
+
+/* 图表工作室:素材库 / 数据编辑 / 实时预览 */
+.ry-dialog .ry-chart-studio {
+  display: grid; grid-template-columns: 270px 350px minmax(340px, 1fr);
+  min-height: min(70vh, 660px); height: min(70vh, 660px);
+  margin: -14px; border-radius: 0 0 10px 10px; overflow: hidden;
+  background: var(--rye-c-ffffff); color: var(--rye-c-333a46);
+}
+.ry-chart-library, .ry-chart-editor, .ry-chart-preview { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.ry-chart-library { border-right: 1px solid var(--rye-c-eef0f4); background: var(--rye-c-f8fafc); }
+.ry-chart-editor { border-right: 1px solid var(--rye-c-eef0f4); padding: 0 14px 16px; overflow-y: auto; }
+.ry-chart-preview { padding: 0 16px 16px; overflow: auto; background: var(--rye-c-f5f7fa); }
+.ry-chart-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; font-size: 13px; font-weight: 600; }
+.ry-chart-muted { color: var(--rye-c-6b7280); font-size: 12px; font-weight: 400; }
+.ry-chart-lib-tabs { display: grid; grid-template-columns: 1fr 1fr; margin: 0 12px 10px; padding: 2px; border-radius: 7px; background: var(--rye-c-eef0f4); }
+.ry-chart-lib-tab { height: 28px; border: 0; border-radius: 5px; background: transparent; color: var(--rye-c-6b7280); font-size: 12px; cursor: pointer; }
+.ry-chart-lib-tab-on { background: var(--rye-c-ffffff); color: var(--rye-c-1a66d6); font-weight: 600; box-shadow: 0 1px 4px var(--rye-c-0a1432-100); }
+.ry-chart-search-wrap { padding: 0 12px 8px; }
+.ry-chart-search { height: 32px; }
+.ry-chart-cats { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 12px 9px; }
+.ry-chart-cats[hidden] { display: none; }
+.ry-chart-cat { height: 26px; padding: 0 8px; border: 1px solid var(--rye-c-dfe3ea); border-radius: 12px; background: var(--rye-c-ffffff); color: var(--rye-c-5a626e); font-size: 12px; cursor: pointer; }
+.ry-chart-cat:hover { border-color: var(--rye-c-7fa9ee); color: var(--rye-c-1a66d6); }
+.ry-chart-cat-on { border-color: var(--rye-c-1a66d6); background: var(--rye-c-dceafe); color: var(--rye-c-1554b3); }
+.ry-chart-lib-items { flex: 1; min-height: 0; padding: 0 12px 14px; overflow-y: auto; }
+.ry-chart-template-grid, .ry-chart-type-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.ry-chart-template, .ry-chart-type-card {
+  min-width: 0; padding: 6px; border: 1px solid var(--rye-c-dfe3ea); border-radius: 8px;
+  background: var(--rye-c-ffffff); color: var(--rye-c-333a46); text-align: left; cursor: pointer;
+}
+.ry-chart-template:hover, .ry-chart-type-card:hover { border-color: var(--rye-c-7fa9ee); box-shadow: 0 3px 10px var(--rye-c-1a66d6-120); }
+.ry-chart-template-on, .ry-chart-type-card-on { border-color: var(--rye-c-1a66d6); box-shadow: 0 0 0 1px var(--rye-c-1a66d6) inset; }
+.ry-chart-template-thumb { display: block; aspect-ratio: 220 / 112; margin-bottom: 5px; border-radius: 5px; background: var(--rye-c-fbfcfe); overflow: hidden; }
+.ry-chart-template-thumb svg { display: block; width: 100%; height: 100%; }
+.ry-chart-template-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ry-chart-template-copy strong { overflow: hidden; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ry-chart-template-copy small { display: -webkit-box; overflow: hidden; color: var(--rye-c-6b7280); font-size: 11px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ry-chart-type-card { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 90px; }
+.ry-chart-type-icon { display: inline-flex; color: var(--rye-c-1a66d6); }
+.ry-chart-type-card strong { font-size: 12px; }
+.ry-chart-type-card small { color: var(--rye-c-6b7280); font-size: 11px; line-height: 1.4; }
+.ry-chart-empty { padding: 28px 8px; color: var(--rye-c-6b7280); font-size: 12px; text-align: center; }
+.ry-chart-fields { display: flex; flex-direction: column; gap: 8px; }
+.ry-chart-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--rye-c-5a626e); }
+.ry-chart-field .ry-input { height: 32px; }
+.ry-chart-inline-fields { display: grid; grid-template-columns: 1fr 110px; gap: 8px; }
+.ry-chart-section-title { margin: 14px 0 7px; color: var(--rye-c-333a46); font-size: 12px; font-weight: 600; }
+.ry-chart-palettes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.ry-chart-palette { display: flex; align-items: center; gap: 6px; min-width: 0; height: 34px; padding: 0 7px; border: 1px solid var(--rye-c-dfe3ea); border-radius: 6px; background: var(--rye-c-ffffff); color: var(--rye-c-5a626e); font-size: 12px; cursor: pointer; }
+.ry-chart-palette:hover { border-color: var(--rye-c-7fa9ee); }
+.ry-chart-palette-on { border-color: var(--rye-c-1a66d6); background: var(--rye-c-f3f7ff); color: var(--rye-c-1554b3); }
+.ry-chart-palette-colors { display: inline-flex; flex: none; }
+.ry-chart-swatch-dot { width: 9px; height: 9px; margin-left: -2px; border: 1px solid var(--rye-c-ffffff); border-radius: 50%; }
+.ry-chart-data {
+  /* 中间栏是纵向弹性容器:横向可滚动的东西 min-height 会算成 0,被压到只剩表头、数据行全看不见(2026-12-18 审阅)——不许收缩,让中间栏自己滚 */
+  flex: none; overflow-x: auto; padding-bottom: 2px;
+}
+.ry-chart-data-table { width: 100%; min-width: 290px; border-collapse: collapse; table-layout: auto; }
+.ry-chart-data-table th { padding: 0 3px 5px; color: var(--rye-c-5a626e); font-size: 11px; font-weight: 500; text-align: left; white-space: nowrap; }
+.ry-chart-data-table td { padding: 2px; }
+.ry-chart-series-head { display: flex; align-items: center; gap: 3px; }
+.ry-chart-cell-input { width: 100%; min-width: 58px; height: 30px; box-sizing: border-box; padding: 3px 6px; border: 1px solid var(--rye-c-dfe3ea); border-radius: 5px; background: var(--rye-c-ffffff); color: var(--rye-c-333a46); font-size: 12px; }
+.ry-chart-cell-input:focus { border-color: var(--rye-c-1a66d6); outline: none; box-shadow: 0 0 0 2px var(--rye-c-1a66d6-120); }
+.ry-chart-series-name { min-width: 66px; font-weight: 600; }
+.ry-chart-number { min-width: 62px; text-align: right; }
+.ry-chart-rowdel { display: inline-flex; align-items: center; justify-content: center; width: 23px; height: 23px; padding: 0; border: 1px solid var(--rye-c-dfe3ea); border-radius: 4px; background: var(--rye-c-ffffff); color: var(--rye-c-6b7280); cursor: pointer; }
+.ry-chart-rowdel:hover { border-color: var(--rye-c-e5484d); color: var(--rye-c-cf1322); }
+.ry-chart-rowdel:disabled { opacity: .35; cursor: not-allowed; }
+.ry-chart-data-actions { display: flex; gap: 6px; margin-top: 7px; }
+.ry-chart-data-actions .ry-btn { min-height: 27px; padding: 2px 8px; font-size: 12px; }
+.ry-chart-data-note { margin-top: 6px; color: var(--rye-c-6b7280); font-size: 11px; line-height: 1.55; }
+.ry-chart-range-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.ry-chart-range-row[hidden] { display: none; }
+.ry-chart-range-row label { display: flex; flex-direction: column; gap: 3px; color: var(--rye-c-5a626e); font-size: 11px; }
+.ry-chart-options { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; }
+.ry-chart-check { display: flex; align-items: center; gap: 6px; min-height: 26px; color: var(--rye-c-5a626e); font-size: 12px; cursor: pointer; }
+.ry-chart-check input { accent-color: var(--rye-c-1a66d6); }
+.ry-chart-check input:disabled { cursor: not-allowed; }
+.ry-chart-check:has(input:disabled) { opacity: .45; }
+.ry-chart-preview-meta { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
+.ry-chart-type-badge { padding: 1px 6px; border-radius: 9px; background: var(--rye-c-dceafe); color: var(--rye-c-1554b3); font-size: 11px; }
+.ry-chart-preview-status { color: var(--rye-c-6b7280); font-size: 11px; }
+.ry-chart-preview-card { flex: 1; min-height: 280px; padding: 8px; border: 1px solid var(--rye-c-dfe3ea); border-radius: 9px; background: var(--rye-c-ffffff); box-shadow: 0 3px 14px var(--rye-c-0a1432-080); }
+.ry-chart-preview-canvas { width: 100%; min-width: 0; }
+.ry-chart-preview-canvas[hidden], .ry-chart-preview-fallback[hidden] { display: none; }
+.ry-chart-preview-fallback { display: flex; align-items: center; justify-content: center; width: 100%; padding: 12px; box-sizing: border-box; }
+.ry-chart-preview-fallback svg { display: block; width: 100%; max-width: 680px; height: 100%; }
+.ry-chart-preview-tip { margin-top: 8px; color: var(--rye-c-6b7280); font-size: 11px; line-height: 1.5; }
+@media (max-width: 1040px) {
+  .ry-dialog .ry-chart-studio { grid-template-columns: 230px minmax(0, 1fr); height: auto; min-height: 0; max-height: none; }
+  .ry-chart-library { max-height: 520px; }
+  .ry-chart-preview { grid-column: 1 / -1; border-top: 1px solid var(--rye-c-eef0f4); min-height: 420px; }
+}
+@media (max-width: 680px) {
+  .ry-dialog .ry-chart-studio { display: block; height: auto; }
+  .ry-chart-library { max-height: 360px; border-right: 0; border-bottom: 1px solid var(--rye-c-eef0f4); }
+  .ry-chart-editor { border-right: 0; border-bottom: 1px solid var(--rye-c-eef0f4); overflow: visible; padding-bottom: 18px; }
+  .ry-chart-preview { grid-column: auto; min-height: 0; overflow: visible; }
+  .ry-chart-preview-card { min-height: 220px; overflow-x: auto; }
+  .ry-chart-preview-canvas { min-width: 520px; }
+  .ry-chart-node-title { max-width: 35%; }
+  .ry-chart-node-btn { padding: 2px 6px; }
+}
+
+/* ================= 文本绘图: plantuml / mermaid / flowchart / graphviz(2026-12-18) ================= */
+.ry-td-node { margin: 14px 0; border: 1px solid var(--rye-c-dfe3ea); border-radius: 10px; background: var(--rye-c-ffffff); overflow: hidden; }
+.ry-td-node.ProseMirror-selectednode, .ry-td-node-selected { border-color: var(--rye-c-1a66d6); box-shadow: 0 0 0 2px var(--rye-c-1a66d6-140); }
+.ry-td-node-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 38px; padding: 5px 9px; border-bottom: 1px solid var(--rye-c-eef0f4); background: var(--rye-c-f7f8fa); font-size: 12px; }
+.ry-td-node-badge { display: inline-flex; align-items: center; gap: 4px; color: var(--rye-c-1a66d6); font-weight: 600; }
+.ry-td-node-icon, .ry-td-node-btn-icon { display: inline-flex; }
+.ry-td-node-title { min-width: 0; max-width: 44%; overflow: hidden; color: var(--rye-c-333a46); text-overflow: ellipsis; white-space: nowrap; }
+.ry-td-node-spacer { flex: 1; min-width: 6px; }
+.ry-td-node-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 2px 8px; border: 1px solid var(--rye-c-dfe3ea); border-radius: 5px; background: var(--rye-c-ffffff); color: var(--rye-c-5a626e); font-size: 12px; cursor: pointer; }
+.ry-td-node-btn:hover { border-color: var(--rye-c-7fa9ee); color: var(--rye-c-1a66d6); }
+.ry-td-node-btn-danger:hover { border-color: var(--rye-c-e5484d); color: var(--rye-c-cf1322); }
+.ry-td-node-btn:disabled { opacity: .45; cursor: not-allowed; }
+.ry-td-node-stage { position: relative; min-height: 180px; background: var(--rye-c-ffffff); }
+.ry-td-node-host { display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; overflow: auto; }
+.ry-td-node-host svg, .ry-td-node-host img { display: block; max-width: 100%; height: auto; }
+.ry-td-node-host[hidden], .ry-td-node-error[hidden] { display: none; }
+.ry-td-node-status { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 6px 10px; border-radius: 6px; background: var(--rye-c-ffffff); color: var(--rye-c-6b7280); font-size: 12px; box-shadow: 0 2px 10px var(--rye-c-0a1432-120); white-space: nowrap; }
+.ry-td-node-status[hidden] { display: none; }
+.ry-td-node-error { margin: 0; padding: 14px; overflow: auto; color: var(--rye-c-cf1322); background: var(--rye-c-fdecec); font: 12px/1.55 Consolas, Monaco, monospace; white-space: pre-wrap; }
+.ry-td-studio { display: grid; grid-template-columns: 250px 380px minmax(360px, 1fr); height: min(74vh, 700px); min-height: 560px; margin: -14px; overflow: hidden; background: var(--rye-c-ffffff); color: var(--rye-c-333a46); }
+.ry-td-library, .ry-td-editor, .ry-td-preview { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.ry-td-library { border-right: 1px solid var(--rye-c-eef0f4); background: var(--rye-c-f8fafc); }
+.ry-td-editor { padding: 0 14px 14px; border-right: 1px solid var(--rye-c-eef0f4); }
+.ry-td-preview { padding: 0 16px 14px; overflow: auto; background: var(--rye-c-f5f7fa); }
+.ry-td-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; font-size: 13px; font-weight: 600; }
+.ry-td-muted { color: var(--rye-c-6b7280); font-size: 12px; font-weight: 400; }
+.ry-td-formats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 12px 10px; }
+.ry-td-format { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 82px; padding: 7px; border: 1px solid var(--rye-c-dfe3ea); border-radius: 8px; background: var(--rye-c-ffffff); color: var(--rye-c-333a46); text-align: left; cursor: pointer; }
+.ry-td-format:hover { border-color: var(--rye-c-7fa9ee); }
+.ry-td-format-on { border-color: var(--rye-c-1a66d6); background: var(--rye-c-f3f7ff); box-shadow: 0 0 0 1px var(--rye-c-1a66d6) inset; }
+.ry-td-format-icon { display: inline-flex; color: var(--rye-c-1a66d6); }
+.ry-td-format small { color: var(--rye-c-6b7280); font-size: 11px; line-height: 1.4; }
+.ry-td-search-wrap { padding: 0 12px 8px; }
+.ry-td-search { height: 32px; }
+.ry-td-template-list { flex: 1; min-height: 0; padding: 0 12px 14px; overflow-y: auto; }
+.ry-td-template { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin-bottom: 7px; padding: 9px; border: 1px solid var(--rye-c-dfe3ea); border-radius: 8px; background: var(--rye-c-ffffff); color: var(--rye-c-333a46); text-align: left; cursor: pointer; box-sizing: border-box; }
+.ry-td-template:hover { border-color: var(--rye-c-7fa9ee); }
+.ry-td-template-on { border-color: var(--rye-c-1a66d6); background: var(--rye-c-f3f7ff); }
+.ry-td-template-icon { display: inline-flex; flex: none; color: var(--rye-c-1a66d6); }
+.ry-td-template-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ry-td-template-copy strong { font-size: 12px; }
+.ry-td-template-copy small { color: var(--rye-c-6b7280); font-size: 11px; line-height: 1.45; }
+.ry-td-empty { padding: 24px 8px; color: var(--rye-c-6b7280); font-size: 12px; text-align: center; }
+.ry-td-fields { display: flex; flex-direction: column; gap: 8px; }
+.ry-td-inline { display: grid; grid-template-columns: 1fr 110px; gap: 8px; }
+.ry-td-field { display: flex; flex-direction: column; gap: 4px; color: var(--rye-c-5a626e); font-size: 12px; }
+.ry-td-field[hidden] { display: none; }
+.ry-td-field .ry-input { height: 32px; }
+.ry-td-source { flex: 1; min-height: 260px; margin-top: 10px; padding: 11px; resize: none; border: 1px solid var(--rye-c-dfe3ea); border-radius: 8px; background: var(--rye-c-fbfcfe); color: var(--rye-c-333a46); font: 13px/1.55 Consolas, Monaco, "Courier New", monospace; tab-size: 2; white-space: pre; overflow: auto; }
+.ry-td-source:focus { border-color: var(--rye-c-1a66d6); outline: none; box-shadow: 0 0 0 2px var(--rye-c-1a66d6-120); }
+.ry-td-source-status { color: var(--rye-c-6b7280); font-size: 11px; font-weight: 400; }
+.ry-td-template-desc { min-height: 32px; padding-top: 7px; color: var(--rye-c-6b7280); font-size: 12px; line-height: 1.45; }
+.ry-td-preview-meta { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
+.ry-td-badge { padding: 1px 6px; border-radius: 9px; background: var(--rye-c-dceafe); color: var(--rye-c-1554b3); font-size: 11px; }
+.ry-td-preview-meta .ry-btn { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+.ry-td-preview-host { display: flex; align-items: center; justify-content: center; padding: 16px; border: 1px solid var(--rye-c-dfe3ea); border-radius: 9px; background: var(--rye-c-ffffff); box-shadow: 0 3px 14px var(--rye-c-0a1432-080); overflow: auto; box-sizing: border-box; }
+.ry-td-preview-host[hidden], .ry-td-error[hidden] { display: none; }
+.ry-td-preview-host svg, .ry-td-preview-host img { display: block; max-width: 100%; height: auto; }
+.ry-td-error { margin: 0; padding: 14px; border: 1px solid var(--rye-c-e5484d); border-radius: 8px; color: var(--rye-c-cf1322); background: var(--rye-c-fdecec); font: 12px/1.55 Consolas, Monaco, monospace; white-space: pre-wrap; overflow: auto; }
+.ry-td-tip { margin-top: 8px; color: var(--rye-c-6b7280); font-size: 11px; line-height: 1.5; }
+@media (max-width: 1080px) {
+  .ry-td-studio { grid-template-columns: 220px minmax(0, 1fr); height: auto; max-height: none; }
+  .ry-td-library { max-height: 500px; }
+  .ry-td-preview { grid-column: 1 / -1; min-height: 440px; }
+}
+@media (max-width: 680px) {
+  .ry-td-studio { display: block; }
+  .ry-td-library { max-height: 350px; border-right: 0; border-bottom: 1px solid var(--rye-c-eef0f4); }
+  .ry-td-editor { border-right: 0; border-bottom: 1px solid var(--rye-c-eef0f4); }
+  .ry-td-source { min-height: 230px; }
+  .ry-td-preview { grid-column: auto; overflow: visible; }
+  .ry-td-node-title { max-width: 34%; }
+}
+
+/* 仪表盘只有一个数:名称 + 数值一行(量程在上面那一行) */
+.ry-chart-gauge-table td { width: 50%; }
+.ry-chart-gauge-table .ry-chart-series-name { width: 100%; min-width: 0; font-weight: 400; }
+
+/* 文本绘图:PlantUML 没有配置渲染服务时的说明块(不是报错) */
+.ry-td-consent {
+  margin: 0; padding: 14px 16px; border: 1px solid var(--rye-c-7fa9ee); border-radius: 9px;
+  background: var(--rye-c-f3f7ff); color: var(--rye-c-333a46); font-size: 12px; line-height: 1.65;
+}
+.ry-td-consent p { margin: 0 0 6px; }
+.ry-td-consent-hint { color: var(--rye-c-6b7280); }
+.ry-td-consent-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; }
+.ry-td-consent-actions .ry-btn { min-height: 30px; font-size: 12px; }
+.ry-td-consent-note { color: var(--rye-c-6b7280); font-size: 11px; }
+/* 正文节点上"没配置服务"的说明 + 源码:灰底,不是红色报错 */
+.ry-td-node-error.ry-td-node-error-note { color: var(--rye-c-333a46); background: var(--rye-c-f7f8fa); }

@@ -79,7 +79,7 @@ export const TOOLBAR_FULL = [
     'justifyleft', 'justifycenter', 'justifyright', 'justifyjustify', '|',
     'touppercase', 'tolowercase', '|', 'link', 'unlink', 'anchor', '|',
     'imagenone', 'imageleft', 'imagecenter', 'imageright', '|',
-    'simpleupload', 'insertimage', 'emotion', 'scrawl', 'insertvideo', 'insertaudio', 'attachment', 'insertframe', 'insertcode', 'pagebreak', 'template', 'background', 'formula', 'horizontal', 'date', 'time', 'spechars', 'wordimage', '|',
+    'simpleupload', 'insertimage', 'emotion', 'chart', 'textdiagram', 'scrawl', 'insertvideo', 'insertaudio', 'attachment', 'insertframe', 'insertcode', 'pagebreak', 'template', 'background', 'formula', 'horizontal', 'date', 'time', 'spechars', 'wordimage', '|',
     'inserttable', 'insertrow', 'insertcol', 'deleterow', 'deletecol', 'mergecells', 'mergeright', 'mergedown', 'splittocells', 'splittorows', 'splittocols', 'edittable', 'edittd', 'insertparagraphbeforetable', 'deletetable', '|',
     'print', 'preview', 'searchreplace', '|', 'contentimport', 'export', 'ai', 'help']
 ];

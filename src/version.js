@@ -8,8 +8,8 @@
  * RENDERER_VERSION 前台渲染器的版本串:懒加载三方库时带的缓存串(地址里的 ?v= 用它拼)。
  *                  站内页面引入渲染器的 ?v= 由模板决定(与 form::EDITOR_VERSION 同步),这里的值只在没有 ?v= 可取时用
  */
-export const VERSION = '2.1.0';
-export const RENDERER_VERSION = '20261218a';
+export const VERSION = '2.2.0';
+export const RENDERER_VERSION = '20261218d';
 
 /**
  * 版本串给人看的样子:日期码(20261213a)写成 2026-12-13a,别的写法(2.0.0 之类)原样。

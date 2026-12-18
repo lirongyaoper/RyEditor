@@ -456,7 +456,7 @@ const stripNum = (id) => String(id || '').replace(/-\d+$/, '');
 /* ---------- 自由元素 ---------- */
 
 export const ITEM_KINDS = ['text', 'shape', 'line', 'sticker', 'image', 'ink', 'vector', 'radar'];
-export const SHAPE_FORMS = ['rect', 'rounded', 'ellipse', 'diamond', 'para', 'hex'];
+export const SHAPE_FORMS = ['rect', 'rounded', 'ellipse', 'triangle', 'diamond', 'para', 'hex'];
 
 const ITEM_ID_RE = /^[A-Za-z0-9_-]{1,16}$/;
 const NUM_MAX = 1e6;
@@ -629,6 +629,7 @@ const escHtml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace
 function shapePath(form, x, y, w, h) {
   const cx = x + w / 2, cy = y + h / 2;
   switch (form) {
+    case 'triangle': return 'M' + f(x) + ' ' + f(y) + 'L' + f(x + w) + ' ' + f(cy) + 'L' + f(x) + ' ' + f(y + h) + 'Z';
     case 'diamond': return 'M' + f(cx) + ' ' + f(y) + 'L' + f(x + w) + ' ' + f(cy) + 'L' + f(cx) + ' ' + f(y + h) + 'L' + f(x) + ' ' + f(cy) + 'Z';
     case 'para': return 'M' + f(x + w * 0.2) + ' ' + f(y) + 'L' + f(x + w) + ' ' + f(y) + 'L' + f(x + w * 0.8) + ' ' + f(y + h) + 'L' + f(x) + ' ' + f(y + h) + 'Z';
     case 'hex': return 'M' + f(x + w * 0.22) + ' ' + f(y) + 'L' + f(x + w * 0.78) + ' ' + f(y) + 'L' + f(x + w) + ' ' + f(cy) + 'L' + f(x + w * 0.78) + ' ' + f(y + h) + 'L' + f(x + w * 0.22) + ' ' + f(y + h) + 'L' + f(x) + ' ' + f(cy) + 'Z';

@@ -623,6 +623,19 @@ UE._mdPipeline = (function () {
 
     function fenceHtml(info, code) {
         var fi = parseFenceInfo(info);
+        var tdLang = /^(?:plantuml|puml)$/i.test(fi.lang) ? "plantuml"
+            : /^flowchart$/i.test(fi.lang) ? "flowchart"
+            : /^(?:graphviz|dot|gv)$/i.test(fi.lang) ? "graphviz" : "";
+        if (tdLang) {
+            var tdSource = String(code || "").replace(/\r\n?/g, "\n").slice(0, 60000);
+            var tdSpec = JSON.stringify({ v: 1, lang: tdLang, source: tdSource, engine: "dot", height: 420, title: "" });
+            return '<pre class="ry-text-diagram">' + escHtml(tdSpec) + '</pre>';
+        }
+        if (/^ry-chart$/i.test(fi.lang)) {
+            /* 数据图表(2026-12-18):围栏里就是 ChartSpec JSON;往返后仍是图表节点,不会退化成普通代码块 */
+            var chartRaw = String(code || "").trim().slice(0, 200000);
+            return '<pre class="ry-chart">' + escHtml(chartRaw) + '</pre>';
+        }
         if (/^(math|latex-math|katex|tex-math)$/i.test(fi.lang)) {
             return mathBlockHtml(code);
         }
@@ -3344,7 +3357,7 @@ UE.htmlToMarkdown = (function () {
                 }
                 /* 引用块里的容器/带参数围栏(2026-12-09 审计):> 前缀的 ::: 与围栏参数
                    不被提取管线识别,整块降级为 HTML 块原样保留 */
-                if (ctx.rich && node.querySelector && node.querySelector("div.ry-fold,div.ry-cols,div.ry-tabs,blockquote.ry-card,blockquote[data-alert],pre.ry-mermaid,pre[title],pre.ry-code-wrap,pre[class*='theme:']")) {
+                if (ctx.rich && node.querySelector && node.querySelector("div.ry-fold,div.ry-cols,div.ry-tabs,blockquote.ry-card,blockquote[data-alert],pre.ry-mermaid,pre.ry-chart,pre.ry-text-diagram,pre[title],pre.ry-code-wrap,pre[class*='theme:']")) {
                     return safeOuterHtml(node) + "\n\n";
                 }
                 var bq = blocksToMd(node, "", ctx).trimEnd();
@@ -3358,6 +3371,22 @@ UE.htmlToMarkdown = (function () {
                 var bqCls = ctx.rich ? blockCustomCls(node) : "";
                 return bqCls ? '<div ' + htmlAttr("class", bqCls) + ' markdown="1">' + bqMd.replace(/\n+$/, "") + "</div>\n\n" : bqMd;
             case "pre":
+                /* 文本绘图:解析回精简 JSON,按原语言导出围栏 */
+                if (/\bry-text-diagram\b/.test(node.getAttribute("class") || "")) {
+                    var tdRaw = node.textContent.replace(/\u00a0/g, " ").trim(), td = null;
+                    try { td = JSON.parse(tdRaw); } catch (e) { td = null; }
+                    if (td && td.source != null) {
+                        var tdFence = fenceFor(String(td.source));
+                        var tdLabel = td.lang === "plantuml" ? "plantuml" : td.lang === "flowchart" ? "flowchart" : td.lang === "graphviz" ? "graphviz" : "mermaid";
+                        return tdFence + tdLabel + "\n" + String(td.source).replace(/\s+$/, "") + "\n" + tdFence + "\n\n";
+                    }
+                }
+                /* 数据图表:源码本身是 JSON,用专用 ry-chart 围栏往返 */
+                if (/\bry-chart\b/.test(node.getAttribute("class") || "")) {
+                    var chartText = node.textContent.replace(/\u00a0/g, " ").trim();
+                    var chartFence = fenceFor(chartText);
+                    return chartFence + "ry-chart\n" + chartText + "\n" + chartFence + "\n\n";
+                }
                 // 画板(2026-11-24):pre.ry-mermaid 里是 Mermaid 源码,导出为 ```mermaid 围栏。
                 // 此前走下面的通用分支,输出不带语言标记的裸围栏——在 Markdown 分栏里一编辑、
                 // 或导出 Markdown 再导入,所有画板都会退化成普通代码块

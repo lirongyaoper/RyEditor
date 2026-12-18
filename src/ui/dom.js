@@ -636,6 +636,8 @@ export function dialog(opts) {
     }
     if (e.key === 'Enter' && opts.onOk && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
       const t = e.target;
+      /* 标了 data-ry-dialog-enter="self" 的区域自己处理回车(图表工作室的数据表:回车 = 跳到下一行),不当成确认 */
+      if (t && t.closest && t.closest('[data-ry-dialog-enter="self"]')) return;
       if (t && t.tagName === 'INPUT' && t.type !== 'button' && t.type !== 'submit' && !openPopover) {
         const inputs = [...dlg.querySelectorAll('input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]), textarea')].filter((el) => el.offsetParent !== null || el === document.activeElement);
         if (inputs.length === 1 && inputs[0] === t) {

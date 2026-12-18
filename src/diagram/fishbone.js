@@ -9,11 +9,11 @@
  * 位置由这里的排布算法统一算(大骨沿主轴均分、小骨沿大骨均分),加一根就整图重排,不会叠在一起。
  * 单个元素照样可以拖动、改字、改色——那些是自由画布的通用能力;想收回整齐排布点「重新排布」。
  */
-import { fbInfo, FISH, FISH_THEMES, fishTagSize as tagSize } from './items.js';
+import { fbInfo, FISH, FISH_THEMES, FISH_HEAD_FORMS, fishTagSize as tagSize } from './items.js';
 import { C } from './materials/geometry.js';
 
 /* 骨架尺寸(FISH)与配色(FISH_THEMES)定义在 items.js:主包画主轴 / 大骨上的 ⊕、出「配色」选项要用,这里原样再导出 */
-export { FISH, FISH_THEMES };
+export { FISH, FISH_THEMES, FISH_HEAD_FORMS };
 const GRAY = ['#58677d', '#f2f3f5'];
 
 /* 鱼骨图默认文案是模板内容,不是界面文字 */
@@ -88,7 +88,7 @@ export function buildFishbone(variant) {
   const tailA = Object.assign(fishLine(id0, gid, { c: C.line, sw: 2 }, 't'), { a: [x1, y - 30], b: [x1 + 24, y] });
   const tailB = Object.assign(fishLine(nextId(), gid, { c: C.line, sw: 2 }, 't'), { a: [x1, y + 30], b: [x1 + 24, y] });
   const spine = Object.assign(fishLine(nextId(), gid, { c: C.ink, sw: 3.2, arrow: true }, 's'), { a: [x1 + 24, y], b: [x2, y] });
-  const head = { id: nextId(), gid, k: 'shape', x: x2 + 4, y: y - 36, w: 144, h: 72, f: 'ellipse', fc: C.slateSoft, sc: C.ink, sw: 2.2, t: data.head, fb: 'h' };
+  const head = { id: nextId(), gid, k: 'shape', x: x2 + 4, y: y - 36, w: 144, h: 72, f: 'ellipse', fc: FISH_THEMES[0].head[1], sc: FISH_THEMES[0].head[0], sw: 2.2, t: data.head, fb: 'h' };
   let items = [tailA, tailB, spine, head];
   data.branches.forEach((branch, i) => {
     const made = makeBone(items, spine, i < top ? 'u' : 'd', FISH_THEMES[0].pairs[i % 3]);
@@ -279,7 +279,28 @@ export function fishSetTheme(items, id, spineId) {
     if (b.cap) put(b.cap, { sc: pair[0], fc: pair[1] });
     b.subs.forEach((s) => put(s.line, { c: pair[0] }));
   });
+  if (model.head) put(model.head, { fc: th.head[1], sc: th.head[0] });
   return src.map((it, i) => (at.has(i) ? at.get(i) : it));
+}
+
+/** 鱼头当前形状;老内容的鱼头没有 f 字段时按椭圆(它一直以来的画法) */
+export function fishHeadShape(items, spineId) {
+  const model = fishModel(items, spineId);
+  if (!model || !model.head) return '';
+  return FISH_HEAD_FORMS.includes(model.head.f) ? model.head.f : 'ellipse';
+}
+
+/** 切换鱼头形状;只改形状,鱼头文字 / 尺寸 / 位置和其它骨架成员原样保留 */
+export function fishSetHeadShape(items, form, spineId) {
+  const model = fishModel(items, spineId);
+  if (!model || !model.head || !FISH_HEAD_FORMS.includes(form)) return items;
+  if ((model.head.f || 'ellipse') === form) return items;
+  return (items || []).map((it) => {
+    if (it !== model.head) return it;
+    const next = clone(it);
+    next.f = form;
+    return next;
+  });
 }
 
 /* 加一根大骨并整图重排。side:'u' 朝上 / 'd' 朝下;atX:想加在主轴的什么位置(新大骨按它插进同侧的先后,不给 = 排在最后)。

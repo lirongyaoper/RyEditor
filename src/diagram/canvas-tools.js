@@ -21,7 +21,7 @@ import { renderItems, fitViewBox, rectOf, itemRect, radarGeometry, linePath, uni
 import {
   makeItem, getItem, nextItemId, cloneItem, offsetItem, resizeRect, resizeSticker, nearestSide, itemBox, linePoints, itemHasText,
   ITEM_LABELS, FORM_LABELS, FORMS, ITEM_FILLS, ITEM_STROKES, LINE_WIDTHS, BRUSH_WIDTHS, VECTOR_WIDTHS, FONT_SIZES, RESIZE_DIRS,
-  nextGroupId, fbInfo, FISH, FISH_THEMES, relinkItems, fishTagSize
+  nextGroupId, fbInfo, FISH, FISH_THEMES, FISH_HEAD_FORMS, relinkItems, fishTagSize
 } from './items.js';
 import { encodeClipboard, decodeClipboard, setMemory, getMemory, copyToSystem, readSystem } from './clipboard.js';
 import { exportDiagramImage, renderDiagramImage } from './export.js';
@@ -46,6 +46,7 @@ export const TOOL_ICON = {
     rect: ico('<rect x="4" y="6" width="16" height="12" rx="1"/>'),
     rounded: ico('<rect x="4" y="6" width="16" height="12" rx="4"/>'),
     ellipse: ico('<ellipse cx="12" cy="12" rx="8" ry="6"/>'),
+    triangle: ico('<path d="M5 5l14 7-14 7z"/>'),
     diamond: ico('<path d="M12 4l8 8-8 8-8-8z"/>'),
     para: ico('<path d="M8 6h12l-4 12H4z"/>'),
     hex: ico('<path d="M8 5h8l4 7-4 7H8l-4-7z"/>')
@@ -735,6 +736,7 @@ export function installCanvasTools(DiagramCanvas) {
   };
   P.fishReflow = function () { this.fishOp(t('重新排布'), (FB, before, spineId) => FB.fishReflow(before, spineId)); };
   P.fishSetTheme = function (id) { this.fishOp(t('鱼骨图换配色'), (FB, before, spineId) => FB.fishSetTheme(before, id, spineId)); };
+  P.fishSetHeadShape = function (form) { this.fishOp(t('切换鱼头形状'), (FB, before, spineId) => FB.fishSetHeadShape(before, form, spineId)); };
   /* 这张鱼骨图(主轴所在的那一组)的大骨与小骨 */
   P.fishLines = function (spine) {
     return (this.layout.items || []).filter((it) => { const f = it && fbInfo(it); return f && (f.r === 'b' || f.r === 'n') && (!spine.gid || it.gid === spine.gid); });
@@ -761,6 +763,12 @@ export function installCanvasTools(DiagramCanvas) {
       out.push({
         key: 'ftheme', label: t('配色'), title: t('整张鱼骨图换一套配色'), icon: swatch(null, '#1a66d6'),
         panel: FISH_THEMES.map((th) => ({ title: t(th.name), icon: swatch(th.pairs[0][1], th.pairs[0][0]), onPick: () => this.fishSetTheme(th.id) }))
+      });
+      const head = all.find((it) => { const f = it && fbInfo(it); return f && f.r === 'h' && (!spine.gid || it.gid === spine.gid); });
+      const headShape = head && FISH_HEAD_FORMS.includes(head.f) ? head.f : 'ellipse';
+      out.push({
+        key: 'fhead', label: t('鱼头'), title: t('切换鱼头形状'), icon: TOOL_ICON.shape[headShape] || TOOL_ICON.shape.ellipse,
+        panel: FISH_HEAD_FORMS.map((form) => ({ title: t(FORM_LABELS[form]), icon: TOOL_ICON.shape[form], active: headShape === form, onPick: () => this.fishSetHeadShape(form) }))
       });
       out.push({ label: t('重新排布'), title: t('大骨沿主轴均分、小骨沿大骨均分(手动挪过之后收回整齐排布)'), icon: TOOL_ICON.all, onPick: () => this.fishReflow() });
     }

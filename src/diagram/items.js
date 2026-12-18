@@ -10,7 +10,7 @@
 import { rectOf, itemRect, sanitizeVectorParts, sanitizeInkPoints, vectorPartsSound, inkPointsSound, radarDataSound, sanitizeRadarData } from './layout-core.js';
 
 export const ITEM_LABELS = { text: '文字', shape: '图形', line: '连线', sticker: '贴纸', image: '图片', ink: '手绘', vector: '矢量图形', radar: '雷达图' };
-export const FORM_LABELS = { rect: '矩形', rounded: '圆角矩形', ellipse: '椭圆', diamond: '菱形', para: '平行四边形', hex: '六边形' };
+export const FORM_LABELS = { rect: '矩形', rounded: '圆角矩形', ellipse: '椭圆', triangle: '三角形', diamond: '菱形', para: '平行四边形', hex: '六边形' };
 export const FORMS = Object.keys(FORM_LABELS);
 /* 图形底色(null = 白)/ 描边色 / 连线色:与节点配色、思维导图分支色同一套 */
 export const ITEM_FILLS = ['#ffffff', '#E8F1FF', '#FFF1DE', '#E6F7EC', '#FDE8EC', '#EFE9FF', '#F2F3F5', '#1f2329'];
@@ -90,13 +90,14 @@ export const FISH = {
   headGap: 44, tailGap: 60, subT0: 0.18, subT1: 0.82, subGap: 24
 };
 export const FISH_THEMES = [
-  { id: 'tri', name: '蓝橙绿', pairs: [['#1a66d6', '#e8f1ff'], ['#d99a2b', '#fff1de'], ['#4fa565', '#e6f7ec']] },
-  { id: 'blue', name: '蓝色系', pairs: [['#1a66d6', '#e8f1ff'], ['#3f8de6', '#eef6ff'], ['#6fa9ea', '#f3f9ff']] },
-  { id: 'warm', name: '暖色系', pairs: [['#d9622b', '#fdeee4'], ['#d99a2b', '#fff1de'], ['#cf4a55', '#fde9ec']] },
-  { id: 'cool', name: '青绿系', pairs: [['#1a9e8f', '#e3f6f3'], ['#3aa66b', '#e8f6ec'], ['#3b82d0', '#e8f1ff']] },
-  { id: 'violet', name: '紫粉系', pairs: [['#8e67d6', '#efe9ff'], ['#c25aa6', '#fbeaf5'], ['#6a8fd6', '#edf2ff']] },
-  { id: 'mono', name: '单色灰蓝', pairs: [['#58677d', '#f2f3f5']] }
+  { id: 'tri', name: '蓝橙绿', head: ['#1a66d6', '#e8f1ff'], pairs: [['#1a66d6', '#e8f1ff'], ['#d99a2b', '#fff1de'], ['#4fa565', '#e6f7ec']] },
+  { id: 'blue', name: '蓝色系', head: ['#1a66d6', '#e8f1ff'], pairs: [['#1a66d6', '#e8f1ff'], ['#3f8de6', '#eef6ff'], ['#6fa9ea', '#f3f9ff']] },
+  { id: 'warm', name: '暖色系', head: ['#d9622b', '#fff1de'], pairs: [['#d9622b', '#fdeee4'], ['#d99a2b', '#fff1de'], ['#cf4a55', '#fde9ec']] },
+  { id: 'cool', name: '青绿系', head: ['#1a9e8f', '#e3f6f3'], pairs: [['#1a9e8f', '#e3f6f3'], ['#3aa66b', '#e8f6ec'], ['#3b82d0', '#e8f1ff']] },
+  { id: 'violet', name: '紫粉系', head: ['#8e67d6', '#efe9ff'], pairs: [['#8e67d6', '#efe9ff'], ['#c25aa6', '#fbeaf5'], ['#6a8fd6', '#edf2ff']] },
+  { id: 'mono', name: '单色灰蓝', head: ['#58677d', '#f2f3f5'], pairs: [['#58677d', '#f2f3f5']] }
 ];
+export const FISH_HEAD_FORMS = ['ellipse', 'triangle', 'diamond', 'hex', 'rounded', 'rect'];
 /* 鱼骨图小骨旁的原因文字(字号 13)的框:宽高按字数估——中日韩文字约 13px,其余约 7px;手动换行的按行数给高。
    排布算法(分块里)与"改完文字框跟着变"(主包)共用这一个 */
 export function fishTagSize(text) {

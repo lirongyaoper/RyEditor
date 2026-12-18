@@ -353,6 +353,8 @@ export const CONTRACT_CLASSES = {
   pagebreak: ['ry-pagebreak'],
   codeBlock: ['ry-code-wrap'],
   diagram: ['ry-mermaid'],
+  chart: ['ry-chart'],
+  textDiagram: ['ry-text-diagram'],
   fold: ['ry-fold', 'ry-fold-close', 'ry-fold-head', 'ry-fold-body'],
   cols: ['ry-cols', 'ry-cols-2', 'ry-cols-3', 'ry-col'],
   tabs: ['ry-tabs', 'ry-tabs-nav', 'ry-tab', 'ry-tab-on', 'ry-tabpane'],

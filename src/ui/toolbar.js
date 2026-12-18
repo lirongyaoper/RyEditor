@@ -10,6 +10,8 @@ import { FONTS, FONT_SIZES, LINE_HEIGHTS, LETTER_SPACINGS, ROW_SPACINGS, CODE_LA
 import { DIALOGS } from './dialogs.js';
 import { openColorPanel } from './color.js';
 import { openEmojiPicker } from './emoji.js';
+import { openChartStudio } from './chart-actions.js';
+import { openTextDiagramStudio } from './text-diagram-actions.js';
 import { openFormulaDialog } from './formula.js';
 import { openScrawlDialog } from './scrawl.js';
 import { typesetDoc, TYPESET_DEFAULTS } from './autotypeset.js';
@@ -321,6 +323,8 @@ const REG = {
   insertimage: { icon: 'image', title: '插入图片', dlg: 'insertimage' },
   simpleupload: { icon: 'upload', title: '单图上传', dlg: 'simpleupload' },
   emotion: { icon: 'emotion', title: '表情', custom: (inst, btn) => openEmojiPicker(btn, inst) },
+  chart: { icon: 'chart', title: '图表', custom: (inst) => openChartStudio(inst, { mode: 'insert' }) },
+  textdiagram: { icon: 'textdiagram', title: '文本绘图', custom: (inst) => openTextDiagramStudio(inst, { mode: 'insert' }) },
   scrawl: { icon: 'scrawl', title: '涂鸦', custom: (inst) => openScrawlDialog(inst) },
   formula: { icon: 'formula', title: '公式', custom: (inst) => openFormulaDialog(inst) },
   insertvideo: { icon: 'video', title: '视频', dlg: 'insertvideo' },

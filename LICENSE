@@ -28,4 +28,7 @@ SOFTWARE.
  - mermaid (MIT) — diagram rendering (license text: third-party/mermaid/LICENSE)
  - KaTeX (MIT) — formula rendering (license text: third-party/katex/LICENSE)
  - highlight.js (BSD-3-Clause) — code syntax highlighting (license text: third-party/highlight/LICENSE)
+ - Apache ECharts 6.1.0, trimmed build (Apache-2.0) — chart engine, global name RyECharts (license text: third-party/echarts/LICENSE, notice: third-party/echarts/NOTICE)
+ - @viz-js/viz 3.32.0 (MIT; embeds Graphviz 16.1.3, EPL-1.0) — DOT diagrams (license text: third-party/textdiagram/VIZ-LICENSE.txt)
+ - flowchart.js (MIT) — flowchart syntax; Raphael (MIT) — its SVG backend; pako (MIT AND Zlib) — deflate for PlantUML encoding (license texts: third-party/textdiagram/*-LICENSE.txt)
  Runtime dependencies @tiptap/* (MIT) are resolved via npm install and bundled into dist by the build.

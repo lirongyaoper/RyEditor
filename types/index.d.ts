@@ -88,6 +88,40 @@ export interface BookmarkMeta {
   desc?: string;
   icon?: string;
 }
+/** 数据图表(正文节点 ryChart 保存的 ChartSpec) */
+export interface ChartSeries {
+  name: string;
+  values: number[];
+}
+export type ChartType = 'line' | 'area' | 'bar' | 'hbar' | 'scatter' | 'pie' | 'donut' | 'radar' | 'funnel' | 'gauge';
+export interface ChartSpec {
+  v: 1;
+  type: ChartType;
+  title: string;
+  subtitle: string;
+  theme: 'blue' | 'teal' | 'orange' | 'violet' | 'rose' | 'slate' | 'rainbow';
+  height: number;
+  categories: string[];
+  series: ChartSeries[];
+  showLegend: boolean;
+  showLabels: boolean;
+  showGrid: boolean;
+  smooth: boolean;
+  stack: boolean;
+  unit: string;
+  min: number;
+  max: number;
+  preset: string;
+}
+/** 文本绘图块(ryTextDiagram)保存的源码契约 */
+export interface TextDiagramSpec {
+  v: 1;
+  lang: 'mermaid' | 'plantuml' | 'flowchart' | 'graphviz';
+  source: string;
+  engine: 'dot' | 'neato' | 'fdp' | 'circo' | 'twopi';
+  height: number;
+  title: string;
+}
 /** 服务端适配器:全部方法可选,按宿主能力实现 */
 export interface EditorAdapter {
   name?: string;
@@ -235,6 +269,12 @@ export interface EditorOptions {
   review?: boolean | ReviewOptions;
   /** 多人实时协作(按需:用到才加载协作分块 dist/chunks/collab-yjs.js,约 130KB)。建议经 RyEditor.createCollab() 建实例 */
   collab?: boolean | CollabOptions;
+  /** 文本绘图配置。PlantUML 要靠一个渲染服务(Kroki 兼容,如 'https://kroki.io/plantuml/svg' 或站内的 '/plantuml');
+   *  不配置时正文里的 PlantUML 块不外发、只显示源码——没有默认的公共服务(源码发给谁由站点决定) */
+  textDiagram?: { plantumlServer?: string };
+  /** 数据图表配置。engineUrl:图表引擎地址,默认随包的 third-party/echarts/echarts.ry.min.js(ECharts 裁剪版,全局名 RyECharts);
+   *  一般不用配;给标准 UMD 版 ECharts 的地址也认 */
+  chart?: { engineUrl?: string };
 }
 
 export interface ReviewOptions {
@@ -492,6 +532,9 @@ declare global {
       langNames?: Record<string, string> | null;
       lang?: string;
       theme?: EditorTheme;
+      /** 不配置 plantumlServer 时 PlantUML 块不外发、只显示源码 */
+      textDiagram?: { plantumlServer?: string };
+      chart?: { engineUrl?: string };
     };
     /** 宿主页面注入:附件模块的根相对地址(如 '/attachment')。注入后编辑器自动用 RyPHP 适配器 */
     RY_EDITOR_SERVER?: string;
@@ -501,6 +544,10 @@ declare global {
     RY_EDITOR_BASE?: string;
     /** 宿主页面注入:懒加载资源的缓存串(默认取编辑器 script 的 ?v=) */
     RY_EDITOR_ASSET_VER?: string;
+    /** PlantUML 渲染服务地址(Kroki 兼容)。前台渲染器用它;不配置 = 不外发、只显示源码(没有默认的公共服务) */
+    RY_TEXT_DIAGRAM_PLANTUML_SERVER?: string;
+    /** 图表引擎地址,覆写随包的 third-party/echarts/echarts.ry.min.js(编辑器与前台渲染器都认) */
+    RY_CHART_ENGINE_URL?: string;
     /** 懒加载脚本的超时(毫秒,0 = 不设超时) */
     RY_EDITOR_ASSET_TIMEOUT_MS?: number;
     /** 宿主单独指定 KaTeX / highlight.js 的资源目录 */

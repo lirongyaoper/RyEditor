@@ -1,5 +1,5 @@
-import { t as c, h as s, T as a, bs as ot, af as C, bp as $, bt as it, bn as B, bu as rt, bv as st } from "./index-CMyfWOeg.js";
-const Y = 6e4, j = /* @__PURE__ */ new Set();
+import { t as c, h as s, T as a, b$ as ot, ag as C, bY as K, c0 as it, bu as B, c1 as rt, c2 as st } from "./index-B_EllKBv.js";
+const X = 6e4, j = /* @__PURE__ */ new Set();
 function ct() {
   Array.from(j).forEach((l) => {
     try {
@@ -44,7 +44,7 @@ function dt(l, h, S) {
   const y = l.options.doc || document, P = e.state.selection;
   let o = { from: P.from, to: P.to };
   const f = o.to > o.from ? e.state.doc.textBetween(o.from, o.to, `
-`) : "", v = S || {}, N = ({ transaction: t, appendedTransactions: i }) => {
+`) : "", w = S || {}, N = ({ transaction: t, appendedTransactions: i }) => {
     if (!t || !t.docChanged) return;
     const r = [t.mapping].concat((i || []).map((d) => d.mapping));
     for (const d of r) {
@@ -55,25 +55,25 @@ function dt(l, h, S) {
     o.from = Math.max(0, Math.min(o.from, n)), o.to = Math.max(o.from, Math.min(o.to, n));
   };
   e.on("transaction", N);
-  const q = s("div", { class: "ry-ai-inline-presets", role: "group", "aria-label": a("改写方式") }), w = s("input", { type: "text", class: "ry-input ry-ai-inline-instr", placeholder: a("自定义要求,如:改成三点总结"), "aria-label": a("自定义改写要求") }), W = s("button", { type: "button", class: "ry-btn ry-btn-primary" }, a("生成")), b = s("div", { class: "ry-ai-inline-status", "aria-live": "polite" }), _ = s("div", { class: "ry-ai-inline-view" }), M = s("div", { class: "ry-ai-inline-acts" }), Z = s("button", { type: "button", class: "ry-btn", onclick: () => {
+  const q = s("div", { class: "ry-ai-inline-presets", role: "group", "aria-label": a("改写方式") }), v = s("input", { type: "text", class: "ry-input ry-ai-inline-instr", placeholder: a("自定义要求,如:改成三点总结"), "aria-label": a("自定义改写要求") }), W = s("button", { type: "button", class: "ry-btn ry-btn-primary" }, a("生成")), b = s("div", { class: "ry-ai-inline-status", "aria-live": "polite" }), _ = s("div", { class: "ry-ai-inline-view" }), M = s("div", { class: "ry-ai-inline-acts" }), Z = s("button", { type: "button", class: "ry-btn", onclick: () => {
     O = !0, m && m.abort();
-  } }, a("停止")), tt = s("button", { type: "button", class: "ry-btn", onclick: () => k(F) }, a("重试")), G = s("button", { type: "button", class: "ry-btn", onclick: () => I() }, a("取消")), U = s("button", { type: "button", class: "ry-btn ry-btn-primary", onclick: () => Q("replace") }, a("替换原文")), et = s("button", { type: "button", class: "ry-btn", onclick: () => Q("below") }, a("插入下方")), u = s(
+  } }, a("停止")), tt = s("button", { type: "button", class: "ry-btn", onclick: () => k(Y) }, a("重试")), G = s("button", { type: "button", class: "ry-btn", onclick: () => I() }, a("取消")), U = s("button", { type: "button", class: "ry-btn ry-btn-primary", onclick: () => J("replace") }, a("替换原文")), et = s("button", { type: "button", class: "ry-btn", onclick: () => J("below") }, a("插入下方")), u = s(
     "div",
     { class: "ry-ai-inline", role: "dialog", "aria-label": a("AI 改写") },
     s("div", { class: "ry-ai-inline-head" }, s("strong", null, a("AI 改写")), f ? s("span", { class: "ry-ai-inline-len" }, c("{n} 字", { n: f.length })) : null),
     q,
-    s("div", { class: "ry-ai-inline-cmd" }, w, W),
+    s("div", { class: "ry-ai-inline-cmd" }, v, W),
     b,
     _,
     M
   );
   u.style.visibility = "hidden", ot(u, l), (y.body || y.documentElement).appendChild(u), u.addEventListener("mousedown", (t) => {
-    t.target !== w && t.preventDefault();
+    t.target !== v && t.preventDefault();
   });
-  let p = "", F = "", m = null, x = 0, H = !1, T = !1, A = 0, O = !1;
+  let p = "", Y = "", m = null, x = 0, H = !1, T = !1, A = 0, O = !1;
   const R = (t) => {
     M.textContent = "", t ? M.appendChild(Z) : p ? M.append(U, et, tt, G) : M.appendChild(G);
-  }, J = () => {
+  }, F = () => {
     if (A = 0, T) return;
     if (!p) {
       _.textContent = "";
@@ -82,16 +82,16 @@ function dt(l, h, S) {
     const t = rt(f, p);
     _.innerHTML = st(t.ops), C(b, "textContent", c("已收到 {n} 字(新增 {added} / 删除 {removed})", { n: p.length, added: t.added, removed: t.removed }));
   }, nt = () => {
-    A || (A = setTimeout(J, 80));
+    A || (A = setTimeout(F, 80));
   };
   async function k(t) {
     const i = String(t || "").trim();
     if (!i || m || T) return !1;
-    F = i, p = "", H = !1, R(!0), C(b, "textContent", a("生成中…")), $(c("AI 改写生成中"));
+    Y = i, p = "", H = !1, R(!0), C(b, "textContent", a("生成中…")), K(c("AI 改写生成中"));
     const r = () => {
       clearTimeout(x), x = setTimeout(() => {
         H = !0, m && m.abort();
-      }, Y);
+      }, X);
     };
     try {
       m = new AbortController(), r();
@@ -108,17 +108,17 @@ function dt(l, h, S) {
       clearTimeout(x), n.name !== "AbortError" ? (C(b, "textContent", c("请求失败:{message}", { message: n.message })), p = "") : H ? C(b, "textContent", a("请求超时:60 秒没有收到任何内容,请稍后重试")) : p || C(b, "textContent", a("已停止"));
     } finally {
       if (clearTimeout(x), m = null, O = !1, T) return;
-      if (J(), R(!1), p) {
+      if (F(), R(!1), p) {
         try {
           U.focus({ preventScroll: !0 });
         } catch {
         }
-        $(c("AI 改写完成"));
+        K(c("AI 改写完成"));
       }
     }
     return !0;
   }
-  function Q(t) {
+  function J(t) {
     if (!p || !e.isEditable) {
       e.isEditable || B(c("当前内容为只读,不能插入"), "error");
       return;
@@ -133,7 +133,7 @@ function dt(l, h, S) {
         n.sameParent(d) && n.parent.inlineContent && (e.chain().focus().insertContentAt(o, i).run(), r = !0);
       }
       if (!r) {
-        const n = t === "below" ? o.to : o.from, d = e.state.doc.resolve(Math.min(n, e.state.doc.content.size)), E = d.depth ? d.after(d.depth) : n, g = i.split(/\r?\n/).map((X) => ({ type: "paragraph", content: X ? [{ type: "text", text: X }] : [] }));
+        const n = t === "below" ? o.to : o.from, d = e.state.doc.resolve(Math.min(n, e.state.doc.content.size)), E = d.depth ? d.after(d.depth) : n, g = i.split(/\r?\n/).map((V) => ({ type: "paragraph", content: V ? [{ type: "text", text: V }] : [] }));
         e.chain().focus().insertContentAt(E, g).run(), r = !0;
       }
     } catch {
@@ -146,13 +146,13 @@ function dt(l, h, S) {
     B(t === "replace" ? c("已替换原文(可撤销)") : c("已插入到下方(可撤销)"), "success"), I(!0);
   }
   function I(t) {
-    if (!T && (T = !0, j.delete(K), clearTimeout(x), A && clearTimeout(A), m && m.abort(), y.removeEventListener("keydown", V, !0), e.off && e.off("transaction", N), window.removeEventListener("scroll", L, !0), window.removeEventListener("resize", L), u.remove(), !t))
+    if (!T && (T = !0, j.delete($), clearTimeout(x), A && clearTimeout(A), m && m.abort(), y.removeEventListener("keydown", Q, !0), e.off && e.off("transaction", N), window.removeEventListener("scroll", L, !0), window.removeEventListener("resize", L), u.remove(), !t))
       try {
         e.commands.focus();
       } catch {
       }
   }
-  function V(t) {
+  function Q(t) {
     if (t.key === "Escape" && !t.isComposing && (t.stopPropagation(), I()), t.key === "Tab") {
       const i = Array.from(u.querySelectorAll("button:not([disabled]), input")).filter((n) => n.offsetParent !== null);
       if (!i.length) return;
@@ -184,21 +184,21 @@ function dt(l, h, S) {
       B(c("请先选中要改写的内容"), "error");
       return;
     }
-    k(D("", w.value, f));
-  }), w.addEventListener("keydown", (t) => {
+    k(D("", v.value, f));
+  }), v.addEventListener("keydown", (t) => {
     t.key === "Enter" && !t.isComposing && (t.preventDefault(), W.click());
-  }), y.addEventListener("keydown", V, !0), window.addEventListener("scroll", L, !0), window.addEventListener("resize", L), R(!1), L(), $(f ? c("已打开 AI 改写,选区 {n} 字", { n: f.length }) : c("已打开 AI 改写")), v.preset || v.instruction)
-    v.instruction && (w.value = String(v.instruction)), k(D(v.preset, v.instruction, f));
+  }), y.addEventListener("keydown", Q, !0), window.addEventListener("scroll", L, !0), window.addEventListener("resize", L), R(!1), L(), K(f ? c("已打开 AI 改写,选区 {n} 字", { n: f.length }) : c("已打开 AI 改写")), w.preset || w.instruction)
+    w.instruction && (v.value = String(w.instruction)), k(D(w.preset, w.instruction, f));
   else if (!f) C(b, "textContent", a("先选中一段文字,再选一种改写方式"));
   else
     try {
-      w.focus({ preventScroll: !0 });
+      v.focus({ preventScroll: !0 });
     } catch {
     }
-  const K = { close: I, run: (t) => k(t), el: u };
-  return j.add(K), e.once && e.once("destroy", () => I(!0)), K;
+  const $ = { close: I, run: (t) => k(t), el: u };
+  return j.add($), e.once && e.once("destroy", () => I(!0)), $;
 }
-const ft = "ai-studio", lt = { PRESETS: z, buildPrompt: D, AI_IDLE_MS: Y };
+const ft = "ai-studio", lt = { PRESETS: z, buildPrompt: D, AI_IDLE_MS: X };
 {
   const l = typeof window < "u" ? window.RyEditor : null;
   l && l._internals && typeof l._internals == "object" && Object.assign(l._internals, lt);

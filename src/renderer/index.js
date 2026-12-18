@@ -24,6 +24,9 @@
  *   theme          light(默认)/ dark / auto(跟随系统)——前台渲染容器的设计令牌按它换值(样式表里的暗色是可选项)。
  *                  不配时不动页面:页面自己在 <html> 上标 data-ry-theme="dark" 的照页面的走。
  *                  深色界面下没指定配色的代码块用 one-dark、画板用暗色配色;正文的文字颜色沿用站点自己的(渲染器从不设)
+ *   textDiagram.plantumlServer  PlantUML 渲染服务地址(Kroki 兼容,如 'https://kroki.io/plantuml/svg')。
+ *                  默认不配置:正文里的 PlantUML 块不外发、只显示源码——源码要不要发给哪个服务由站点决定,不替站点默认外发
+ *   chart.engineUrl  图表引擎地址(默认随包的 third-party/echarts/echarts.ry.min.js;一般不用配)
  *   lang           界面语言('zh-CN' / 'en'…;不配看 <html lang="…">)。中文 = 原文;英文走语言包。
  *                  英文语言包不随本文件下发:页面自己先引 <script src="…/plugin/ry-editor/dist/locales/en-US.js"></script>
  *                  (不引时复制 / 换行这几句用内置小表,目录框等仍是中文)。编辑器的预览框调 render(el, { lang }) 按编辑器自己的语言出文案
@@ -39,7 +42,13 @@ import { codePipelineStage, codeThemeClass, codeThemeIsDark, normalizeCodeThemeI
 import { normalizeLegacyEditorDom } from '../contract/legacy.js';
 import { bindFoldsStage, bindTabsStage, revealTarget } from '../render-kernel/blocks.js';
 import { footnotePipelineStage } from '../render-kernel/footnotes.js';
-import { mermaidPipelineStage, initMermaidTheme, renderMermaidQueued, applyDiagramLayoutBox } from '../render-kernel/mermaid.js';
+import { mermaidPipelineStage, initMermaidTheme, renderMermaidQueued, applyDiagramLayoutBox, svgFromString } from '../render-kernel/mermaid.js';
+import { chartPipelineStage, rethemeChartBox, releaseChartBox } from '../render-kernel/chart.js';
+import { textDiagramPipelineStage, rethemeTextDiagramBox, releaseTextDiagramBox, relabelTextDiagramBox } from '../render-kernel/text-diagram.js';
+import { usesECharts } from '../charts/core.js';
+import { buildEChartsOption } from '../charts/option.js';
+import { mountChartSvg } from '../charts/svg-render.js';
+import { renderTextDiagram } from '../textdiagram/runtime.js';
 
 /* 对外报的版本(RyContentRender.version):日期码写成带横线的样子,与 1.x 一致 */
 const VERSION_TEXT = displayVersion(RENDERER_VERSION);
@@ -531,6 +540,117 @@ const VERSION_TEXT = displayVersion(RENDERER_VERSION);
         var q = mermaidReady || []; mermaidReady = null;
         q.forEach(function (cb) { cb(err); });
     }
+
+    /* ---------- 数据图表:引擎懒加载(2026-12-18) ----------
+       引擎是随包的 third-party/echarts/echarts.ry.min.js(ECharts 裁剪版,全局名 RyECharts),正文里没有引擎类图表时一个字节都不取。
+       不借用页面上已有的 window.echarts:那份的版本不可控(站内统计页那份是 3.6.1,不认 label.show / itemStyle.color 这类扁平写法,
+       实测"显示数值标签"空转、面积图没有面积)。要换地址:RyContentRenderOptions.chart.engineUrl(标准 UMD 版也认) */
+    var chartEngine = null;
+    var chartReady = null;
+    function chartEngineSrc() {
+        var custom = (opts.chart && opts.chart.engineUrl) || window.RY_CHART_ENGINE_URL || "";
+        return String(custom).trim() || pkg("third-party/echarts/echarts.ry.min.js");
+    }
+    function loadedEngine(src) {
+        var own = window.RyECharts;
+        if (own && typeof own.init === "function") return own;
+        if (/\/third-party\/echarts\//.test(src)) return null;   /* 自带的那份一定挂在 RyECharts 上:没有就是没加载成 */
+        var host = window.echarts;                                   /* 宿主自己给的地址:标准 UMD 版挂在 window.echarts */
+        return host && typeof host.init === "function" ? host : null;
+    }
+    function ensureECharts(cb) {
+        if (chartEngine) { cb(null); return; }
+        var src = chartEngineSrc();
+        var ready = loadedEngine(src);
+        if (ready) { chartEngine = ready; cb(null); return; }
+        if (chartReady) { chartReady.push(cb); return; }
+        chartReady = [cb];
+        loadScript(src, function () {   /* loadScript 成功、失败都回调:按引擎在不在来判 */
+            var q = chartReady || [];
+            chartReady = null;
+            if (!chartEngine) chartEngine = loadedEngine(src);
+            var err = chartEngine ? null : new Error("ECharts 加载失败");
+            for (var i = 0; i < q.length; i++) {
+                try { q[i](err); } catch (e) {}
+            }
+        });
+    }
+    function drawChart(el, spec, o) {
+        var theme = o && o.theme === "dark" ? "dark" : "light";
+        /* 雷达 / 漏斗 / 仪表盘不靠引擎,直接画 SVG */
+        if (!usesECharts(spec)) return mountChartSvg(el, spec, { theme: theme, tr: o && o.tr });
+        if (!chartEngine) return null;
+        var chart = chartEngine.init(el, null, { renderer: "canvas", devicePixelRatio: Math.max(1, Math.min(3, Number(window.devicePixelRatio) || 1)) });
+        chart.setOption(buildEChartsOption(spec, { theme: theme }), true);
+        return chart;
+    }
+    /* 画过图的盒子:换主题时整页重画(页面上只会有一个渲染器实例),离开文档后回收实例与监听(每次 render 之前清一遍) */
+    var liveChartBoxes = [];
+    var liveTdBoxes = [];
+    function sweepDetached(list, release) {
+        for (var i = list.length - 1; i >= 0; i--) {
+            if (!list[i].isConnected) { release(list[i]); list.splice(i, 1); }
+        }
+    }
+    function sweepRendered() {
+        sweepDetached(liveChartBoxes, releaseChartBox);
+        sweepDetached(liveTdBoxes, releaseTextDiagramBox);
+    }
+    var chartEnv = {
+        ensureECharts: ensureECharts,
+        usesECharts: usesECharts,
+        draw: drawChart,
+        theme: function () { return isDarkNow() ? "dark" : "light"; },
+        tr: tr,
+        onMount: function (box) { liveChartBoxes.push(box); }
+    };
+    var tdEnv = {
+        render: function (el, spec, o) { return renderTextRuntime(el, spec, o); },
+        theme: function () { return isDarkNow() ? "dark" : "light"; },
+        /* 只认站点配置的服务;不传 = 没配置 = 不外发(运行时也不回落到公共服务) */
+        plantumlServer: (opts.textDiagram && opts.textDiagram.plantumlServer) || window.RY_TEXT_DIAGRAM_PLANTUML_SERVER || "",
+        tr: tr,
+        onMount: function (box) { liveTdBoxes.push(box); }
+    };
+
+    /* ---------- 文本绘图:Mermaid / PlantUML / Flowchart / Graphviz(2026-12-18) ---------- */
+    function ensureTextRuntime(check, file, label) {
+        return new Promise(function (resolve, reject) {
+            if (check()) { resolve(); return; }
+            loadScript(pkg("third-party/textdiagram/" + file), function () {
+                if (check()) resolve(); else reject(new Error(label + " 加载失败"));
+            });
+        });
+    }
+    function renderTextMermaid(el, source, o) {
+        return new Promise(function (resolve, reject) {
+            ensureMermaid(function () {
+                renderMermaidQueued(window, source, {
+                    theme: o && o.theme === "dark" ? "dark" : "light", idPrefix: "rytd",
+                    layoutReady: !!window.RyDiagramLayout, layoutInitKept: false, layout: window.RyDiagramLayout || null,
+                    timeoutMs: 30000, emptyMessage: "mermaid 渲染结果为空"
+                }).then(function (r) {
+                    var svg = svgFromString(r.svgText);
+                    if (!svg) throw new Error("mermaid 渲染结果为空");
+                    el.textContent = "";
+                    svg.style.maxWidth = "100%"; svg.style.height = "auto"; svg.setAttribute("aria-hidden", "true");
+                    el.appendChild(svg);
+                    resolve({ type: "mermaid", resize: function () {}, dispose: function () { el.textContent = ""; } });
+                }).catch(reject);
+            });
+        });
+    }
+    /* 前台只认配置好的服务:这里不传 allowPublic,工作室里点过的"使用公共渲染服务"对访客不生效 */
+    function renderTextRuntime(el, spec, o) {
+        return renderTextDiagram(el, spec, {
+            window: window, theme: o && o.theme, plantumlServer: o && o.plantumlServer,
+            ensureRaphael: function () { return ensureTextRuntime(function () { return !!window.Raphael; }, "raphael.min.js", "Raphael"); },
+            ensureFlowchart: function () { return ensureTextRuntime(function () { return !!(window.flowchart && window.flowchart.parse); }, "flowchart.min.js", "Flowchart"); },
+            ensureViz: function () { return ensureTextRuntime(function () { return !!(window.Viz && window.Viz.instance); }, "viz-global.js", "Graphviz"); },
+            ensurePako: function () { return ensureTextRuntime(function () { return !!(window.pako && window.pako.deflate); }, "pako.min.js", "PlantUML 编码器"); },
+            renderMermaid: renderTextMermaid
+        });
+    }
     /* 降级展示的源码框(换语言时 relabelAll 也用它) */
     function mermaidFallbackHtml(src) {
         return tr('<div class="ry-mermaid-fallback">🖼 画板源码:<pre>{src}</pre></div>', { src: src.replace(/[<>&]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]; }) });
@@ -566,10 +686,26 @@ const VERSION_TEXT = displayVersion(RENDERER_VERSION);
             if (pre && pre.tagName === "PRE" && classOf(pre).indexOf("ry-mermaid") !== -1) drawMermaid(box, pre.textContent || "");
         });
     }
-    /* 换主题 / 系统深浅变了:代码块与画板按新主题重画(令牌是即时的,这两样要自己动手) */
+    /* 换主题:数据图表与文本绘图按新配色重画(2026-12-18 审阅补——此前只有代码块和画板重画,深色页面上图表留着浅色文字与网格)。
+       已经是降级态(没有图)的盒子不动 */
+    function rethemeCharts() {
+        var boxes = document.querySelectorAll(".ry-chart-box");
+        for (var n = 0; n < boxes.length; n++) {
+            if (boxes[n].__ryChart) rethemeChartBox(boxes[n], chartEnv);
+        }
+    }
+    function rethemeTextDiagrams() {
+        var boxes = document.querySelectorAll(".ry-text-diagram-box");
+        for (var n = 0; n < boxes.length; n++) {
+            if (boxes[n].__ryTextDiagram) rethemeTextDiagramBox(boxes[n], tdEnv);
+        }
+    }
+    /* 换主题 / 系统深浅变了:代码块、画板、数据图表与文本绘图按新主题重画(令牌是即时的,这几样要自己动手) */
     function rethemeAll() {
         rethemeCode();
         rethemeMermaid();
+        rethemeCharts();
+        rethemeTextDiagrams();
     }
     try {
         if (window.matchMedia) {
@@ -697,6 +833,22 @@ const VERSION_TEXT = displayVersion(RENDERER_VERSION);
                 setText(mb, 'innerHTML', mermaidFallbackHtml(mb.__ryMermaidSrc));
             }
         }
+        /* 数据图表 / 文本绘图:降级说明、坏数据提示(画着的图里只有画布,没有要换的文字) */
+        var chartBoxes = document.querySelectorAll(".ry-chart-box");
+        for (n = 0; n < chartBoxes.length; n++) {
+            var cbox = chartBoxes[n];
+            if (typeof cbox.__ryChartNote === "string") {
+                var cn = cbox.querySelector(".ry-chart-fallback-note");
+                if (cn) setText(cn, 'textContent', tr(cbox.__ryChartNote));
+            } else if (cbox.hasAttribute("data-ry-note")) {
+                setText(cbox, 'textContent', tr(cbox.getAttribute("data-ry-note")));
+            }
+        }
+        var tdBoxes = document.querySelectorAll(".ry-text-diagram-box");
+        for (n = 0; n < tdBoxes.length; n++) {
+            if (tdBoxes[n].hasAttribute("data-ry-note")) setText(tdBoxes[n], 'textContent', tr(tdBoxes[n].getAttribute("data-ry-note")));
+            else relabelTextDiagramBox(tdBoxes[n], tr);
+        }
     }
 
     /* ---------- 主入口 ---------- */
@@ -731,6 +883,8 @@ const VERSION_TEXT = displayVersion(RENDERER_VERSION);
         /* 旧版 lry-* 内容契约兼容:先把旧类名 / 属性换成新契约名,再走渲染阶段 */
         normalizeLegacyEditorDom(root, { includeRoot: true });
         root.classList.add("ry-rendered");
+        /* 容器可能被页面脚本整个换过:先把已经离开文档的图表盒回收(实例、尺寸监听) */
+        sweepRendered();
         if (THEME_SET) document.documentElement.setAttribute("data-ry-theme", THEME);   /* 令牌在 :root 一级,主题也得写到那一级;没配主题就不动页面上自己标的 */
         /* 统一走 render-kernel 的阶段管线(2026-12-15,阶段 5/6):目录 / 公式 / 代码块 / 画板 / 脚注 /
            折叠与选项卡绑定全部由共享节点视图接力;渲染器只保留加载器、主题与文案适配 */
@@ -748,6 +902,8 @@ const VERSION_TEXT = displayVersion(RENDERER_VERSION);
                     draw: drawMermaid
                 }, function () { next(); });
             },
+            function (r, env, next) { chartPipelineStage(r, chartEnv, function () { next(); }); },
+            function (r, env, next) { textDiagramPipelineStage(r, tdEnv, function () { next(); }); },
             function (r, env, next) { renderMath(r, function () { next(); }); }
         ], {
             tr: tr,

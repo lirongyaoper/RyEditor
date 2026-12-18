@@ -31,6 +31,8 @@ const CHUNKS = {
   'diagram-studio': { global: 'RyChunk_diagram_studio', label: '画板编辑器' },
   'diagram-assets': { global: 'RyChunk_diagram_assets', label: '画板素材库' },
   'diagram-draw': { global: 'RyChunk_diagram_draw', label: '画笔与矢量绘图' },
+  'chart-studio': { global: 'RyChunk_chart_studio', label: '图表工作室' },
+  'text-diagram-studio': { global: 'RyChunk_text_diagram_studio', label: '文本绘图' },
   'review-studio': { global: 'RyChunk_review_studio', label: '审阅侧栏' },
   'ai-studio': { global: 'RyChunk_ai_studio', label: 'AI 改写' },
   'collab-yjs': { global: 'RyChunk_collab_yjs', label: '协作' }
@@ -40,6 +42,8 @@ const LABELS = {
   'diagram-studio': () => t('画板编辑器'),
   'diagram-assets': () => t('画板素材库'),
   'diagram-draw': () => t('画笔与矢量绘图'),
+  'chart-studio': () => t('图表工作室'),
+  'text-diagram-studio': () => t('文本绘图'),
   'review-studio': () => t('审阅侧栏'),
   'ai-studio': () => t('AI 改写'),
   'collab-yjs': () => t('协作')
@@ -51,6 +55,8 @@ function fromEsm(name) {
     case 'diagram-studio': return import('../chunks/diagram-studio.js');
     case 'diagram-assets': return import('../chunks/diagram-assets.js');
     case 'diagram-draw': return import('../chunks/diagram-draw.js');
+    case 'chart-studio': return import('../chunks/chart-studio.js');
+    case 'text-diagram-studio': return import('../chunks/text-diagram-studio.js');
     case 'review-studio': return import('../chunks/review-studio.js');
     case 'ai-studio': return import('../chunks/ai-studio.js');
     case 'collab-yjs': return import('../chunks/collab-yjs.js');

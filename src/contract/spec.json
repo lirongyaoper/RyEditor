@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "editorVersion": "2.1.0",
+  "editorVersion": "2.2.0",
   "toc": {
     "className": "ry-toc",
     "title": "目录",
@@ -388,6 +388,12 @@
       ],
       "diagram": [
         "ry-mermaid"
+      ],
+      "chart": [
+        "ry-chart"
+      ],
+      "textDiagram": [
+        "ry-text-diagram"
       ],
       "fold": [
         "ry-fold",

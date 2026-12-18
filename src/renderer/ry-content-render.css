@@ -408,12 +408,94 @@ kbd {
 /* 画板 */
 .ry-rendered .ry-mermaid-box { margin: 10px 0; padding: 14px; background: var(--rye-c-fbfcfe); border: 1px solid var(--rye-c-e3e9f2); border-radius: 8px; overflow-x: auto; text-align: center; }
 .ry-rendered .ry-mermaid-box svg { max-width: 100%; height: auto; }
+
+/* ---------- 数据图表(2026-12-18) ---------- */
+.ry-chart-box {
+    margin: 14px 0;
+    border: 1px solid var(--rye-c-dfe3ea);
+    border-radius: 10px;
+    background: var(--rye-c-ffffff);
+    overflow: hidden;
+}
+.ry-chart-canvas { width: 100%; min-width: 0; }
+.ry-chart-canvas > svg.ry-chart-svg { display: block; width: 100%; height: 100%; }
+.ry-chart-box-fallback,
+.ry-chart-box-error { padding: 12px; }
+.ry-chart-fallback-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    color: var(--rye-c-232a36);
+}
+.ry-chart-fallback-head span { font-size: 12px; color: var(--rye-c-6b7280); }
+.ry-chart-fallback table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+.ry-chart-fallback th,
+.ry-chart-fallback td {
+    padding: 6px 9px;
+    border: 1px solid var(--rye-c-dfe3ea);
+    text-align: left;
+    white-space: nowrap;
+}
+.ry-chart-fallback th { background: var(--rye-c-f5f7fa); font-weight: 600; }
+.ry-chart-box-error { color: var(--rye-c-6b7280); font-size: 13px; }
+
+/* ---------- 文本绘图(2026-12-18) ---------- */
+.ry-text-diagram-box {
+    margin: 14px 0;
+    border: 1px solid var(--rye-c-dfe3ea);
+    border-radius: 10px;
+    background: var(--rye-c-ffffff);
+    overflow: hidden;
+}
+.ry-text-diagram-host {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    box-sizing: border-box;
+    overflow: auto;
+}
+.ry-text-diagram-host > svg,
+.ry-text-diagram-host > img { display: block; max-width: 100%; height: auto; }
+.ry-text-diagram-fallback,
+.ry-text-diagram-error { padding: 12px; }
+.ry-text-diagram-fallback-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    color: var(--rye-c-232a36);
+}
+.ry-text-diagram-fallback-head span { color: var(--rye-c-6b7280); font-size: 12px; }
+.ry-text-diagram-fallback pre {
+    margin: 0;
+    padding: 10px;
+    border-radius: 6px;
+    background: var(--rye-c-f5f7fa);
+    color: var(--rye-c-333a46);
+    font: 12px/1.55 Consolas, Monaco, monospace;
+    overflow: auto;
+    white-space: pre-wrap;
+}
+.ry-text-diagram-error { color: var(--rye-c-6b7280); font-size: 13px; }
 .ry-mermaid-fallback { font-size: 12px; color: var(--rye-c-8a919c); text-align: left; }
 /* 深色前台(2026-12-18):画板上没指定颜色的文字、连线文字、雷达图标签换成浅色(默认色是深色,深色画布上看不见;与编辑器样式同一条规则) */
 [data-ry-theme="dark"] g.ry-item div[data-ry-text-default] { color: var(--rye-text) !important; }
 [data-ry-theme="dark"] g.ry-item text.ry-item-label { fill: var(--rye-text); }
 [data-ry-theme="dark"] svg .ry-radar-label { fill: var(--rye-text); }
 [data-ry-theme="dark"] svg .ry-radar-legend { fill: var(--rye-text-muted); }
+/* Graphviz 与 PlantUML 出来的是"白底黑字"的成品图,没法像 Mermaid / Flowchart 那样换配色:
+   深色界面下把整张图反相、再把色相转回来(白底变深底、黑字变浅字,填充色基本保持原来的色系)。
+   图上带 data-ry-td-invert 标记(src/textdiagram/runtime.js 打的) */
+[data-ry-theme="dark"] [data-ry-td-invert] { filter: invert(0.9) hue-rotate(180deg); }
 .ry-mermaid-fallback pre { margin: 6px 0 0; white-space: pre-wrap; }
 
 /* 折叠块 */

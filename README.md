@@ -1,6 +1,6 @@
 # RyEditor
 
-**RyEditor** 是一款**所见即所得的富文本编辑器** —— 开源、多文稿、Tiptap 内核、语雀式体验、**零后端假设**。与 [荣耀历程](https://lirongyaoper.com) 站内编辑器是**同一份源码**(npm 包名 `ry-editor`,当前 2.0.0)。
+**RyEditor** 是一款**所见即所得的富文本编辑器** —— 开源、多文稿、Tiptap 内核、语雀式体验、**零后端假设**。与 [荣耀历程](https://lirongyaoper.com) 站内编辑器是**同一份源码**(npm 包名 `ry-editor`,当前 2.2.0)。
 
 > ### 在线演示:[https://lrybk.com](https://lrybk.com)
 >
@@ -8,12 +8,13 @@
 
 **为什么选 RyEditor**
 
-- **真正的所见即所得**:标题、加粗、列表、引用、分栏、折叠块、选项卡就是最终排版;表格合并、LaTeX 公式、mermaid 画板、可视化自由画板(素材库 / 鱼骨图 / 画笔 / 矢量绘图)、代码高亮在编辑区实时定稿 —— 不用写标记语言,也不用「编辑 → 预览」来回切换
-- **语雀式块一应俱全**:折叠块、多栏布局、选项卡、任务列表、状态胶囊、文件卡、书签卡、脚注、高亮块、`[TOC]` 目录、37 项行柄菜单、57 张斜杠卡片
+- **真正的所见即所得**:标题、加粗、列表、引用、分栏、折叠块、选项卡就是最终排版;表格合并、LaTeX 公式、mermaid 画板、可视化自由画板(素材库 30 套 / 鱼骨图 / 画笔 / 矢量绘图)、数据图表、文本绘图(Graphviz / Flowchart / PlantUML)、代码高亮在编辑区实时定稿 —— 不用写标记语言,也不用「编辑 → 预览」来回切换
+- **语雀式块一应俱全**:折叠块、多栏布局、选项卡、任务列表、状态胶囊、文件卡、书签卡、脚注、高亮块、`[TOC]` 目录、39 项行柄菜单、8 组 72 张斜杠卡片
 - **2.0 新能力**:修订 + 批注 + 版本对比、内联 AI 改写、AI 面板、多人协作、浅色 / 深色主题、中英文界面、插件体系、结构化 JSON 读写
+- **2.2 新能力**:数据图表工作室(十种图表、22 套模板、随包引擎)、文本绘图(Mermaid / Graphviz / Flowchart / PlantUML,PlantUML 默认不外发)、画板素材库扩到 30 套、鱼头可换形状
 - **零后端即可跑**:默认 memory 适配器,一段 `<script>` 嵌入任意页面;接真实后端只需替换一个 adapter(书签抓取、AI、分片上传都走同一层)
 - **编辑器里看到的 = 发布后的**:随包的前台渲染器 `dist/ry-renderer.js` 与编辑器同源构建,展示页不加载编辑器也有完整效果
-- **现代工程基线**:按需分块(画板 / 审阅 / AI / 协作 / 英文包首次用到才下载)、WCAG A/AA 无障碍审计、ESM 产物、TypeScript 类型声明
+- **现代工程基线**:按需分块(画板 / 图表 / 文本绘图 / 审阅 / AI / 协作 / 英文包首次用到才下载)、WCAG A/AA 无障碍审计、ESM 产物、TypeScript 类型声明
 
 > **从 1.x 升级**:2.0 是大版本——编辑器整体改名(`lry-editor` → `ry-editor`:包名、产物文件名、全局对象、界面类名、存库正文的契约类名),另有按需分块、前台渲染器随包等结构变化。**存量内容不用迁移**(旧名字的内容读入时自动升级),需要改的接入代码见文末「从 1.x 升级到 2.0」;完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -84,8 +85,8 @@ node demo/_serve.mjs        # → http://localhost:8123/demo/
 - **Markdown 双向分栏**:左侧源码(每行「+」行柄)/ 右侧所见即所得,防抖互转、编辑不抢焦点、退出零损失;支持直接导入 `.md` / `.markdown` 文件;源码栏里 `Tab` / `Shift+Tab` 整行缩进,`Ctrl/⌘ + B / I / K` 加粗 / 斜体 / 成链接
 - **画板**:mermaid 流程图 / 思维导图 / 时序 / 甘特 / UML,编辑器内实时渲染
 - **可视化自由画板**:流程图 / 思维导图 / UML 类图可直接拖拽编辑,支持多选、框选、文字 / 图形 / 连线 / 贴纸 / 图片、右键菜单、复制粘贴、缩放与 PNG / SVG 导出;布局随图源保存,编辑与发布共用同一布局层(2.1 起:)
-  - **素材库**:鱼骨图(对策型 / 问题型 / 原因型)、雷达图(5 / 6 / 12 维)、UML 8 种(时序 / 类 / 对象 / 包 / 组件 / 状态 / 活动 / 用例),插入后自成一组
-  - **鱼骨图**:骨头默认直线,整图可切成曲线;点一下选整图 → 再点选这根大骨 → 再点选单个元素;主轴上的 ⊕ 加大骨、骨头上的 ⊕ 加小骨(整图自动重排,主轴不够长会加长),整图换配色 / 重新排布
+  - **素材库**(2.2 起共 30 套):鱼骨图(对策型 / 问题型 / 原因型)、雷达图(5 / 6 / 12 维)、UML 8 种(时序 / 类 / 对象 / 包 / 组件 / 状态 / 活动 / 用例),流程图 / 架构图 / 路线图 / 产品里程碑各 4 套,插入后自成一组
+  - **鱼骨图**:骨头默认直线,整图可切成曲线;点一下选整图 → 再点选这根大骨 → 再点选单个元素;主轴上的 ⊕ 加大骨、骨头上的 ⊕ 加小骨(整图自动重排,主轴不够长会加长),整图换配色 / 重新排布;2.2 起鱼头可在椭圆 / 三角形 / 菱形 / 六边形 / 圆角矩形 / 矩形之间切换,通用形状多了三角形
   - **画笔与矢量绘图**:铅笔 / 马克笔 / 橡皮(粗细、颜色),矢量曲线 / 直线 / 箭头 / 矩形 / 椭圆 / 菱形
   - **多选批量样式与组合**:框选后一次改线形 / 线型 / 粗细 / 颜色 / 填充 / 字号(一步撤销);组合 / 解除组合;连线可直线可曲线(老的连接线写法不变)
   - **雷达图**:语义元素,顶点可拖、可填数,带维度 / 系列编辑面板
@@ -100,8 +101,8 @@ node demo/_serve.mjs        # → http://localhost:8123/demo/
 - **专注模式 `F8` / 打字机模式 `F9`**:淡化当前块以外的内容 / 光标行保持在视口中部(工具栏「专注」菜单)
 - **历史版本**:自动保留最近 5 份本地快照(内容变化 ≥ 200 字或距上一版 ≥ 10 分钟记一版),状态栏可预览 / 恢复 / 删除
 - **预告下一行**:文末是代码块、表格、画板时,下方常显一行待写行(行首「+」),点一下接着写;代码块随时出得来(空行回车 / `Esc` / `↓`)
-- **行柄「+」菜单**:37 项行操作(H1-H6 / 高亮 / 引用 / 列表 / 任务 / 代码 / 折叠 / 选项卡 / 书签卡 / 脚注 / 画板 / 公式 / 块移动…)
-- **斜杠面板**:空行 `/` 或全角 `／` 唤起,6 组 57 张卡片(含「日期时间」「ISO 日期」「AI 改写」),支持 `←/→/Tab` 键盘切分组与最近常用快捷条
+- **行柄「+」菜单**:39 项行操作(H1-H6 / 高亮 / 引用 / 列表 / 任务 / 代码 / 折叠 / 选项卡 / 书签卡 / 脚注 / 画板 / 图表 / 文本绘图 / 公式 / 块移动…)
+- **斜杠面板**:空行 `/` 或全角 `／` 唤起,8 组 72 张卡片(含「数据图表」9 张、「文本绘图」4 张、「日期时间」「ISO 日期」「AI 改写」),支持 `←/→/Tab` 键盘切分组与最近常用快捷条
 - **上下文工具条**:光标落在链接、高亮块(四色切色)、状态胶囊(五态切换)内 / 选中图片、书签卡、公式 / 进入表格、选项卡、脚注时,浮现对应操作条;表格列宽可拖拽
 - **划词工具条**:选中文本即在选区上方浮现格式条,支持「复制选中内容」「块类型转换」下拉、「AI 改写」与「AI 助手」直达
 - **丝滑输入与自动排版**:空行智能 Placeholder、选中文字成对符号智能包裹(`` ` ``/`(`/（/`[`/【/`"`/“/「/《)、语雀快捷输入(`:::info`/`:::fold`/`:::tabs`/`->` 箭头)、盘古中英文自动加空格与智能中文标点规范、大纲当前章节联动高亮
@@ -115,6 +116,13 @@ node demo/_serve.mjs        # → http://localhost:8123/demo/
 - **本次写作统计**:点状态栏字数,统计面板多了「本次新写 N 字」「本次用时」
 - **可见性标记可视化**(`contentMarks: true`,默认关):`[hide]…[/hide]`、`[login]…[/login]`、`[points=N]…[/points]` 这类标记,编辑器里画成「回复后可见 / 登录后可见 / N 积分解锁」徽标;标记怎么解析由宿主系统决定,编辑器只负责显示、不改正文
 
+### 数据图表与文本绘图(2.2)
+
+- **图表工作室**(按需分块 `chart-studio`):工具栏「图表」/ 斜杠面板「数据图表」/ 行柄菜单插入;22 套中文业务模板、十种图表(折线、面积、柱形、条形、散点、饼、环形、雷达、漏斗、仪表盘)、7 套配色与图例 / 数值标签 / 网格 / 平滑 / 堆叠开关;数据表里回车跳到下一行,从 Excel / WPS 复制一片单元格粘进去就是整表替换,仪表盘只填一个数;选中后双击或按回车再编辑,可导出 PNG。存库是 ChartSpec JSON(数据 + 样式开关),不存 canvas 与函数;前台随包渲染器出图,换主题跟着重画,引擎加载失败时显示数据表。Markdown 用 ```ry-chart 围栏往返
+- **文本绘图**(按需分块 `text-diagram-studio`):一块写一种源码——Mermaid、Graphviz(DOT,本地 WebAssembly 渲染不联网)、Flowchart(flowchart.js)、PlantUML;16 套模板、实时预览、源码框 Tab 缩进、导出 SVG。Markdown 用 ```plantuml / ```flowchart / ```graphviz(或 dot / gv)围栏往返
+- **PlantUML 默认不外发**:浏览器里画不了 PlantUML,要把源码交给一个渲染服务。本包不预设任何服务——没配置时正文里的 PlantUML 块只显示源码,一个请求都不发;编辑器的工作室里可以点「使用公共渲染服务 kroki.io」临时出图(明确告知源码会发给谁)。要长期可用由接入方配置:`create({ textDiagram: { plantumlServer: 'https://…/plantuml/svg' } })`、前台 `RyContentRenderOptions.textDiagram.plantumlServer` 或 `window.RY_TEXT_DIAGRAM_PLANTUML_SERVER`(http(s) 或站内 `/` 开头的地址都认)
+- **图表引擎随包自带**:`third-party/echarts/echarts.ry.min.js`(Apache ECharts 6.1.0 裁剪版,约 566KB,全局名 `RyECharts`,不占用页面的 `window.echarts`),正文里出现图表才加载;要换地址 `create({ chart: { engineUrl } })` / `RyContentRenderOptions.chart.engineUrl`
+
 ### 审阅、AI 与协作(2.0)
 
 - **修订 + 批注 + 版本对比**(`create({ review })` 开启):开着修订时改动记成建议(打字 `<ins>`、删除留原处 `<del>`),侧栏逐条 / 一键接受拒绝;划词批注带回复 / 解决 / 删除,按文字锚点跨会话找回;版本对比是零依赖的块级 + 词级差异。**存库永远是定稿**——`getContent` / 表单域 / `getJSON` 里都没有修订壳
@@ -124,19 +132,19 @@ node demo/_serve.mjs        # → http://localhost:8123/demo/
 
 ### 现代基线(2.0)
 
-- **按需分块**:主包 `dist/ry-editor.js`(约 1080KB)只留打开编辑器就一定要的部分;画板可视化编辑器(`diagram-studio` 137KB)、素材库(`diagram-assets` 31KB,鱼骨图 / 雷达图 / UML 模板与鱼骨图的骨架操作)、画笔与矢量绘图(`diagram-draw` 23KB)、审阅侧栏(`review-studio`)、内联 AI 改写(`ai-studio`)、多人协作(`collab-yjs` 131KB,Yjs 只在这里)、英文语言包,都是**第一次用到才下载、只下一次**
+- **按需分块**:主包 `dist/ry-editor.js`(约 1115KB)只留打开编辑器就一定要的部分;画板可视化编辑器(`diagram-studio` 135KB)、素材库(`diagram-assets` 51KB,30 套模板与鱼骨图的骨架操作)、画笔与矢量绘图(`diagram-draw` 23KB)、图表工作室(`chart-studio` 48KB)、文本绘图(`text-diagram-studio` 29KB)、审阅侧栏(`review-studio`)、内联 AI 改写(`ai-studio`)、多人协作(`collab-yjs` 131KB,Yjs 只在这里)、英文语言包,都是**第一次用到才下载、只下一次**
 - **浅色 / 深色主题**:`create({ theme: 'light' | 'dark' | 'auto' })`、`inst.setTheme()`;全部颜色走设计令牌 `--rye-*`,给外部皮肤 / 插件用;代码块与画板随主题重画
-- **中文 / 英文界面**:界面默认中文,`create({ locale: 'en-US' })` / `inst.setLocale()` 切换英文(词典 1100 余条,单独打成 `dist/locales/en-US.js`,用到才加载);`registerLocale()` 可登记自己的语言
+- **中文 / 英文界面**:界面默认中文,`create({ locale: 'en-US' })` / `inst.setLocale()` 切换英文(词典 1400 余条,单独打成 `dist/locales/en-US.js`,用到才加载);`registerLocale()` 可登记自己的语言
 - **插件体系**:`RyEditor.use(plugin)` 登记全局插件,或 `create({ plugins })` 只给某个实例;插件可以带 Tiptap 扩展(`extensions`)、界面装配(`mount`,返回清理函数)、工具栏按钮(`commands` / `toolbar`)、斜杠条目(`slash`)。内置能力也拆成了标准插件,`create({ disablePlugins: [...] })` 可按名字关掉
 - **结构化读写**:HTML 之外的第二条轨——`inst.getJSON()` / `inst.setJSON()` / `inst.getContractMeta()`(文档 JSON、契约版本、用到了哪些块)
 - **类型声明**:`types/index.d.ts`(创建选项、实例接口、适配器、插件、审阅 / 协作接口、全局对象)
 - **ESM 产物**:`dist/esm/`,给用打包器(npm 引入)的接入方;按需分块是真正的动态 `import()`
 - **无障碍**:工具栏 `role=toolbar` + 方向键漫游,菜单 / 对话框的角色与焦点陷阱,编辑区的读屏名字与播报区;站内回归以 axe-core(WCAG 2.0 / 2.1 A + AA)审计浅色 / 深色 / 审阅侧栏(开源版的浏览器套件里装了 axe-core 也会跑;WCAG 2.5.3「可见文字要在读屏名字里」2026-12-16 已修干净,十来种界面状态都是硬断言,见 CHANGELOG)
 - **前台渲染器随包**:`dist/ry-renderer.js` / `.css`,与编辑器同源构建,展示页不需要加载编辑器(见下文「前台渲染」)
-- **工具栏**:全量预设 93 个按钮(另有两个「列表样式」小箭头);PC 全显,移动端多行自适应 +「更多」
+- **工具栏**:全量预设 95 个按钮(另有两个「列表样式」小箭头);PC 全显,移动端多行自适应 +「更多」
 - 自动保存、格式刷、查找替换浮动条、全屏、导出(Markdown / 网页 / Word / 纯文本);对话框与工具栏带 `role` / `aria-*`,可键盘操作
 
-> 留言 / 评论场景请看 **[lite 简约版](#lite-简约版用于留言评论等)**:纯文字排版、462KB 单文件,API 与 full 版同形。版本变更见 [CHANGELOG.md](CHANGELOG.md)。
+> 留言 / 评论场景请看 **[lite 简约版](#lite-简约版用于留言评论等)**:纯文字排版、464KB 单文件,API 与 full 版同形。版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 接入真实后端(适配器)
 
@@ -204,7 +212,7 @@ RyEditor.use(plugin) / RyEditor.unuse(name) / RyEditor.listPlugins()
 RyEditor.setLocale('en-US') / RyEditor.registerLocale(lang, pack) / RyEditor.locales()
 ```
 
-`create()` 的其余选项:`adapter`(仅本实例使用的适配器,优先于全局)、`plugins` / `disablePlugins`(插件体系)、`review`(审阅)、`collab`(协作)、`theme`(`'light'` / `'dark'` / `'auto'`)、`locale`、`dropFiles: false`(关闭视频 / 音频 / 附件的拖入与粘贴上传,默认开)、`autoTypeset: { emptyParas, trimSpaces, mergeBlank, paste }`(自动排版的默认项;`paste: true` 时粘贴后自动应用)、`pasteOptions: false`(关闭粘贴选项浮条,默认开;只读实例不出)、`tsvTable: false`(关闭「制表符文本 → 表格」,默认开)——这两项只有 full 版有;`compressImage: false`(关闭上传前的本地图片压缩,full 与 lite 都生效)或 `compressImage: { minBytes: 2097152, maxSide: 2560, quality: 0.86 }`;`contentMarks: true`(把 `[hide]` / `[login]` / `[points=N]` 可见性标记画成徽标,纯视图、不改正文,默认关)。
+`create()` 的其余选项:`adapter`(仅本实例使用的适配器,优先于全局)、`plugins` / `disablePlugins`(插件体系)、`review`(审阅)、`collab`(协作)、`textDiagram: { plantumlServer }`(文本绘图:PlantUML 渲染服务,不配 = 不外发)、`chart: { engineUrl }`(图表引擎地址,默认随包的那份)、`theme`(`'light'` / `'dark'` / `'auto'`)、`locale`、`dropFiles: false`(关闭视频 / 音频 / 附件的拖入与粘贴上传,默认开)、`autoTypeset: { emptyParas, trimSpaces, mergeBlank, paste }`(自动排版的默认项;`paste: true` 时粘贴后自动应用)、`pasteOptions: false`(关闭粘贴选项浮条,默认开;只读实例不出)、`tsvTable: false`(关闭「制表符文本 → 表格」,默认开)——这两项只有 full 版有;`compressImage: false`(关闭上传前的本地图片压缩,full 与 lite 都生效)或 `compressImage: { minBytes: 2097152, maxSide: 2560, quality: 0.86 }`;`contentMarks: true`(把 `[hide]` / `[login]` / `[points=N]` 可见性标记画成徽标,纯视图、不改正文,默认关)。
 >
 > **页面默认项**:不方便逐个传参的页面(例如编辑器由服务端模板统一输出),可以在引入实例前声明 `window.RY_EDITOR_DEFAULTS = { contentMarks: true }`,本页之后创建的实例都以它为默认;逐次 `create()` 传入的配置优先。
 
@@ -218,6 +226,10 @@ RyEditor.setLocale('en-US') / RyEditor.registerLocale(lang, pack) / RyEditor.loc
 
 ```html
 <pre class="ry-mermaid">graph TD; A-->B</pre>          <!-- 画板:源码即内容 -->
+<pre class="ry-chart" title="可选的标题">{"v":1,"type":"bar","title":"…","categories":[…],"series":[…]}</pre>
+                                                       <!-- 数据图表(2.2):ChartSpec JSON,纯数据 -->
+<pre class="ry-text-diagram" title="可选的标题">{"v":1,"lang":"graphviz","source":"digraph G { A -> B; }","engine":"dot",…}</pre>
+                                                       <!-- 文本绘图(2.2):语言 + 源码 -->
 <div class="ry-fold"><div class="ry-fold-head">…</div>
      <div class="ry-fold-body">…</div></div>              <!-- 折叠 -->
 <div class="ry-cols ry-cols-2"><div class="ry-col">…    <!-- 分栏 -->
@@ -238,6 +250,8 @@ RyEditor.setLocale('en-US') / RyEditor.registerLocale(lang, pack) / RyEditor.loc
 ```
 
 > 可视化画板的节点坐标与自由元素保存在图源末尾的 `%% ry-layout v1` 注释块中;Mermaid 会忽略它,普通 Markdown 工具仍按自动布局展示。发布端可用 `dist/ry-diagram-layout.js` 还原编辑器中的摆放。
+>
+> **数据图表 / 文本绘图块里是 JSON,不是文字**:服务端做白名单过滤时放行 `pre` 上的 `ry-chart` / `ry-text-diagram` 类与 `title` 属性即可,内容是转义过的 JSON 文本。取"正文纯文本"的场合(自动摘要、搜索索引、字数)建议先把这两类块去掉——否则文章开头是一张图表时,摘要里露出一段 JSON。接入方后端的 class 白名单须同时认 `ry-*` 与旧名字 `lry-*`(2.0 起的约定)。
 
 > 服务端做 HTML 白名单过滤时,须放行 `td/th` 上的 `colspan` / `rowspan` / `width` / `style` 与 `a[name]`(页内锚点)——否则合并单元格保存后被拆开、列宽与单元格背景色丢失、锚点失效。代码块的 `title` 属性与 `ry-code-wrap` 类、选项卡 / 书签卡 / 脚注的 `ry-*` 类与 `sup` 也都要放行。**从 1.x 升级的系统**:过渡期库里新旧两套类名并存(保存一次后才是新名字),白名单两套都要放行。
 
@@ -256,7 +270,7 @@ RyEditor.setLocale('en-US') / RyEditor.registerLocale(lang, pack) / RyEditor.loc
 </script>
 ```
 
-渲染器同样从包根加载 highlight.js / KaTeX / mermaid / 布局层,包根按它自己的 `<script src>` 推断(也可用 `window.RY_EDITOR_BASE` 覆写)。编辑器的预览框用的就是它。
+渲染器同样从包根加载 highlight.js / KaTeX / mermaid / 布局层;数据图表的引擎(`third-party/echarts/`)与文本绘图的 Graphviz / flowchart.js / pako 也是正文里出现对应内容块时才从包根按需加载;PlantUML 块默认不外发,要出图配 `window.RyContentRenderOptions = { textDiagram: { plantumlServer: 'https://…' } }`。包根按它自己的 `<script src>` 推断(也可用 `window.RY_EDITOR_BASE` 覆写)。编辑器的预览框用的就是它。
 
 ## npm / 打包器接入
 
@@ -274,7 +288,7 @@ const inst = create({ mount: '#editor', textarea: 'content', theme: 'auto' });
 
 ## lite 简约版(用于留言/评论等)
 
-面向**留言板、文章评论、帖子回复**等轻量输入场景的独立构建:`dist/ry-editor-lite.js`(**462KB / gzip 150KB**,full 版约 1080KB),全局对象 `window.RyEditorLite`,与 full 版 **API 完全同形**(页面脚本零学习成本)。
+面向**留言板、文章评论、帖子回复**等轻量输入场景的独立构建:`dist/ry-editor-lite.js`(**464KB / gzip 150KB**,full 版约 1115KB),全局对象 `window.RyEditorLite`,与 full 版 **API 完全同形**(页面脚本零学习成本)。
 
 - **纯文字排版**:加粗 / 斜体 / 下划线 / 删除线 / 行内代码 · 链接(Ctrl+K,默认新窗口打开)/ 取消链接 · 引用 / 有序 / 无序列表 · 待办清单 · Unicode 表情 · 清除格式
 - **划词工具条**(6 钮):选中文本即在选区上方浮现格式条
@@ -309,7 +323,9 @@ const inst = create({ mount: '#editor', textarea: 'content', theme: 'auto' });
 │   ├── adapters.js #   服务端适配层:memoryAdapter / createUrlAdapter / createRyphpAdapter
 │   ├── contract/   #   存库契约的单一事实源(rules.js + 生成的 spec.json + 旧名字兼容层)
 │   ├── core/       #   插件体系、按需分块、主包与分块共用的模块
-│   ├── chunks/     #   按需分块的入口:diagram-studio / diagram-assets / diagram-draw / review-studio / ai-studio / collab-yjs
+│   ├── chunks/     #   按需分块的入口:diagram-studio / diagram-assets / diagram-draw / chart-studio / text-diagram-studio / review-studio / ai-studio / collab-yjs
+│   ├── charts/     #   数据图表:ChartSpec 契约、图表工作室、SVG 渲染器(雷达 / 漏斗 / 仪表盘)、ECharts 配置生成
+│   ├── textdiagram/#   文本绘图:TextDiagramSpec 契约、工作室、四种引擎的渲染调度
 │   ├── review/     #   修订、批注、差异算法
 │   ├── collab/     #   多人协作接入层(Yjs + BroadcastChannel)
 │   ├── i18n/       #   界面语言(中文为键 + 英文词典)
@@ -319,10 +335,12 @@ const inst = create({ mount: '#editor', textarea: 'content', theme: 'auto' });
 ├── dist/           # 构建产物:ry-editor.js / .css、ry-editor-lite.*、ry-renderer.*、ry-diagram-layout.js
 │                   #   chunks/(按需分块)locales/(语言包)esm/(给打包器的 ESM 产物)
 ├── types/          # TypeScript 类型声明
-├── third-party/    # 运行时懒加载:showdown(本包自维护的 2.1.0-lry.2,源码与改动说明在 showdown/)/ mermaid / katex(均为 MIT)+ highlight(代码高亮,BSD-3)
+├── third-party/    # 运行时懒加载:showdown(本包自维护的 2.1.0-lry.2,源码与改动说明在 showdown/)/ mermaid / katex(均为 MIT)/ highlight(BSD-3)
+│                   #   echarts/(Apache ECharts 6.1.0 裁剪版,Apache-2.0)textdiagram/(@viz-js/viz·Graphviz、flowchart.js、Raphael、pako)
 ├── scripts/        # 构建脚本:build-all.mjs 一条命令构建全部产物,release.mjs 发版打包
 ├── demo/           # 零后端演示页(index.html 全功能 / lite.html 简约版)
-├── test/           # os-test.mjs + os-test-v2.cjs(jsdom)/ os-browser.mjs(真实 Chromium);lib/ fixtures/ golden/ 是它们的辅助模块与数据
+├── scripts/        #   build-echarts.mjs 重建裁剪版图表引擎(要联网;平时不用跑)
+├── test/           # os-test.mjs + os-test-v2.cjs + run-v33 / v34 / v35(jsdom)/ os-browser*.mjs + browser-v33 / v34 / v35(真实 Chromium);lib/ fixtures/ golden/ 是它们的辅助模块与数据
 └── docs/           # 适配器约定、项目介绍
 ```
 
@@ -369,7 +387,7 @@ npm run test:browser   # 真实浏览器回归(需本机 Chromium:读 CHROME_PAT
 
 ## 许可与署名
 
-- MIT。内嵌运行时库:showdown(本包自维护的 2.1.0-lry.2,基于上游 2.1.0,改动见 `third-party/showdown/PATCHES.md`)/ mermaid / KaTeX 为 MIT,highlight.js 为 BSD-3-Clause;许可证见 `third-party/showdown/upstream/LICENSE`、`third-party/mermaid/LICENSE`、`third-party/katex/LICENSE`、`third-party/highlight/LICENSE`,三方清单见 [LICENSE](LICENSE)。
+- MIT。内嵌运行时库:showdown(本包自维护的 2.1.0-lry.2,基于上游 2.1.0,改动见 `third-party/showdown/PATCHES.md`)/ mermaid / KaTeX / flowchart.js / Raphael / pako / @viz-js/viz 为 MIT,highlight.js 为 BSD-3-Clause,Apache ECharts 为 Apache-2.0(其内嵌的 Graphviz 为 EPL-1.0);许可证见各自目录下的 LICENSE / *-LICENSE 文件,三方清单见 [LICENSE](LICENSE)。
 - **重要**:如果你在与你相关的项目中使用该富文本插件,请你务必与我来信(contact@lirongyaoper.com)表示简单的感谢,以鼓励我继续本项目的更新及优化。
 
 ---

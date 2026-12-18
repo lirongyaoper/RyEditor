@@ -1,5 +1,53 @@
 # Changelog
 
+## 2.2.0(2026-12-18)
+
+与站内编辑器同步(同一份源码)。2.2 新增**数据图表**与**文本绘图**两类内容块,并把画板素材库扩到 30 套。**没有破坏性变化**:此前存的内容照常显示和编辑;新增的两类块是新的 `pre` 契约(见文末「存库格式」),接入方后端的 class 白名单需要同时放行 `ry-chart` 与 `ry-text-diagram`(本包 2.0 起的约定是 `(?:lry|ry)-` 两套前缀都认)。
+
+### 新增:数据图表(图表工作室)
+
+- 工具栏「图表」、斜杠面板「数据图表」分组、行柄菜单都能插入;选中正文里的图表后出专属上下文条,双击或按回车再次编辑。工作室按需加载(分块 `chart-studio`),不进主包。
+- **22 套可直接改数据的中文业务模板**(趋势 / 对比 / 占比 / 分析 / 转化与监控),带分类与搜索;**十种图表**:折线、面积、柱形、条形、散点、饼、环形、雷达、漏斗、仪表盘;7 套配色;图例 / 数值标签 / 网格 / 平滑 / 堆叠开关;改标题、副标题、数值后缀、高度。
+- 数据表:回车跳到下一行同一列(最后一行回车 = 加一行);从 Excel / WPS 复制一片单元格,点「分类」第一格粘贴 = 整表替换(认得出"第一行系列名、第一列分类名"的版式);仪表盘只有一个数,给"指标名称 + 数值"一行。
+- 正文存的是 **ChartSpec JSON**(分类、系列、数值与样式开关),不存 canvas、脚本或 ECharts 的函数;前台用随包渲染器出图,主题切换时跟着重画;引擎取不到时显示数据表。
+- Markdown 用 <code>```ry-chart</code> 围栏往返。
+
+### 新增:文本绘图
+
+- 工具栏「文本绘图」、斜杠面板、行柄菜单插入;一块里写一种源码:**Mermaid / PlantUML / Flowchart(flowchart.js)/ Graphviz(DOT)**;左侧是每种 4 套、共 16 套模板;源码框里 Tab / Shift+Tab 缩进;可导出 SVG。按需加载(分块 `text-diagram-studio` 与各自的引擎脚本)。
+- 存库是 **TextDiagramSpec JSON**(语言、源码、Graphviz 布局引擎、高度、标题);Mermaid 复用随包引擎,Flowchart 按需加载 Raphael + flowchart.js,Graphviz 按需加载本地 WebAssembly(约 1.3MB,不联网)。
+- **PlantUML 默认不外发**:浏览器里画不了 PlantUML,要把源码交给一个渲染服务(Kroki 兼容)。本包**不预设任何服务**——没配置时正文里的 PlantUML 块显示"说明 + 源码",一个请求都不发;编辑器的工作室里可以点「使用公共渲染服务 kroki.io」临时出图(明确告知源码会发给谁,只对当次页面有效)。要长期可用,由接入方配置自己的服务:`create({ textDiagram: { plantumlServer: 'https://…/plantuml/svg' } })`(编辑器)、`RyContentRenderOptions.textDiagram.plantumlServer` 或 `window.RY_TEXT_DIAGRAM_PLANTUML_SERVER`(前台),http(s) 或站内 `/` 开头的地址都认。
+- Markdown:<code>```plantuml</code> / <code>```flowchart</code> / <code>```graphviz</code>(或 <code>dot</code> / <code>gv</code>)围栏导入成文本绘图块;导出时按原语言写回围栏。
+
+### 新增:画板
+
+- 素材库 14 → **30 套**:新增流程图 4 套、架构图 4 套、路线图 4 套、产品里程碑 4 套,全部由原生文字 / 图形和可编辑矢量连接线组成,可拆组、改字、换色。
+- 通用形状新增**三角形**;鱼骨图工具条多了「鱼头」,可在椭圆、三角形、菱形、六边形、圆角矩形、矩形之间切换;整图换配色时鱼头同步换色。
+
+### 修复(相对 2.1.0 的开发过程,发布前审阅查出)
+
+- 图表引擎改为**随包自带**(`third-party/echarts/`,Apache ECharts 6.1.0 裁剪版,全局名 `RyECharts`,不占用页面的 `window.echarts`):此前借用宿主页面已有的 ECharts,版本不可控——遇到老版本时"显示数值标签"等开关会被悄悄忽略、面积图没有面积;开源包里没有这份引擎时图表一律退化成数据表。
+- 前台换主题(`setTheme` / 跟随系统)时数据图表与文本绘图跟着重画;图表盒离开文档后回收实例与尺寸监听。
+- 图表工作室的数据表在内容较多时被压到只剩表头(纵向弹性容器把横向可滚动的那一层压没了)。
+- 文本绘图里的 Mermaid 图被拉满预览宽度、放大好几倍;手机上雷达 / 漏斗 / 仪表盘的字被缩到看不清。
+- 切换绘图格式时已经写好的源码被模板盖掉。
+- 没填标题的图表 / 文本绘图块,存库的 `title` 属性里写了界面语言生成的标签(英文界面存出来就是英文)。
+- 雷达 / 漏斗 / 仪表盘是无障碍的"图片"(带标题、类型、数据系列的名称),说明文字与表头跟界面语言走。
+
+### 存库格式(2.2 新增)
+
+- 数据图表:`<pre class="ry-chart" title="可选的标题">ChartSpec JSON</pre>`。
+- 文本绘图:`<pre class="ry-text-diagram" title="可选的标题">TextDiagramSpec JSON</pre>`。
+- 画板布局块里的图形多了 `f: 'triangle'` 一种形状;老版渲染器不认这个形状(鱼头会缺),2.1.0 存的三角形鱼头同样如此。
+
+### 第三方与体积
+
+新增按需加载的三方库(许可原文都在各自目录):Apache ECharts 6.1.0 裁剪版(Apache-2.0,约 566KB,`third-party/echarts/`)、@viz-js/viz 3.32.0(MIT,内嵌 Graphviz 16.1.3,EPL-1.0)、flowchart.js 1.18.1(MIT)、Raphael 2.3.0(MIT)、pako 2.1.0(MIT AND Zlib),后四个在 `third-party/textdiagram/`。安装包因此比 2.1.0 大约 2.1MB;这些文件只在正文里出现对应内容块时才加载,不用图表 / 文本绘图的页面一个字节都不取。
+
+### 新增配置
+
+- `create({ textDiagram: { plantumlServer } })`、`create({ chart: { engineUrl } })`;前台 `RyContentRenderOptions.textDiagram.plantumlServer`、`RyContentRenderOptions.chart.engineUrl`;页面全局 `window.RY_TEXT_DIAGRAM_PLANTUML_SERVER`、`window.RY_CHART_ENGINE_URL`。
+
 ## 2.1.0(2026-12-18)
 
 与站内编辑器同步(同一份源码)。2.1 是画板增强版。**没有破坏性变化**:2.0.0 存的内容照常显示和编辑,新增的都是布局块里的可选字段(见文末「存库格式」)。

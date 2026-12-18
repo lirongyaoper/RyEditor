@@ -1,4 +1,4 @@
-import { h as m, p as tt, d as C, t as x, c as et, V as rt, I as X, B as ot, y as F, Z as _ } from "./index-CMyfWOeg.js";
+import { h as m, p as tt, d as C, t as x, c as et, V as rt, I as X, B as ot, z as F, _ } from "./index-B_EllKBv.js";
 const u = (t) => Math.round(t * 100) / 100, I = (t, e, r) => Math.max(e, Math.min(r, t));
 function nt(t, e, r) {
   const o = r[0] - e[0], d = r[1] - e[1];
@@ -181,8 +181,8 @@ function st(t, e, r, o) {
   if (r.forEach((y) => {
     const a = y[0] - t[0], h = y[1] - t[1], p = a * d + h * n, w = a * a + h * h - p * p / s;
     if (w > i) return;
-    const f = Math.sqrt(Math.max(0, i - w) / s), M = p / s, k = Math.max(0, M - f), z = Math.min(1, M + f);
-    z >= k && l.push([k, z]);
+    const f = Math.sqrt(Math.max(0, i - w) / s), M = p / s, k = Math.max(0, M - f), R = Math.min(1, M + f);
+    R >= k && l.push([k, R]);
   }), !l.length) return l;
   l.sort((y, a) => y[0] - a[0]);
   const c = [l[0].slice()];
@@ -389,7 +389,7 @@ function Dt(t, e, r) {
     t && t.svg && t.focus();
   } }), o;
 }
-function R(t, e, r) {
+function z(t, e, r) {
   e && (t.layout.items = t.layout.items || [], t.layout.items.push(e), t.repaintItems(), t.commitLayout(r, { norender: !0 }), t.refresh());
 }
 function E(t) {
@@ -408,7 +408,7 @@ function ht(t, e) {
       if (r.draft !== n) return;
       E(t);
       const s = F(t.layout.items || []);
-      R(t, V(n.points, { id: s, color: o.color, sw: o.sw, mode: o.mode }), o.mode === "marker" ? "马克笔" : "铅笔");
+      z(t, V(n.points, { id: s, color: o.color, sw: o.sw, mode: o.mode }), o.mode === "marker" ? "马克笔" : "铅笔");
     },
     cancel: () => {
       r.draft === n && (E(t), t.refresh());
@@ -430,7 +430,7 @@ function b(t, e) {
     fill: e.closed ? e.fill : "none",
     closed: e.closed
   });
-  R(t, o, "矢量曲线");
+  z(t, o, "矢量曲线");
 }
 const v = (t) => {
   const e = t.stage && t.stage.ownerDocument, r = e && e.activeElement;
@@ -542,7 +542,7 @@ function yt(t, e) {
         sw: o.sw,
         fill: o.fill
       });
-      R(t, i, "矢量绘图");
+      z(t, i, "矢量绘图");
     },
     cancel: () => {
       r.draft === n && (E(t), t.refresh());

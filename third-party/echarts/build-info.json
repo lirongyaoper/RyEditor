@@ -1,0 +1,21 @@
+{
+  "name": "echarts",
+  "version": "6.1.0",
+  "integrity": "sha512-q0yaFPggC9FUdsWH4blavRWFmxdrIodbkoKNAjJudAI6CA9gNPxHtV2RcZNEepZVlk4yvBYkOkbk6HIVpIyHZA==",
+  "built": "2026-12-18",
+  "bytes": 579769,
+  "sha256": "4035d4bc11aadae703e7d9006d7e26a6cc74d7e4a1bbfeafaddaa83f8f241f31",
+  "global": "RyECharts",
+  "includes": [
+    "LineChart",
+    "BarChart",
+    "PieChart",
+    "ScatterChart",
+    "GridComponent",
+    "TooltipComponent",
+    "LegendComponent",
+    "TitleComponent",
+    "CanvasRenderer"
+  ],
+  "_note": "由 scripts/build-echarts.mjs 生成;--check 按这里的 sha256 核对产物。换版本:改脚本里的 PIN(版本 + sha512)再重跑"
+}

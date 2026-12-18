@@ -24,7 +24,7 @@
  *                                       暗色 = 同一批调色板令牌换成另一套值;"跟随系统" = 系统是深色时用暗色那套。
  *                                       浅色也显式写了:深色页面里放一个浅色编辑器,不会被页面的主题带偏。
  * 站点本身没有暗色模式,所以编辑器默认固定浅色;暗色 / 跟随系统是可选项(create({ theme }) / inst.setTheme / RyContentRender.setTheme)。
- * 本文件 232 项调色板(其中 60 项带透明度)、21 项语义令牌。
+ * 本文件 236 项调色板(其中 64 项带透明度)、21 项语义令牌。
  */
 :root, [data-ry-theme="light"], [data-ry-theme="auto"] {
   --rye-c-000000-120: rgba(0, 0, 0, 0.12);
@@ -34,6 +34,9 @@
   --rye-c-000000-500: rgba(0, 0, 0, 0.5);
   --rye-c-0969da: #0969da;
   --rye-c-0a0e18-860: rgba(10, 14, 24, 0.86);
+  --rye-c-0a1432-080: rgba(10, 20, 50, 0.08);
+  --rye-c-0a1432-100: rgba(10, 20, 50, 0.1);
+  --rye-c-0a1432-120: rgba(10, 20, 50, 0.12);
   --rye-c-0a1432-250: rgba(10, 20, 50, 0.25);
   --rye-c-0e8c74: #0e8c74;
   --rye-c-0f1628-450: rgba(15, 22, 40, 0.45);
@@ -53,6 +56,7 @@
   --rye-c-1a66d6-070: rgba(26, 102, 214, 0.07);
   --rye-c-1a66d6-080: rgba(26, 102, 214, 0.08);
   --rye-c-1a66d6-100: rgba(26, 102, 214, 0.1);
+  --rye-c-1a66d6-120: rgba(26, 102, 214, 0.12);
   --rye-c-1a66d6-140: rgba(26, 102, 214, 0.14);
   --rye-c-1a66d6-160: rgba(26, 102, 214, 0.16);
   --rye-c-1a66d6-180: rgba(26, 102, 214, 0.18);
@@ -294,6 +298,9 @@
   --rye-c-000000-500: rgba(241, 241, 241, 0.5);
   --rye-c-0969da: #6aa6f5;
   --rye-c-0a0e18-860: rgba(145, 164, 209, 0.86);
+  --rye-c-0a1432-080: rgba(123, 150, 229, 0.08);
+  --rye-c-0a1432-100: rgba(123, 150, 229, 0.1);
+  --rye-c-0a1432-120: rgba(123, 150, 229, 0.12);
   --rye-c-0a1432-250: rgba(123, 150, 229, 0.25);
   --rye-c-0e8c74: #3fcfb0;
   --rye-c-0f1628-450: rgba(140, 161, 212, 0.45);
@@ -313,6 +320,7 @@
   --rye-c-1a66d6-070: rgba(91, 156, 246, 0.07);
   --rye-c-1a66d6-080: rgba(91, 156, 246, 0.08);
   --rye-c-1a66d6-100: rgba(91, 156, 246, 0.1);
+  --rye-c-1a66d6-120: rgba(91, 156, 246, 0.12);
   --rye-c-1a66d6-140: rgba(91, 156, 246, 0.14);
   --rye-c-1a66d6-160: rgba(91, 156, 246, 0.16);
   --rye-c-1a66d6-180: rgba(91, 156, 246, 0.18);
@@ -553,6 +561,9 @@
     --rye-c-000000-500: rgba(241, 241, 241, 0.5);
     --rye-c-0969da: #6aa6f5;
     --rye-c-0a0e18-860: rgba(145, 164, 209, 0.86);
+    --rye-c-0a1432-080: rgba(123, 150, 229, 0.08);
+    --rye-c-0a1432-100: rgba(123, 150, 229, 0.1);
+    --rye-c-0a1432-120: rgba(123, 150, 229, 0.12);
     --rye-c-0a1432-250: rgba(123, 150, 229, 0.25);
     --rye-c-0e8c74: #3fcfb0;
     --rye-c-0f1628-450: rgba(140, 161, 212, 0.45);
@@ -572,6 +583,7 @@
     --rye-c-1a66d6-070: rgba(91, 156, 246, 0.07);
     --rye-c-1a66d6-080: rgba(91, 156, 246, 0.08);
     --rye-c-1a66d6-100: rgba(91, 156, 246, 0.1);
+    --rye-c-1a66d6-120: rgba(91, 156, 246, 0.12);
     --rye-c-1a66d6-140: rgba(91, 156, 246, 0.14);
     --rye-c-1a66d6-160: rgba(91, 156, 246, 0.16);
     --rye-c-1a66d6-180: rgba(91, 156, 246, 0.18);
@@ -1201,12 +1213,94 @@ kbd {
 /* 画板 */
 .ry-rendered .ry-mermaid-box { margin: 10px 0; padding: 14px; background: var(--rye-c-fbfcfe); border: 1px solid var(--rye-c-e3e9f2); border-radius: 8px; overflow-x: auto; text-align: center; }
 .ry-rendered .ry-mermaid-box svg { max-width: 100%; height: auto; }
+
+/* ---------- 数据图表(2026-12-18) ---------- */
+.ry-chart-box {
+    margin: 14px 0;
+    border: 1px solid var(--rye-c-dfe3ea);
+    border-radius: 10px;
+    background: var(--rye-c-ffffff);
+    overflow: hidden;
+}
+.ry-chart-canvas { width: 100%; min-width: 0; }
+.ry-chart-canvas > svg.ry-chart-svg { display: block; width: 100%; height: 100%; }
+.ry-chart-box-fallback,
+.ry-chart-box-error { padding: 12px; }
+.ry-chart-fallback-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    color: var(--rye-c-232a36);
+}
+.ry-chart-fallback-head span { font-size: 12px; color: var(--rye-c-6b7280); }
+.ry-chart-fallback table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+.ry-chart-fallback th,
+.ry-chart-fallback td {
+    padding: 6px 9px;
+    border: 1px solid var(--rye-c-dfe3ea);
+    text-align: left;
+    white-space: nowrap;
+}
+.ry-chart-fallback th { background: var(--rye-c-f5f7fa); font-weight: 600; }
+.ry-chart-box-error { color: var(--rye-c-6b7280); font-size: 13px; }
+
+/* ---------- 文本绘图(2026-12-18) ---------- */
+.ry-text-diagram-box {
+    margin: 14px 0;
+    border: 1px solid var(--rye-c-dfe3ea);
+    border-radius: 10px;
+    background: var(--rye-c-ffffff);
+    overflow: hidden;
+}
+.ry-text-diagram-host {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    box-sizing: border-box;
+    overflow: auto;
+}
+.ry-text-diagram-host > svg,
+.ry-text-diagram-host > img { display: block; max-width: 100%; height: auto; }
+.ry-text-diagram-fallback,
+.ry-text-diagram-error { padding: 12px; }
+.ry-text-diagram-fallback-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    color: var(--rye-c-232a36);
+}
+.ry-text-diagram-fallback-head span { color: var(--rye-c-6b7280); font-size: 12px; }
+.ry-text-diagram-fallback pre {
+    margin: 0;
+    padding: 10px;
+    border-radius: 6px;
+    background: var(--rye-c-f5f7fa);
+    color: var(--rye-c-333a46);
+    font: 12px/1.55 Consolas, Monaco, monospace;
+    overflow: auto;
+    white-space: pre-wrap;
+}
+.ry-text-diagram-error { color: var(--rye-c-6b7280); font-size: 13px; }
 .ry-mermaid-fallback { font-size: 12px; color: var(--rye-c-8a919c); text-align: left; }
 /* 深色前台(2026-12-18):画板上没指定颜色的文字、连线文字、雷达图标签换成浅色(默认色是深色,深色画布上看不见;与编辑器样式同一条规则) */
 [data-ry-theme="dark"] g.ry-item div[data-ry-text-default] { color: var(--rye-text) !important; }
 [data-ry-theme="dark"] g.ry-item text.ry-item-label { fill: var(--rye-text); }
 [data-ry-theme="dark"] svg .ry-radar-label { fill: var(--rye-text); }
 [data-ry-theme="dark"] svg .ry-radar-legend { fill: var(--rye-text-muted); }
+/* Graphviz 与 PlantUML 出来的是"白底黑字"的成品图,没法像 Mermaid / Flowchart 那样换配色:
+   深色界面下把整张图反相、再把色相转回来(白底变深底、黑字变浅字,填充色基本保持原来的色系)。
+   图上带 data-ry-td-invert 标记(src/textdiagram/runtime.js 打的) */
+[data-ry-theme="dark"] [data-ry-td-invert] { filter: invert(0.9) hue-rotate(180deg); }
 .ry-mermaid-fallback pre { margin: 6px 0 0; white-space: pre-wrap; }
 
 /* 折叠块 */

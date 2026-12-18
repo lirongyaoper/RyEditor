@@ -19,6 +19,8 @@ import { t, T, asT, fmtDate } from '../i18n/index.js';
 import { paintTheme } from '../ui/theme.js';
 import { loadChunk, chunkErrorText } from '../core/chunk-loader.js';
 import { BLANK } from '../diagram/kind.js';
+import { openChartStudio, openChartStudioForType } from '../ui/chart-actions.js';
+import { openTextDiagramStudio, openTextDiagramForLang } from '../ui/text-diagram-actions.js';
 
 const MERMAID = {
   flow: BLANK.flow, /* 新画板默认空,不塞示例节点;写了图型的菜单项直接建成那种空画板 */
@@ -60,6 +62,7 @@ export function buildGroups(inst) {
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   };
   const mm = (src) => (ed) => insertDiagram(ed, src); /* 插入即聚焦画板 */
+  const chart = (type) => (_ed, inst) => openChartStudioForType(inst, type);
   const groups = [
     ['常用', [
       ...[1, 2, 3, 4, 5, 6].map((lv) => ({
@@ -73,6 +76,8 @@ export function buildGroups(inst) {
       { label: '任务列表', hint: '☑', alias: 'todo task checklist renwu daiban rw', run: (ed) => ed.chain().focus().toggleTaskList().run() },
       { label: '代码块', hint: '```', alias: 'code codeblock daima dm', run: codeBlock },
       { label: '表格', hint: '3×3', alias: 'table biaoge bg', run: (ed) => ed.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+      { label: '图表', hint: 'chart', alias: 'chart dashboards tubiao shuju zuotu', run: (_ed, inst) => openChartStudio(inst, { mode: 'insert' }) },
+      { label: '文本绘图', hint: 'diagram', alias: 'text diagram plantuml mermaid flowchart graphviz wenben huitu', run: (_ed, inst) => openTextDiagramStudio(inst, { mode: 'insert' }) },
       { label: '图片', hint: 'img', alias: 'image img tupian tp', run: TOOL('insertimage') },
       { label: '分割线', hint: '---', alias: 'hr divider line fengexian fgx', run: (ed) => ed.chain().focus().setHorizontalRule().run() },
       { label: '公式', hint: '$$', alias: 'formula math katex gongshi gs tex latex', run: formula('block') },
@@ -114,6 +119,23 @@ export function buildGroups(inst) {
       { label: '架构图', hint: 'mermaid', alias: 'architecture jiagoutu', run: mm(MERMAID.arch) },
       { label: '甘特图', hint: 'mermaid', alias: 'gantt gantetu', run: mm(MERMAID.gantt) },
       { label: '饼图', hint: 'mermaid', alias: 'pie bingtu chart', run: mm(MERMAID.pie) }
+    ]],
+    ['数据图表', [
+      { label: '图表工作台', hint: 'studio', alias: 'chart studio tubiao shuju kechenghua', run: (_ed, inst) => openChartStudio(inst, { mode: 'insert' }) },
+      { label: '柱状图', hint: 'bar', alias: 'bar column zhuzhuangtu zzt', run: chart('bar') },
+      { label: '折线图', hint: 'line', alias: 'line trend zhexiantu zxt', run: chart('line') },
+      { label: '面积图', hint: 'area', alias: 'area mianjitu mjt', run: chart('area') },
+      { label: '数据饼图', hint: 'pie', alias: 'chart pie shuju bingtu', run: chart('pie') },
+      { label: '环形图', hint: 'donut', alias: 'donut ring huanxingtu hxt', run: chart('donut') },
+      { label: '散点图', hint: 'scatter', alias: 'scatter sandiantu sdt', run: chart('scatter') },
+      { label: '雷达图', hint: 'radar', alias: 'radar leidatu ldt', run: chart('radar') },
+      { label: '仪表盘', hint: 'gauge', alias: 'gauge dashboard yibiaopan ybp', run: chart('gauge') }
+    ]],
+    ['文本绘图', [
+      { label: 'Mermaid · 文本绘图', hint: 'mermaid', alias: 'mermaid text diagram shi xu tu gantt', run: (_ed, inst) => openTextDiagramForLang(inst, 'mermaid') },
+      { label: 'PlantUML · 文本绘图', hint: 'plantuml', alias: 'plantuml uml sequence class component activity', run: (_ed, inst) => openTextDiagramForLang(inst, 'plantuml') },
+      { label: 'Flowchart · 文本绘图', hint: 'flowchart.js', alias: 'flowchart flow chart liuchengtu', run: (_ed, inst) => openTextDiagramForLang(inst, 'flowchart') },
+      { label: 'Graphviz · 文本绘图', hint: 'DOT', alias: 'graphviz dot gv graph wangluo yilai', run: (_ed, inst) => openTextDiagramForLang(inst, 'graphviz') }
     ]],
     ['小工具', [
       { label: '今日日期', hint: 'date', alias: 'date riqi', run: (ed) => ed.chain().focus().insertContent(day()).run() },

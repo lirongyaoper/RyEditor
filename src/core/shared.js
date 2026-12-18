@@ -29,6 +29,10 @@ import * as kind from '../diagram/kind.js';
 import * as miniIcons from '../diagram/mini-icons.js';
 import * as i18n from '../i18n/index.js';
 import * as uiTheme from '../ui/theme.js';
+import * as uiIcons from '../ui/icons.js';
+import * as chartCore from '../charts/core.js';
+import * as textDiagramCore from '../textdiagram/core.js';
+import * as mdBase from '../md/base.js';
 import * as adapters from '../adapters.js';
 import * as reviewTrack from '../review/track.js';
 import * as reviewComments from '../review/comments.js';
@@ -50,7 +54,7 @@ export const pmShared = { view: pmView, state: pmState, model: pmModel, transfor
 
 const NAMESPACES = {
   uiDom, uiEmoji, uiDialogs, mermaidLoader, svgMap, layoutCore, items, clipboard, diagramExport,
-  flowSyntax, mindSyntax, classSyntax, kind, miniIcons, i18n, uiTheme, adapters, reviewTrack, reviewComments, reviewDiff, chunkLoader
+  flowSyntax, mindSyntax, classSyntax, kind, miniIcons, i18n, uiTheme, uiIcons, chartCore, textDiagramCore, mdBase, adapters, reviewTrack, reviewComments, reviewDiff, chunkLoader
 };
 
 /** 挂到 RyEditor._shared 上的对象:名字 → 模块命名空间 */

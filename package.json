@@ -1,6 +1,6 @@
 {
   "name": "ry-editor",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "开源富文本编辑器(Tiptap 内核),与 lryper.com 站内编辑器同一份源码。所见即所得:版式即改即现、Markdown 双向分栏、可视化自由画板(mermaid)、LaTeX 公式、代码块编辑态语法高亮与十套配色、折叠块 / 分栏 / 选项卡 / 书签卡 / 脚注、多块选择与跨容器搬块、表格行列手柄、修订与批注、内联 AI 改写、多人协作接入(Yjs)、浅色 / 深色主题、中文 / 英文界面。画板编辑器、审阅侧栏、AI 改写、协作、英文语言包都是按需分块,用到才下载。零后端假设:上传 / AI / 书签信息全走适配器,默认内存适配器开箱即用。附 lite 留言版与前台内容渲染器。",
   "type": "module",
   "main": "dist/ry-editor.js",
@@ -56,8 +56,8 @@
     "watch:lite": "vite build --config vite.lite.config.js --watch",
     "build:locales": "node scripts/build-locales.mjs",
     "release": "node scripts/release.mjs",
-    "test": "node test/os-test.mjs && node test/os-test-v2.cjs",
-    "test:browser": "node test/os-browser.mjs && node test/os-browser-v2.cjs",
+    "test": "node test/os-test.mjs && node test/os-test-v2.cjs && node test/run-v33-chart-tests.cjs && node test/run-v34-diagram-enhance-tests.cjs && node test/run-v35-audit-tests.cjs",
+    "test:browser": "node test/os-browser.mjs && node test/os-browser-v2.cjs && node test/browser-v33-chart.cjs && node test/browser-v34-diagrams.cjs && node test/browser-v35-audit.cjs",
     "demo": "node demo/_serve.mjs"
   },
   "keywords": [

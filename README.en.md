@@ -1,6 +1,6 @@
 # RyEditor
 
-**RyEditor** is a **WYSIWYG rich text editor** — open source, multi-document, Tiptap core, Yuque-style experience, **zero backend assumptions**. It is **the same source** as the editor powering [荣耀历程](https://lirongyaoper.com) (npm package `ry-editor`, currently 2.0.0).
+**RyEditor** is a **WYSIWYG rich text editor** — open source, multi-document, Tiptap core, Yuque-style experience, **zero backend assumptions**. It is **the same source** as the editor powering [荣耀历程](https://lirongyaoper.com) (npm package `ry-editor`, currently 2.2.0).
 
 > ### Live demo: [https://lrybk.com](https://lrybk.com)
 >
@@ -8,12 +8,13 @@
 
 **Why RyEditor**
 
-- **Genuinely WYSIWYG**: headings, bold, lists, quotes, columns, folding blocks and tabs are the final layout; merged table cells, LaTeX math, mermaid diagrams, the visual free canvas (material library / fishbone diagrams / brushes / vector drawing) and syntax-highlighted code settle right in the editing area — no markup language to write, no "edit → preview" round trips
-- **Every Yuque-style block**: folding blocks, column layouts, tabs, task lists, status chips, file cards, bookmark cards, footnotes, callout cards, `[TOC]` blocks, a 37-item row handle menu and 57 slash-menu cards
+- **Genuinely WYSIWYG**: headings, bold, lists, quotes, columns, folding blocks and tabs are the final layout; merged table cells, LaTeX math, mermaid diagrams, the visual free canvas (30-template material library / fishbone diagrams / brushes / vector drawing), data charts, text diagrams (Graphviz / Flowchart / PlantUML) and syntax-highlighted code settle right in the editing area — no markup language to write, no "edit → preview" round trips
+- **Every Yuque-style block**: folding blocks, column layouts, tabs, task lists, status chips, file cards, bookmark cards, footnotes, callout cards, `[TOC]` blocks, a 39-item row handle menu and 72 slash-menu cards in 8 groups
 - **New in 2.0**: track changes + comments + version diff, inline AI rewrite, the AI panel, real-time collaboration, light / dark themes, Chinese / English UI, a plugin system and structured JSON read/write
+- **New in 2.2**: the chart studio (ten chart types, 22 templates, bundled engine), text diagrams (Mermaid / Graphviz / Flowchart / PlantUML — PlantUML never sends your source anywhere by default), the material library grown to 30 templates, swappable fishbone heads
 - **Runs with zero backend**: the default memory adapter makes a single `<script>` embed enough; switching to a real backend means swapping one adapter (bookmark metadata, AI and chunked uploads all go through the same layer)
 - **In the editor = published**: the bundled front-end renderer `dist/ry-renderer.js` is built from the same source, so display pages get the full experience without loading the editor
-- **Modern engineering baseline**: on-demand chunks (diagram editor / review panel / AI rewrite / collaboration / English pack download on first use), WCAG A/AA accessibility audit, ESM output, TypeScript declarations
+- **Modern engineering baseline**: on-demand chunks (diagram editor / charts / text diagrams / review panel / AI rewrite / collaboration / English pack download on first use), WCAG A/AA accessibility audit, ESM output, TypeScript declarations
 
 > **Upgrading from 1.x**: 2.0 is a major release — the editor was renamed (`lry-editor` → `ry-editor`: package name, artifact file names, global objects, UI class names and the contract class names stored in your content), plus structural changes such as on-demand chunks and a bundled front-end renderer. **Existing content needs no migration** (content with old names is upgraded as it is read in); the integration changes are listed under "Upgrading from 1.x to 2.0" at the end of this document. Full notes: [CHANGELOG.md](CHANGELOG.md) (Chinese).
 
@@ -84,7 +85,7 @@ The editing area is the finished layout: how text is set, how table cells are me
 - **Markdown dual-pane**: source on the left (per-line "+" gutter handle), WYSIWYG on the right, debounced two-way sync without stealing focus, lossless exit, and direct `.md` / `.markdown` import; `Tab` / `Shift+Tab` indent / outdent the whole line in the source pane, `Ctrl/⌘ + B / I / K` bold / italic / link
 - **Diagrams**: mermaid flowcharts / mindmaps / sequence / gantt / UML, rendered live in the editor
 - **Visual free canvas**: edit flowcharts, mindmaps and UML class diagrams directly; multi-select, marquee selection, text/shapes/connectors/stickers/images, context menus, clipboard, zoom and PNG/SVG export. Layout travels with the Mermaid source and shares one layout layer with the renderer (since 2.1:)
-  - **Material library**: fishbone diagrams (countermeasure / problem / cause), radar charts (5 / 6 / 12 axes), 8 UML diagrams (sequence / class / object / package / component / state / activity / use-case); each inserted as one group
+  - **Material library** (30 templates since 2.2): fishbone diagrams (countermeasure / problem / cause), radar charts (5 / 6 / 12 axes), 8 UML diagrams (sequence / class / object / package / component / state / activity / use-case), plus 4 each of flowcharts / architecture / roadmap / product milestones; each inserted as one group
   - **Fishbone diagrams**: straight bones by default, switchable to curved; click once to select the whole diagram → again for one bone (with its sub-bones and causes) → again for a single element; ⊕ on the spine adds a bone, ⊕ on a bone adds a sub-bone (the whole diagram re-flows, the spine grows when needed); color schemes and re-layout for the whole diagram
   - **Brushes and vector drawing**: pencil / marker / eraser (width, color); vector curve / line / arrow / rectangle / ellipse / diamond
   - **Batch styling and grouping**: after a marquee selection change line shape / style / width / color / fill / font size in one undoable step; group / ungroup; connectors can be straight or curved (the classic connector rendering is unchanged)
@@ -115,6 +116,13 @@ The editing area is the finished layout: how text is set, how table cells are me
 - **Session writing stats**: the stats panel behind the word count gains "written this session" and "time this session"
 - **Visibility-tag visualization** (`contentMarks: true`, off by default): tags such as `[hide]…[/hide]`, `[login]…[/login]` and `[points=N]…[/points]` are shown as "visible after reply / after login / unlock for N points" badges. How the tags are parsed stays with the host system — the editor only displays them and never changes the content
 
+### Data charts & text diagrams (2.2)
+
+- **Chart studio** (on-demand chunk `chart-studio`): insert from the toolbar, the slash menu or the row handle; 22 Chinese business templates, ten chart types (line, area, column, bar, scatter, pie, donut, radar, funnel, gauge), 7 palettes and legend / value-label / grid / smooth / stack switches. Enter jumps to the next row, pasting a block of cells from Excel / WPS replaces the whole table, a gauge takes a single value; double-click or press Enter on a chart in the document to edit it again; PNG export. What gets stored is a ChartSpec JSON (data + style switches) — never a canvas or a function; the bundled front-end renderer draws it, redraws on theme changes and falls back to a data table when the engine cannot load. Markdown round-trips through a ```ry-chart fence
+- **Text diagrams** (on-demand chunk `text-diagram-studio`): one block, one language — Mermaid, Graphviz (DOT, rendered locally with WebAssembly, no network), Flowchart (flowchart.js) or PlantUML; 16 templates, live preview, Tab indent in the source box, SVG export. Markdown round-trips through ```plantuml / ```flowchart / ```graphviz (or `dot` / `gv`) fences
+- **PlantUML never phones home by default**: PlantUML cannot be drawn in the browser; the source has to go to a rendering service. This package presets no service — without configuration a PlantUML block just shows its source and makes zero requests; the studio offers a "use the public rendering service kroki.io" button (it tells you exactly where the source goes). For a permanent setup configure your own: `create({ textDiagram: { plantumlServer: 'https://…/plantuml/svg' } })`, `RyContentRenderOptions.textDiagram.plantumlServer` or `window.RY_TEXT_DIAGRAM_PLANTUML_SERVER` (http(s) or root-relative URLs)
+- **The chart engine ships in the package**: `third-party/echarts/echarts.ry.min.js` (a trimmed Apache ECharts 6.1.0, about 566KB, global name `RyECharts` — it never touches the host page's `window.echarts`), loaded only when a chart is on the page; override with `create({ chart: { engineUrl } })` / `RyContentRenderOptions.chart.engineUrl`
+
 ### Review, AI and collaboration (2.0)
 
 - **Track changes + comments + version diff** (enable with `create({ review })`): with tracking on, edits are recorded as suggestions (typing produces `<ins>`, deletions stay in place as `<del>`) and the side panel accepts / rejects them one by one or all at once; comments on selected text support replies / resolve / delete and are re-anchored across sessions; version diff is a dependency-free block-level + word-level comparison. **What gets stored is always the clean document** — `getContent`, the form field and `getJSON` never contain revision markup
@@ -124,19 +132,19 @@ The editing area is the finished layout: how text is set, how table cells are me
 
 ### Modern baseline (2.0)
 
-- **On-demand chunks**: the main bundle `dist/ry-editor.js` (about 1080KB) holds only what every page needs; the visual diagram editor (`diagram-studio`, 137KB), the material library (`diagram-assets`, 31KB — fishbone / radar / UML templates and the fishbone skeleton operations), brushes and vector drawing (`diagram-draw`, 23KB), the review side panel (`review-studio`), inline AI rewrite (`ai-studio`), collaboration (`collab-yjs`, 131KB — the only place Yjs lives) and the English language pack are **downloaded the first time they are used, and only once**
+- **On-demand chunks**: the main bundle `dist/ry-editor.js` (about 1115KB) holds only what every page needs; the visual diagram editor (`diagram-studio`, 135KB), the material library (`diagram-assets`, 51KB — 30 templates and the fishbone skeleton operations), brushes and vector drawing (`diagram-draw`, 23KB), the chart studio (`chart-studio`, 48KB), text diagrams (`text-diagram-studio`, 29KB), the review side panel (`review-studio`), inline AI rewrite (`ai-studio`), collaboration (`collab-yjs`, 131KB — the only place Yjs lives) and the English language pack are **downloaded the first time they are used, and only once**
 - **Light / dark theme**: `create({ theme: 'light' | 'dark' | 'auto' })`, `inst.setTheme()`; every color is a design token `--rye-*`, available to skins and plugins; code blocks and diagrams follow the theme
-- **Chinese / English UI**: Chinese by default; `create({ locale: 'en-US' })` / `inst.setLocale()` switch to English (1100+ strings, built separately into `dist/locales/en-US.js` and loaded on demand); `registerLocale()` registers your own language
+- **Chinese / English UI**: Chinese by default; `create({ locale: 'en-US' })` / `inst.setLocale()` switch to English (1400+ strings, built separately into `dist/locales/en-US.js` and loaded on demand); `registerLocale()` registers your own language
 - **Plugin system**: `RyEditor.use(plugin)` registers a global plugin, or `create({ plugins })` for one instance; a plugin may carry Tiptap extensions (`extensions`), UI mounting (`mount`, returning a cleanup function), toolbar buttons (`commands` / `toolbar`) and slash items (`slash`). The built-in features are plugins too — `create({ disablePlugins: [...] })` turns them off by name
 - **Structured read/write**: a second track next to HTML — `inst.getJSON()` / `inst.setJSON()` / `inst.getContractMeta()` (document JSON, contract version, which blocks are used)
 - **Type declarations**: `types/index.d.ts` (options, instance API, adapters, plugins, review / collaboration APIs, globals)
 - **ESM output**: `dist/esm/` for bundler (npm) consumers; on-demand chunks are real dynamic `import()`s
 - **Accessibility**: toolbar `role=toolbar` with arrow-key roaming, menu / dialog roles and focus traps, the editing area's accessible name and a live region; the site's regression runs an axe-core audit (WCAG 2.0 / 2.1 A + AA) of the light theme, dark theme and review panel (the open-source browser suite runs it too when axe-core is installed; the WCAG 2.5.3 "visible text must be in the accessible name" findings were fixed on 2026-12-16 and are now hard assertions across a dozen UI states — see the CHANGELOG)
 - **Bundled front-end renderer**: `dist/ry-renderer.js` / `.css`, built from the same source as the editor, so display pages do not need the editor (see "Front-end rendering")
-- **Toolbar**: 93 buttons in the full preset; full display on desktop, multi-row adaptive with "more" on mobile
+- **Toolbar**: 95 buttons in the full preset; full display on desktop, multi-row adaptive with "more" on mobile
 - Autosave, format painter, floating find & replace, fullscreen, export (Markdown / HTML / Word / plain text); dialogs and the toolbar carry `role` / `aria-*` and are keyboard operable
 
-> For guestbook / comment / reply scenarios see the **[lite edition](#lite-edition-comments--guestbook)**: text-only formatting, a single 462KB file, same-shape API as the full editor. Release notes: [CHANGELOG.md](CHANGELOG.md) (Chinese).
+> For guestbook / comment / reply scenarios see the **[lite edition](#lite-edition-comments--guestbook)**: text-only formatting, a single 464KB file, same-shape API as the full editor. Release notes: [CHANGELOG.md](CHANGELOG.md) (Chinese).
 
 ## Connecting a Real Backend (Adapters)
 
@@ -204,7 +212,7 @@ RyEditor.use(plugin) / RyEditor.unuse(name) / RyEditor.listPlugins()
 RyEditor.setLocale('en-US') / RyEditor.registerLocale(lang, pack) / RyEditor.locales()
 ```
 
-Other `create()` options: `adapter` (adapter for this instance only, takes priority over the global one), `plugins` / `disablePlugins` (plugin system), `review`, `collab`, `theme` (`'light'` / `'dark'` / `'auto'`), `locale`, `dropFiles: false` (disable drag-in / paste upload of video / audio / attachments; on by default), `autoTypeset: { emptyParas, trimSpaces, mergeBlank, paste }` (default auto-typesetting items; with `paste: true` applied after pasting), `pasteOptions: false` (disable the paste options bar; on by default, never shown on read-only instances), `tsvTable: false` (disable "tab-separated text → table"; on by default) — the last two exist in the full edition only; `compressImage: false` (disable local image compression before upload; affects both full and lite) or `compressImage: { minBytes: 2097152, maxSide: 2560, quality: 0.86 }`; `contentMarks: true` (draw `[hide]` / `[login]` / `[points=N]` visibility tags as badges — view only, never changes content; off by default).
+Other `create()` options: `adapter` (adapter for this instance only, takes priority over the global one), `plugins` / `disablePlugins` (plugin system), `review`, `collab`, `textDiagram: { plantumlServer }` (text diagrams: the PlantUML rendering service — unset means nothing is sent out), `chart: { engineUrl }` (chart engine URL, defaults to the bundled copy), `theme` (`'light'` / `'dark'` / `'auto'`), `locale`, `dropFiles: false` (disable drag-in / paste upload of video / audio / attachments; on by default), `autoTypeset: { emptyParas, trimSpaces, mergeBlank, paste }` (default auto-typesetting items; with `paste: true` applied after pasting), `pasteOptions: false` (disable the paste options bar; on by default, never shown on read-only instances), `tsvTable: false` (disable "tab-separated text → table"; on by default) — the last two exist in the full edition only; `compressImage: false` (disable local image compression before upload; affects both full and lite) or `compressImage: { minBytes: 2097152, maxSide: 2560, quality: 0.86 }`; `contentMarks: true` (draw `[hide]` / `[login]` / `[points=N]` visibility tags as badges — view only, never changes content; off by default).
 >
 > **Page-level defaults**: pages that cannot pass options one by one (for example when the editor is emitted by a server-side template) can declare `window.RY_EDITOR_DEFAULTS = { contentMarks: true }` before creating instances; options passed to each `create()` take priority.
 
@@ -218,6 +226,10 @@ The HTML the editor produces can go straight into the database; every block is m
 
 ```html
 <pre class="ry-mermaid">graph TD; A-->B</pre>          <!-- diagram: source is the content -->
+<pre class="ry-chart" title="optional title">{"v":1,"type":"bar","title":"…","categories":[…],"series":[…]}</pre>
+                                                       <!-- data chart (2.2): ChartSpec JSON, pure data -->
+<pre class="ry-text-diagram" title="optional title">{"v":1,"lang":"graphviz","source":"digraph G { A -> B; }","engine":"dot",…}</pre>
+                                                       <!-- text diagram (2.2): language + source -->
 <div class="ry-fold"><div class="ry-fold-head">…</div>
      <div class="ry-fold-body">…</div></div>              <!-- fold -->
 <div class="ry-cols ry-cols-2"><div class="ry-col">…    <!-- columns -->
@@ -238,6 +250,8 @@ The HTML the editor produces can go straight into the database; every block is m
 ```
 
 > The node positions and free elements of a visual canvas are stored in a `%% ry-layout v1` comment block at the end of the diagram source; Mermaid ignores it, and ordinary Markdown tools still use automatic layout. The published page can load `dist/ry-diagram-layout.js` to restore the layout from the editor.
+>
+> **Data-chart and text-diagram blocks hold JSON, not prose**: a server-side whitelist only has to allow the `ry-chart` / `ry-text-diagram` classes on `pre` plus its `title` attribute — the content is escaped JSON text. Wherever you derive *plain text* from content (auto summaries, search index, word counts) strip these two block types first, or an article that opens with a chart gets a JSON blob as its summary. A backend class whitelist must accept both `ry-*` and the old `lry-*` names (the 2.0 convention).
 
 > A server-side HTML whitelist must allow `colspan` / `rowspan` / `width` / `style` on `td/th` and `a[name]` (in-page anchors) — otherwise merged cells split on save, column widths and cell backgrounds are lost, and anchors break. The code block's `title` attribute and `ry-code-wrap` class, and the `ry-*` classes and `sup` of tabs / bookmark cards / footnotes must be allowed too. **Systems upgrading from 1.x**: during the transition both old and new class names exist in the database (content gets the new names after one save), so allow both.
 
@@ -256,7 +270,7 @@ Display pages do not need the editor. `dist/ry-renderer.js` renders stored conte
 </script>
 ```
 
-The renderer loads highlight.js / KaTeX / mermaid / the layout layer from the package root as well, inferred from its own `<script src>` (or `window.RY_EDITOR_BASE`). The editor's preview dialog uses this same renderer.
+The renderer loads highlight.js / KaTeX / mermaid / the layout layer from the package root as well; the chart engine (`third-party/echarts/`) and the text-diagram engines (Graphviz / flowchart.js / pako) are likewise loaded on demand only when the content holds such blocks — PlantUML blocks never send anything by default, set `window.RyContentRenderOptions = { textDiagram: { plantumlServer: 'https://…' } }` to render them. inferred from its own `<script src>` (or `window.RY_EDITOR_BASE`). The editor's preview dialog uses this same renderer.
 
 ## npm / bundlers
 
@@ -274,7 +288,7 @@ const inst = create({ mount: '#editor', textarea: 'content', theme: 'auto' });
 
 ## lite edition (comments / guestbook)
 
-An independent build for lightweight input scenarios — **guestbooks, article comments, forum replies**: `dist/ry-editor-lite.js` (**462KB / gzip 150KB**; the full edition is about 1080KB), global `window.RyEditorLite`, with **exactly the same API shape as the full edition** (zero learning cost for page scripts).
+An independent build for lightweight input scenarios — **guestbooks, article comments, forum replies**: `dist/ry-editor-lite.js` (**464KB / gzip 150KB**; the full edition is about 1115KB), global `window.RyEditorLite`, with **exactly the same API shape as the full edition** (zero learning cost for page scripts).
 
 - **Text-only formatting**: bold / italic / underline / strikethrough / inline code · links (Ctrl+K, new window by default) / unlink · quote / ordered / unordered list · to-do list · Unicode emoji · clear formatting
 - **Selection toolbar** (6 buttons): floats above selected text
@@ -309,7 +323,9 @@ Try it online: [https://lrybk.com](https://lrybk.com); local demo page: [demo/li
 │   ├── adapters.js #   server adapter layer: memoryAdapter / createUrlAdapter / createRyphpAdapter
 │   ├── contract/   #   single source of truth of the storage contract (rules.js + generated spec.json + old-name compat)
 │   ├── core/       #   plugin system, on-demand chunks, modules shared between main bundle and chunks
-│   ├── chunks/     #   on-demand chunk entries: diagram-studio / diagram-assets / diagram-draw / review-studio / ai-studio / collab-yjs
+│   ├── chunks/     #   on-demand chunk entries: diagram-studio / diagram-assets / diagram-draw / chart-studio / text-diagram-studio / review-studio / ai-studio / collab-yjs
+│   ├── charts/     #   data charts: ChartSpec contract, chart studio, SVG renderer (radar / funnel / gauge), ECharts option builder
+│   ├── textdiagram/#   text diagrams: TextDiagramSpec contract, studio, dispatch across the four engines
 │   ├── review/     #   track changes, comments, diff algorithms
 │   ├── collab/     #   collaboration hookup (Yjs + BroadcastChannel)
 │   ├── i18n/       #   UI language (Chinese keys + English dictionary)
@@ -319,10 +335,11 @@ Try it online: [https://lrybk.com](https://lrybk.com); local demo page: [demo/li
 ├── dist/           # build output: ry-editor.js / .css, ry-editor-lite.*, ry-renderer.*, ry-diagram-layout.js
 │                   #   chunks/ (on-demand)  locales/ (language packs)  esm/ (ESM for bundlers)
 ├── types/          # TypeScript declarations
-├── third-party/    # lazy-loaded at runtime: showdown (self-maintained 2.1.0-lry.2; sources and notes under showdown/)/ mermaid / katex (MIT) + highlight (BSD-3)
+├── third-party/    # lazy-loaded at runtime: showdown (self-maintained 2.1.0-lry.2; sources and notes under showdown/)/ mermaid / katex (MIT) / highlight (BSD-3)
+│                   #   echarts/ (trimmed Apache ECharts 6.1.0, Apache-2.0)  textdiagram/ (@viz-js/viz · Graphviz, flowchart.js, Raphael, pako)
 ├── scripts/        # build scripts: build-all.mjs builds everything, release.mjs packs the release
 ├── demo/           # no-backend demo pages (index.html full / lite.html lite)
-├── test/           # os-test.mjs + os-test-v2.cjs (jsdom) / os-browser.mjs + os-browser-v2.cjs (real Chromium); lib/ fixtures/ golden/ are their helpers and data
+├── test/           # os-test.mjs + os-test-v2.cjs + run-v33 / v34 / v35 (jsdom) / os-browser*.mjs + browser-v33 / v34 / v35 (real Chromium); lib/ fixtures/ golden/ are their helpers and data
 └── docs/           # adapter contract, project introduction (Chinese)
 ```
 
@@ -369,7 +386,7 @@ What to do:
 
 ## License & attribution
 
-- MIT. Bundled runtime libraries: showdown (self-maintained 2.1.0-lry.2 on top of upstream 2.1.0; changes in `third-party/showdown/PATCHES.md`), mermaid and KaTeX are MIT, highlight.js is BSD-3-Clause; license texts in `third-party/showdown/upstream/LICENSE`, `third-party/mermaid/LICENSE`, `third-party/katex/LICENSE`, `third-party/highlight/LICENSE`; see [LICENSE](LICENSE) for the list.
+- MIT. Bundled runtime libraries: showdown (self-maintained 2.1.0-lry.2 on top of upstream 2.1.0; changes in `third-party/showdown/PATCHES.md`), mermaid, KaTeX, flowchart.js, Raphael, pako and @viz-js/viz are MIT, highlight.js is BSD-3-Clause, Apache ECharts is Apache-2.0 (the Graphviz build embedded in it is EPL-1.0); license texts live in their directories under `third-party/`; see [LICENSE](LICENSE) for the list.
 - **Important**: if you use this editor in a project of your own, please take a moment to drop me a line (contact@lirongyaoper.com) to say thanks — it keeps the project going.
 
 ---

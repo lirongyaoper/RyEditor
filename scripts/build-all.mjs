@@ -36,7 +36,8 @@ const STEPS = check ? [
   ['语言包文件都在、都是构建产物', ['scripts/build-locales.mjs', '--check']],
   ['ESM 产物与类型声明都在', ['scripts/build-esm.mjs', '--check']],
   ['前台渲染器 ry-renderer.js / .css 产物', ['scripts/build-renderer.mjs', '--check']],
-  ['showdown 产物与源码树一致', ['scripts/build-showdown.mjs', '--check']]
+  ['showdown 产物与源码树一致', ['scripts/build-showdown.mjs', '--check']],
+  ['ECharts 引擎产物与登记一致', ['scripts/build-echarts.mjs', '--check']]
 ] : [
   ['三方库字体地址的版本串', ['scripts/version-third-party-assets.mjs']],
   ['契约清单 spec.json', ['scripts/build-contract.mjs']],

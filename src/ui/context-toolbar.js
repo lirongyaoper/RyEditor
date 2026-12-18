@@ -30,6 +30,8 @@ import { footnoteContextAt, jumpToFootnoteDef, jumpToFootnoteRef, removeFootnote
 import { t, T, asT, resolve } from '../i18n/index.js';
 import { labelName } from './label-name.js';
 import { paintTheme } from './theme.js';
+import { editChartAt } from './chart-actions.js';
+import { editTextDiagramAt } from './text-diagram-actions.js';
 
 /* ---------------- 判定(纯函数) ---------------- */
 
@@ -153,6 +155,8 @@ export function resolveContext(ed) {
     if (name === 'image') return { type: 'image', pos: selection.from };
     if (MATH_TYPES.indexOf(name) >= 0) return { type: 'math', pos: selection.from };
     if (name === 'ryBookmark') return { type: 'bookmark', pos: selection.from, href: selection.node.attrs.href || '' };
+    if (name === 'ryChart') return { type: 'chart', pos: selection.from };
+    if (name === 'ryTextDiagram') return { type: 'textdiagram', pos: selection.from };
     if (name === 'ryFnSup') return { type: 'footnote', kind: 'ref', n: fnN(selection.node.attrs), pos: selection.from };
     return null;
   }
@@ -557,6 +561,48 @@ function statusTools(inst, ctx) {
   ];
 }
 
+function chartTools(inst, ctx) {
+  const ed = inst.editor;
+  const livePos = () => {
+    const s = ed.state.selection;
+    return s instanceof NodeSelection && s.node.type.name === 'ryChart' ? s.from : ctx.pos;
+  };
+  return [
+    { icon: 'edit', title: '编辑图表数据与样式', run: () => editChartAt(inst, livePos()) },
+    {
+      icon: 'exportmd', title: '导出 PNG 图片', run: () => {
+        const p = livePos();
+        const dom = ed.view.nodeDOM(p);
+        const btn = dom && dom.querySelector ? dom.querySelector('[data-ry-chart-act="export"]') : null;
+        if (btn && !btn.disabled) btn.click();
+        else toast(t('图表预览尚未就绪，稍后再试'), 'error');
+      }
+    },
+    '|',
+    { icon: 'trash', title: '删除图表', run: () => ed.chain().focus().deleteSelection().run() }
+  ];
+}
+
+function textDiagramTools(inst, ctx) {
+  const ed = inst.editor;
+  const livePos = () => {
+    const s = ed.state.selection;
+    return s instanceof NodeSelection && s.node.type.name === 'ryTextDiagram' ? s.from : ctx.pos;
+  };
+  return [
+    { icon: 'edit', title: '编辑文本绘图', run: () => editTextDiagramAt(inst, livePos()) },
+    {
+      icon: 'exportmd', title: '导出图形', run: () => {
+        const dom = ed.view.nodeDOM(livePos());
+        const btn = dom && dom.querySelector ? dom.querySelector('[data-ry-td-act="export"]') : null;
+        if (btn && !btn.disabled) btn.click(); else toast(t('当前图形还不能导出'), 'error');
+      }
+    },
+    '|',
+    { icon: 'trash', title: '删除文本绘图', run: () => ed.chain().focus().deleteSelection().run() }
+  ];
+}
+
 /** 按上下文取按钮组(工具条渲染与回归测试共用) */
 export function contextTools(inst, ctx) {
   if (ctx.type === 'image') return imageTools(inst);
@@ -566,6 +612,8 @@ export function contextTools(inst, ctx) {
   if (ctx.type === 'footnote') return footnoteTools(inst, ctx);
   if (ctx.type === 'link') return linkTools(inst, ctx);
   if (ctx.type === 'status') return statusTools(inst, ctx);
+  if (ctx.type === 'chart') return chartTools(inst, ctx);
+  if (ctx.type === 'textdiagram') return textDiagramTools(inst, ctx);
   if (ctx.type === 'callout') return calloutTools(inst, ctx);
   return tableTools(inst);
 }
@@ -600,6 +648,8 @@ export function mountContextToolbar(inst) {
     if (ctx.type === 'footnote') return 'fn:' + ctx.kind + ':' + ctx.n;
     if (ctx.type === 'callout') return 'callout:' + ctx.pos + ':' + ctx.kind + ':' + (ctx.isAlert ? 1 : 0);
     if (ctx.type === 'status') return 'status:' + ctx.pos + ':' + ctx.statusType;
+    if (ctx.type === 'chart') return 'chart:' + ctx.pos;
+    if (ctx.type === 'textdiagram') return 'textdiagram:' + ctx.pos;
     return ctx.type;
   };
 
@@ -692,6 +742,22 @@ export function mountContextToolbar(inst) {
 
   const onDown = (e) => { clickedLink = !!(e.target.closest && e.target.closest('a[href]')); };
   const onDblClick = (e) => {
+    /* 文本绘图:双击预览打开源码工作室 */
+    const tdDom = e.target.closest && e.target.closest('.ry-td-node');
+    if (tdDom && inst.options.readonly !== true && ed.view.dom.contains(tdDom)) {
+      if (e.target.closest('button')) return;
+      const pos = posOfNodeDom(ed, tdDom);
+      if (pos !== null) { ed.chain().setNodeSelection(pos).run(); editTextDiagramAt(inst, pos); }
+      return;
+    }
+    /* 图表:双击预览图打开图表工作室 */
+    const chartDom = e.target.closest && e.target.closest('.ry-chart-node');
+    if (chartDom && inst.options.readonly !== true && ed.view.dom.contains(chartDom)) {
+      if (e.target.closest('button')) return;
+      const pos = posOfNodeDom(ed, chartDom);
+      if (pos !== null) { ed.chain().setNodeSelection(pos).run(); editChartAt(inst, pos); }
+      return;
+    }
     /* 书签卡片:双击打开编辑对话框 */
     const bm = e.target.closest && e.target.closest('.ry-bookmark');
     if (bm && inst.options.readonly !== true && ed.view.dom.contains(bm)) {
@@ -741,7 +807,7 @@ export function mountContextToolbar(inst) {
     },
     isNodeBarSelected: () => {
       const c = resolveContext(ed);
-      return !!(c && (c.type === 'image' || c.type === 'math' || c.type === 'bookmark' || (c.type === 'footnote' && c.kind === 'ref')) && ed.isFocused);
+      return !!(c && (c.type === 'image' || c.type === 'math' || c.type === 'bookmark' || c.type === 'chart' || c.type === 'textdiagram' || (c.type === 'footnote' && c.kind === 'ref')) && ed.isFocused);
     },
     /* 表格上下文条可见时划词 bubble 让位(2026-12-09 审计):多格选区非空,
        两条浮层同显、贴顶时同高重叠。无状态实时算,同 isNodeBarSelected */

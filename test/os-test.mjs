@@ -530,11 +530,11 @@ mini.destroy();
 const fullp = w.RyEditor.create({ mount: '#pre_host', textarea: 'pre_content2', preset: 'full' });
 await tick();
 const fullCommands = fullp.toolbarConfig.flat().filter((x) => x !== '|');
-/* 91 = 原 90 按钮 + v1.5.0 的「专注 / 打字机模式」。列表按钮旁的「样式」小箭头(v1.6.1)data-cmd 带 :style 后缀,单独断言 */
+/* 93 = 原 90 按钮 + v1.5.0 的「专注 / 打字机模式」+ 2.2 的「图表」「文本绘图」。列表按钮旁的「样式」小箭头(v1.6.1)data-cmd 带 :style 后缀,单独断言 */
 const renderedFull = new Set([...doc.querySelectorAll('#pre_host .ry-tool-btn')].map((b) => b.getAttribute('data-cmd')).filter((c) => c && !/:style$/.test(c)));
 const splitBtns = [...doc.querySelectorAll('#pre_host .ry-tool-btn[data-cmd$=":style"]')].map((b) => b.getAttribute('data-cmd')).sort();
-ok(fullCommands.length === 91 && fullCommands.every((command) => renderedFull.has(command)) && renderedFull.size === 91,
-  'preset full: 配置的 91 个命令全部渲染(缺:' + fullCommands.filter((command) => !renderedFull.has(command)).join(',') + ')');
+ok(fullCommands.length === 93 && fullCommands.every((command) => renderedFull.has(command)) && renderedFull.size === 93,
+  'preset full: 配置的 93 个命令全部渲染(缺:' + fullCommands.filter((command) => !renderedFull.has(command)).join(',') + ')');
 ok(splitBtns.join() === 'insertorderedlist:style,insertunorderedlist:style', 'preset full: 有序 / 无序列表各带一个「列表样式」小箭头(' + splitBtns.join() + ')');
 fullp.destroy();
 /* CMS 集成形态(以 YzmCMS 升级包的 form::editor() 为准):挂在既有隐藏 textarea 上、不带 textarea 选项;
@@ -1022,7 +1022,8 @@ await tick(200);
 ok(!doc.querySelector('.ry-lightbox'), '灯箱:Esc 关闭');
 LB.destroy();
 const groups = I.buildGroups();
-ok(groups.length === 6 && groups.reduce((a, g) => a + g[1].length, 0) === 57, '斜杠面板:6 组 57 张卡片(2.0 新增「AI 改写」/ai;v1.9.0 新增「日期时间」「ISO 日期」时为 56;v1.4.x 为 51)');
+ok(groups.length === 8 && groups.reduce((a, g) => a + g[1].length, 0) === 72, '斜杠面板:8 组 72 张卡片(2.2 新增「数据图表」9 张、「文本绘图」4 张两组,常用组多「图表」「文本绘图」2 张;2.0 时 6 组 57 张;v1.9.0 时 56;v1.4.x 为 51)');
+ok(groups.some((g) => g[0] === '数据图表' && g[1].length === 9) && groups.some((g) => g[0] === '文本绘图' && g[1].length === 4) && groups.find((g) => g[0] === '常用')[1].length === 19, '斜杠面板:2.2 的「数据图表」9 张(工作台 + 八种图表)、「文本绘图」4 张(四种引擎),常用组 19 张');
 ok(groups.some((g) => g[1].some((it) => it.label === 'AI 改写' && it.hint === 'ai')), '斜杠面板:「AI 改写」入口在 2.0 起随面板下发(面板本身在按需分块 ai-studio 里)');
 ok(['选项卡', '书签卡片', '脚注'].every((label) => groups.some((g) => g[1].some((it) => it.label === label)))
   && I.matchItems(groups, 'bookmark')[0].it.label === '书签卡片' && I.matchItems(groups, 'footnote')[0].it.label === '脚注', '斜杠面板:三个新块入口(含英文别名)');

@@ -178,6 +178,8 @@ async function partC1(R, spec, SV) {
     'ry-content-render', 'ry-tabpane-on', 'ry-tabpane-off', 'ry-img-resizing', 'ry-imgwrap', 'ry-imgwrap-left',
     'ry-imgwrap-right', 'ry-imgwrap-center', 'ry-img-resize', 'ry-img-dim', 'ry-fold-open', 'ry-md-task', 'ry-editor-content',
     'ry-editor', 'ry-editor-field', 'ry-editor-prose',
+    'ry-chart-node', 'ry-chart-node-loading', 'ry-chart-node-status', 'ry-chart-node-failed',
+    'ry-td-node', 'ry-td-node-loading', 'ry-td-node-status',
     'ry-status-', 'ry-list-', 'ry-cols-', 'ry-card-', 'ry-alert-'
   ];
   const ext = readSources(['src/extensions', 'src/legacy']);
@@ -1258,7 +1260,7 @@ async function partL() {
     /* 只加载主包的窗口 + 可控的加载器:两个分块用到才取、各取一次 */
     const calls2 = [];
     const w9 = bare((name) => { calls2.push(name); return new Promise((resolve, reject) => { if (calls2.fail) { reject(new Error('offline')); return; } w9.eval(name === 'review-studio' ? rsSrc : aiSrc); resolve(w9[name === 'review-studio' ? 'RyChunk_review_studio' : 'RyChunk_ai_studio']); }); });
-    eq(w9.RyEditor._internals.chunkNames().sort(), ['ai-studio', 'collab-yjs', 'diagram-assets', 'diagram-draw', 'diagram-studio', 'review-studio'], 'L9d 分块清单(与 scripts/build-chunks.mjs 一致;2026-12-17 起多了素材库与画笔两块)');
+    eq(w9.RyEditor._internals.chunkNames().sort(), ['ai-studio', 'chart-studio', 'collab-yjs', 'diagram-assets', 'diagram-draw', 'diagram-studio', 'review-studio', 'text-diagram-studio'], 'L9d 分块清单(与 scripts/build-chunks.mjs 一致;2026-12-17 起多了素材库与画笔两块,2026-12-18 起多了图表工作室与文本绘图两块)');
     const inst9 = w9.RyEditor.create({ mount: '#host', textarea: '#ta', value: '<p>甲乙丙</p>', autosave: false, wordCount: true, review: { storage: false } });
     await sleep(40);
     eq(calls2, [], 'L10 建实例(开着审阅)不取任何分块:侧栏与改写面板都是用到才加载');
@@ -1953,10 +1955,10 @@ async function partM() {
   const valOf = (b, n) => { const m = new RegExp('^\\s+' + n + ': (.+);$', 'm').exec(b); return m ? m[1] : null; };
   const ln = names(lightBlock), dn = names(darkBlock), an = names(autoBlock);
   const palette = ln.filter((n) => /^--rye-c-/.test(n));
-  eq([ln.length, palette.length, ln.length - palette.length, J(dn) === J(ln), J(an) === J(ln)], [253, 232, 21, true, true], 'M2 浅色 / 暗色 / 跟随系统三组令牌的名字完全相同(232 项调色板 + 21 项语义令牌;2026-12-17 新增画笔与矢量绘图用的文字 / 图形色)');
+  eq([ln.length, palette.length, ln.length - palette.length, J(dn) === J(ln), J(an) === J(ln)], [257, 236, 21, true, true], 'M2 浅色 / 暗色 / 跟随系统三组令牌的名字完全相同(232 项调色板 + 21 项语义令牌;2026-12-17 新增画笔与矢量绘图用的文字 / 图形色)');
   eq(autoBlock.split('\n').map((l) => l.replace(/^  /, '')).join('\n').trim() === darkBlock.trim(), true, 'M2b "跟随系统"在系统是深色时用的就是暗色那一套(整段逐字相同)');
   const differing = palette.filter((n) => valOf(lightBlock, n) !== valOf(darkBlock, n));
-  eq(differing.length, 215, 'M3 调色板 232 项里 215 项暗色换了值,其余 17 项是两边通用的中间色(主色系 / 成功色等,暗色下原值就看得清)');
+  eq(differing.length, 219, 'M3 调色板 232 项里 215 项暗色换了值,其余 17 项是两边通用的中间色(主色系 / 成功色等,暗色下原值就看得清)');
   /* 浅色的值就是令牌名里写的那个色值——"浅色与令牌化之前一个像素都不变"的前提 */
   const badLight = palette.filter((n) => {
     const m = /^--rye-c-([0-9a-f]{6})(?:-(.+))?$/.exec(n);
@@ -3140,7 +3142,7 @@ async function partE() {
     li.destroy();
   }
   if (R) {
-    eq([typeof R.render, typeof R.auto, R.version], ['function', 'function', '2026-12-18a'], 'E6 前台渲染器 ESM 入口:render / auto / version');
+    eq([typeof R.render, typeof R.auto, R.version], ['function', 'function', '2026-12-18d'], 'E6 前台渲染器 ESM 入口:render / auto / version');
     eq(typeof w.RyContentRender, 'object', 'E6b 副作用:window.RyContentRender 也挂上了');
   }
   /* 撤掉借给 Node 的全局 */

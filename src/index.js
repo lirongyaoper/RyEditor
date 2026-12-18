@@ -79,6 +79,10 @@ import { RyCodeBlock, RyMathInline, RyMathBlock, RyFnSup, RyFnLabel, RyFootnotes
 /* v1.5.0 新内容块 */
 import { RyTabs, RyTabsNav, RyTab, RyTabpane, activeTabIndex, findTabsAt } from './extensions/tabs.js';
 import { RyBookmark } from './extensions/bookmark.js';
+/* 数据图表(2026-12-18):正文存 ChartSpec,编辑面板按需加载 */
+import { RyChart } from './extensions/chart.js';
+/* 文本绘图(2026-12-18):Mermaid / PlantUML / Flowchart / Graphviz 共用源码块 */
+import { RyTextDiagram } from './extensions/text-diagram.js';
 import { WritingMode } from './ui/writing-mode.js';
 import { tocPlugin } from './ui/toc-preview.js';
 import { contentMarksPlugin } from './ui/content-marks.js';
@@ -217,7 +221,7 @@ function buildExtensions(options, plugins) {
     FontBorder, RyMark, Kbd, LegacyStyle,
     TyporaRules,
     /* 语雀式多文稿块(2026-11-15) */
-    RyMermaid, RyFold, RyFoldHead, RyFoldBody, RyCols, RyCol, RyStatus, RyFileCard,
+    RyMermaid, RyChart, RyTextDiagram, RyFold, RyFoldHead, RyFoldBody, RyCols, RyCol, RyStatus, RyFileCard,
     /* v1.5.0:选项卡 / 书签卡片 */
     RyTabs, RyTabsNav, RyTab, RyTabpane, RyBookmark,
     RyTaskList, RyTaskItem, RowHandle,

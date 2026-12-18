@@ -27,6 +27,8 @@ import { isBlankParagraph, slotRange, settleAfterBlock } from './insert-slot.js'
 import { headingFoldPlan, sectionHasBody, sectionBlocks, toggleHeadingFold, remapHeadingFolds, isHeading, FOLD_SHORTCUT_LABEL, foldKey } from './outline.js';
 import { focusDiagramAt } from './mermaid-view.js';
 import { BLANK } from '../diagram/kind.js';
+import { openChartStudio } from './chart-actions.js';
+import { openTextDiagramStudio } from './text-diagram-actions.js';
 import { t, T, setText, setAttr } from '../i18n/index.js';
 import { paintTheme } from './theme.js';
 /* 多块选择(2026-12-15,2.0):Shift 点行柄选一块 range、拖着整个选区走;见 ui/block-select.js */
@@ -984,6 +986,8 @@ function openMenu(editor, anchor, pos, node, idx) {
     I(T('图片'), () => { inlineSlot().run(); openDialogDirect(ed, 'insertimage'); }),
     I(T('附件卡'), () => { inlineSlot().run(); openDialogDirect(ed, 'attachment'); }),
     I(T('书签卡片'), () => { inlineSlot().run(); const inst = ed.ryInst; if (inst) openBookmarkDialog(inst); }),
+    I(T('图表'), () => { inlineSlot().run(); const inst = ed.ryInst; if (inst) openChartStudio(inst, { mode: 'insert' }); }),
+    I(T('文本绘图'), () => { inlineSlot().run(); const inst = ed.ryInst; if (inst) openTextDiagramStudio(inst, { mode: 'insert' }); }),
     I(T('选项卡'), () => putBlock(ed.schema.nodes.ryTabs.create(null, [
       ed.schema.nodes.ryTabsNav.create(null, [
         ed.schema.nodes.ryTab.create({ active: true }, ed.schema.text('标签一')),

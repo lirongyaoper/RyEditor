@@ -106,21 +106,23 @@ export function openMaterialLibrary(canvas) {
     const made = getMaterial(meta.id);
     const preview = h('span', { class: 'ry-material-preview' });
     preview.appendChild(previewSvg(made));
+    const nameText = t(meta.name), useText = t('使用');
     const card = h('button', {
-      type: 'button', class: 'ry-material-card', title: t(meta.name), 'aria-label': t(meta.name),
+      /* 不另写 aria-label:按钮自己的文字就是读屏名称,天然包含可见的素材名与「使用」(WCAG 2.5.3) */
+      type: 'button', class: 'ry-material-card', title: nameText,
       onclick: () => {
         insertAtViewport(canvas, made, meta);
         /* 不标"确认类关闭":那个标记会把焦点交还给编辑区正文(对话框的 close 里 focusEditorView),而素材已经插进画板、整组也选好了——
            焦点该留在画布上(接着拖 / 删 / Ctrl+Z 都是画板的事);交回正文还会让划词条在画板上冒出来,盖住画板自己的浮动工具条(2026-12-18)。
            焦点这时已经在画布容器上(insertItems → selectItemRefs → focus),close 里 10ms 后的"还原触发元素"看到焦点有去处就不会抢 */
         api.close(false);
-        canvas.ctx.toast(t('已插入「{name}」', { name: t(meta.name) }));
+        canvas.ctx.toast(t('已插入「{name}」', { name: nameText }));
       }
     },
       preview,
       h('span', { class: 'ry-material-card-row' },
         h('span', { class: 'ry-material-name' }, t(meta.name)),
-        h('span', { class: 'ry-material-use' }, t('使用'))
+        h('span', { class: 'ry-material-use' }, useText)
       )
     );
     const hay = (meta.name + ' ' + meta.id + ' ' + meta.category + ' ' + t(meta.name)).toLowerCase();

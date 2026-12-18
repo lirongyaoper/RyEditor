@@ -1,8 +1,8 @@
 import { Editor as Et, getHTMLFromFragment as kt } from "@tiptap/core";
 import { Slice as xt } from "@tiptap/pm/model";
-import { TextSelection as St } from "@tiptap/pm/state";
-import Tt from "@tiptap/starter-kit";
-import { CharacterCount as Ct, Placeholder as Lt } from "@tiptap/extensions";
+import { TextSelection as Ct } from "@tiptap/pm/state";
+import St from "@tiptap/starter-kit";
+import { CharacterCount as Tt, Placeholder as Lt } from "@tiptap/extensions";
 import At from "@tiptap/extension-link";
 import _t from "@tiptap/extension-image";
 import { TaskList as Rt, TaskItem as Ot } from "@tiptap/extension-list";
@@ -193,7 +193,7 @@ function Ut(e) {
     !t.owner && e.wrapper.contains(t.el) && (t.owner = e);
   });
 }
-function T(e, t, r) {
+function S(e, t, r) {
   if (e && e.__ryT && (r = r || t, t = e.params, e = e.key), typeof e == "function")
     if (r) {
       const n = ae;
@@ -218,7 +218,7 @@ function B(e) {
   return Y(e) ? e : U(e);
 }
 function P(e, t) {
-  return Y(e) ? T(e.key, e.params, t || et()) : e;
+  return Y(e) ? S(e.key, e.params, t || et()) : e;
 }
 function tt(e, t, r, o, n) {
   let i = be.get(e);
@@ -403,7 +403,7 @@ function tr(e) {
   return String(e ?? "").replace(/[&<>]/g, (t) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[t]);
 }
 function V(e, t) {
-  const r = typeof window < "u" ? window : null, o = t === "error", n = P(Y(e) ? e : T(e));
+  const r = typeof window < "u" ? window : null, o = t === "error", n = P(Y(e) ? e : S(e));
   er(n), r && r.layer && r.layer.msg ? r.layer.msg(tr(n), { icon: o ? 2 : t === "success" ? 1 : 0, time: o ? 3500 : 2200 }) : r && r.LRY && r.LRY.toast ? r.LRY.toast(n, t) : rr(n, t);
 }
 let I = null;
@@ -489,10 +489,10 @@ function ft(e, t, r) {
     const w = ut;
     b = w && Date.now() - w.at < 1e3 && (w.trigger || w.self) || null;
   }
-  const l = window.scrollX || 0, y = window.scrollY || 0, d = () => window.innerWidth <= 640, u = (w, S) => {
+  const l = window.scrollX || 0, y = window.scrollY || 0, d = () => window.innerWidth <= 640, f = (w, C) => {
     if (m && !d()) {
-      const C = m.x - w, O = m.y - S;
-      let D = C + c.offsetWidth > window.innerWidth - 8 ? Math.max(8, C - c.offsetWidth) : Math.max(8, C), W = O + c.offsetHeight > window.innerHeight - 8 ? Math.max(se() + 4, O - c.offsetHeight) : Math.max(se() + 4, O);
+      const T = m.x - w, O = m.y - C;
+      let D = T + c.offsetWidth > window.innerWidth - 8 ? Math.max(8, T - c.offsetWidth) : Math.max(8, T), W = O + c.offsetHeight > window.innerHeight - 8 ? Math.max(se() + 4, O - c.offsetHeight) : Math.max(se() + 4, O);
       c.style.left = D + "px", c.style.top = W + "px";
       return;
     }
@@ -500,47 +500,47 @@ function ft(e, t, r) {
       c.classList.add("ry-popover-sheet");
       return;
     }
-    const _ = fe(e) || b && { left: b.left - w, top: b.top - S, right: b.right - w, bottom: b.bottom - S, width: b.width, height: b.height };
+    const _ = fe(e) || b && { left: b.left - w, top: b.top - C, right: b.right - w, bottom: b.bottom - C, width: b.width, height: b.height };
     if (!_) {
       c.style.left = Math.max(8, Math.round((window.innerWidth - c.offsetWidth) / 2)) + "px", c.style.top = se() + 8 + "px";
       return;
     }
-    let f = Math.min(_.left, window.innerWidth - c.offsetWidth - 8);
-    c.style.left = Math.max(8, f) + "px";
+    let h = Math.min(_.left, window.innerWidth - c.offsetWidth - 8);
+    c.style.left = Math.max(8, h) + "px";
     const g = _.bottom + 4, E = _.top - c.offsetHeight - 4;
     c.style.top = (g + c.offsetHeight > window.innerHeight - 4 && E >= 4 ? E : g) + "px";
   };
-  u(0, 0);
+  f(0, 0);
   let p = 0;
   const M = () => {
     const w = () => {
-      p = 0, u((window.scrollX || 0) - l, (window.scrollY || 0) - y);
+      p = 0, f((window.scrollX || 0) - l, (window.scrollY || 0) - y);
     };
     p || (p = typeof requestAnimationFrame == "function" ? requestAnimationFrame(w) : setTimeout(w, 0));
   }, v = (w) => {
     !c.contains(w.target) && (!e || w.target !== e && !(e.contains && e.contains(w.target))) && z();
   }, x = (w) => {
-    const S = w.target;
-    if (S === document || S === window) {
+    const C = w.target;
+    if (C === document || C === window) {
       M();
       return;
     }
-    c.contains(S) || e && (S === e || e.contains && e.contains(S)) || z();
+    c.contains(C) || e && (C === e || e.contains && e.contains(C)) || z();
   }, L = (w) => {
     w.key === "Escape" && (w.preventDefault(), w.stopPropagation(), z());
   }, k = (w) => {
-    const S = w.target;
+    const C = w.target;
     if (w.isComposing || w.altKey || w.ctrlKey || w.metaKey) return;
     if (w.key === "Tab") {
       a && z();
       return;
     }
-    if (!/^(ArrowDown|ArrowUp|Home|End)$/.test(w.key) || S && /^(INPUT|TEXTAREA|SELECT)$/.test(S.tagName)) return;
+    if (!/^(ArrowDown|ArrowUp|Home|End)$/.test(w.key) || C && /^(INPUT|TEXTAREA|SELECT)$/.test(C.tagName)) return;
     const _ = je(c);
     if (!_.length) return;
-    const f = _.indexOf(document.activeElement);
-    let g = f;
-    w.key === "ArrowDown" ? g = f < 0 || f === _.length - 1 ? 0 : f + 1 : w.key === "ArrowUp" ? g = f <= 0 ? _.length - 1 : f - 1 : w.key === "Home" ? g = 0 : g = _.length - 1, w.preventDefault(), w.stopPropagation(), _[g].focus();
+    const h = _.indexOf(document.activeElement);
+    let g = h;
+    w.key === "ArrowDown" ? g = h < 0 || h === _.length - 1 ? 0 : h + 1 : w.key === "ArrowUp" ? g = h <= 0 ? _.length - 1 : h - 1 : w.key === "Home" ? g = 0 : g = _.length - 1, w.preventDefault(), w.stopPropagation(), _[g].focus();
   };
   c.addEventListener("keydown", k);
   let A = !1;
@@ -551,13 +551,13 @@ function ft(e, t, r) {
     triggerEl: e,
     owner: n,
     /* 重新落位(弹层内容变了、高度变了之后调) */
-    place: () => u((window.scrollX || 0) - l, (window.scrollY || 0) - y),
+    place: () => f((window.scrollX || 0) - l, (window.scrollY || 0) - y),
     destroy() {
       A = !0, p && (typeof cancelAnimationFrame == "function" ? cancelAnimationFrame(p) : clearTimeout(p), p = 0), document.removeEventListener("mousedown", v), typeof window.PointerEvent == "function" && document.removeEventListener("pointerdown", v), document.removeEventListener("touchstart", v), document.removeEventListener("keydown", L, !0), window.removeEventListener("scroll", x, { capture: !0 }), c.removeEventListener("keydown", k);
       const w = c.contains(document.activeElement);
       c.parentNode && c.parentNode.removeChild(c), w && e && e.isConnected && typeof e.focus == "function" && setTimeout(() => {
-        const S = document.activeElement;
-        if (!(S && S !== document.body && !c.contains(S)))
+        const C = document.activeElement;
+        if (!(C && C !== document.body && !c.contains(C)))
           try {
             e.focus({ preventScroll: !0 });
           } catch {
@@ -587,7 +587,7 @@ function ir(e) {
     ne[r] && ne[r].owner === e && (ne[r].close(!0), t++);
   return t;
 }
-const re = "2.1.0", ht = (() => {
+const re = "2.2.0", ht = (() => {
   try {
     const e = typeof document < "u" && document.currentScript;
     return e && e.getAttribute && e.getAttribute("src") || "";
@@ -631,7 +631,7 @@ function lr(e, t) {
     const s = (m) => {
       clearTimeout(a), delete Q[r], m ? (i.parentNode && i.parentNode.removeChild(i), n(m)) : o();
     }, c = cr(t);
-    c > 0 && (a = setTimeout(() => s(new Error(T("加载超时:{src}", { src: e }))), c)), i.onload = () => s(), i.onerror = () => s(new Error(T("加载失败:{src}", { src: e }))), i.src = r, document.head.appendChild(i);
+    c > 0 && (a = setTimeout(() => s(new Error(S("加载超时:{src}", { src: e }))), c)), i.onload = () => s(), i.onerror = () => s(new Error(S("加载失败:{src}", { src: e }))), i.src = r, document.head.appendChild(i);
   })), Q[r];
 }
 function dr() {
@@ -701,104 +701,106 @@ function hr(e) {
   const o = /\.([a-z]{2,})\.?$/i.exec(r[1]);
   return !o || !fr.has(o[1].toLowerCase());
 }
-const h = (e, t) => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + e + "</svg>", mt = {
-  undo: h('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
-  redo: h('<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>'),
-  bold: h('<path d="M7 5h6a3.5 3.5 0 1 1 0 7H7z"/><path d="M7 12h7a3.5 3.5 0 1 1 0 7H7z"/>'),
-  italic: h('<path d="M19 4h-9"/><path d="M14 20H5"/><path d="M15 4 9 20"/>'),
-  underline: h('<path d="M6 4v6a6 6 0 0 0 12 0V4"/><path d="M4 20h16"/>'),
-  strikethrough: h('<path d="M16 7c-.5-2-2-3-4.5-3C9 4 7 5 7 7c0 2 1.7 3 4 3.5"/><path d="M9 17c.6 1.8 2.2 3 4.5 3 2.6 0 4.5-1.2 4.5-3 0-.9-.4-1.7-1.2-2.3"/><path d="M4 12h16"/>'),
-  superscript: h('<path d="M4 7l8 10"/><path d="M12 7 4 17"/><path d="M20 7h-4c0-1.5 1-2.3 2-3 1-.8 2-1.4 2-2.7A2 2 0 0 0 18 0"/>'),
-  subscript: h('<path d="M4 4l8 10"/><path d="M12 4 4 14"/><path d="M20 15h-4c0-1.5 1-2.3 2-3 1-.8 2-1.4 2-2.7A2 2 0 0 0 18 8"/>'),
-  removeformat: h('<path d="M4 7V5h16v2"/><path d="M9 20h6"/><path d="m12 5v15"/><path d="m4 4 16 16"/>'),
-  blockquote: h('<path d="M3 5v14"/><path d="M8 9h13M8 15h9"/>'),
-  forecolor: h('<path d="m6 15 5-10 5 10"/><path d="M4.5 19.5a2.5 2.5 0 0 1-.6-4.6L6 15h12l2.1-.1a2.5 2.5 0 0 1-.6 4.6z"/>'),
-  backcolor: h('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="m8 14 3.5-7L15 14"/>'),
-  marker: h('<path d="m9 15-4 4"/><path d="M14 4.5 19.5 10 11 18.5l-4-.5-.5-4z"/><path d="m13 6 5 5"/>'),
-  orderedlist: h('<path d="M10 6h11M10 12h11M10 18h11"/><path d="M4 6h1v4M4 10h2M4 14h2v4H4"/>'),
-  unorderedlist: h('<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor" stroke="none"/>'),
-  selectall: h('<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2"/><path d="M8 12h8"/>'),
-  cleardoc: h('<path d="M5 5h14"/><path d="M9 5a3 3 0 0 1 6 0"/><path d="M8 5v13a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V5"/><path d="m4 4 16 16"/>'),
-  lineheight: h('<path d="M8 6h12M8 12h12M8 18h12"/><path d="m3 7 2-2 2 2M3 17l2 2 2-2M5 5v14"/>'),
-  letterspacing: h('<path d="M4 18 8 6l4 12M5.5 14h5M14 6h7v12"/><path d="m17.5 15.5 2 2 2-2"/>'),
-  paragraph: h('<path d="M4 6h16M4 12h10M4 18h13"/><path d="m18 10 3 2-3 2"/>'),
-  fontfamily: h('<path d="M5 19 11 5l6 14"/><path d="M7 14h8"/><path d="M19 8v8a2 2 0 0 0 2 2"/>'),
-  fontsize: h('<path d="M3 19 8 7l5 12M4.8 15h6.4"/><path d="m14 13 3.5-7L21 13m-5.6-2.4h4.2"/><path d="M14 17h7"/>'),
-  alignleft: h('<path d="M4 6h16M4 12h10M4 18h13"/>'),
-  aligncenter: h('<path d="M4 6h16M7 12h10M6 18h12"/>'),
-  alignright: h('<path d="M4 6h16M10 12h10M7 18h13"/>'),
-  alignjustify: h('<path d="M4 6h16M4 12h16M4 18h16"/>'),
-  direction: h('<path d="M11 4h9"/><path d="m15 2 2 2-2 2"/><path d="M11 20h9"/><path d="m15 18 2 2-2 2"/><path d="M4 4l5 8-5 8"/>'),
-  indent: h('<path d="M10 6h10M10 12h10M10 18h10M4 9l3 3-3 3"/>'),
-  outdent: h('<path d="M10 6h10M10 12h10M10 18h10M7 9l-3 3 3 3"/>'),
+const u = (e, t) => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + e + "</svg>", mt = {
+  undo: u('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
+  redo: u('<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>'),
+  bold: u('<path d="M7 5h6a3.5 3.5 0 1 1 0 7H7z"/><path d="M7 12h7a3.5 3.5 0 1 1 0 7H7z"/>'),
+  italic: u('<path d="M19 4h-9"/><path d="M14 20H5"/><path d="M15 4 9 20"/>'),
+  underline: u('<path d="M6 4v6a6 6 0 0 0 12 0V4"/><path d="M4 20h16"/>'),
+  strikethrough: u('<path d="M16 7c-.5-2-2-3-4.5-3C9 4 7 5 7 7c0 2 1.7 3 4 3.5"/><path d="M9 17c.6 1.8 2.2 3 4.5 3 2.6 0 4.5-1.2 4.5-3 0-.9-.4-1.7-1.2-2.3"/><path d="M4 12h16"/>'),
+  superscript: u('<path d="M4 7l8 10"/><path d="M12 7 4 17"/><path d="M20 7h-4c0-1.5 1-2.3 2-3 1-.8 2-1.4 2-2.7A2 2 0 0 0 18 0"/>'),
+  subscript: u('<path d="M4 4l8 10"/><path d="M12 4 4 14"/><path d="M20 15h-4c0-1.5 1-2.3 2-3 1-.8 2-1.4 2-2.7A2 2 0 0 0 18 8"/>'),
+  removeformat: u('<path d="M4 7V5h16v2"/><path d="M9 20h6"/><path d="m12 5v15"/><path d="m4 4 16 16"/>'),
+  blockquote: u('<path d="M3 5v14"/><path d="M8 9h13M8 15h9"/>'),
+  forecolor: u('<path d="m6 15 5-10 5 10"/><path d="M4.5 19.5a2.5 2.5 0 0 1-.6-4.6L6 15h12l2.1-.1a2.5 2.5 0 0 1-.6 4.6z"/>'),
+  backcolor: u('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="m8 14 3.5-7L15 14"/>'),
+  marker: u('<path d="m9 15-4 4"/><path d="M14 4.5 19.5 10 11 18.5l-4-.5-.5-4z"/><path d="m13 6 5 5"/>'),
+  orderedlist: u('<path d="M10 6h11M10 12h11M10 18h11"/><path d="M4 6h1v4M4 10h2M4 14h2v4H4"/>'),
+  unorderedlist: u('<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor" stroke="none"/>'),
+  selectall: u('<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2"/><path d="M8 12h8"/>'),
+  cleardoc: u('<path d="M5 5h14"/><path d="M9 5a3 3 0 0 1 6 0"/><path d="M8 5v13a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V5"/><path d="m4 4 16 16"/>'),
+  lineheight: u('<path d="M8 6h12M8 12h12M8 18h12"/><path d="m3 7 2-2 2 2M3 17l2 2 2-2M5 5v14"/>'),
+  letterspacing: u('<path d="M4 18 8 6l4 12M5.5 14h5M14 6h7v12"/><path d="m17.5 15.5 2 2 2-2"/>'),
+  paragraph: u('<path d="M4 6h16M4 12h10M4 18h13"/><path d="m18 10 3 2-3 2"/>'),
+  fontfamily: u('<path d="M5 19 11 5l6 14"/><path d="M7 14h8"/><path d="M19 8v8a2 2 0 0 0 2 2"/>'),
+  fontsize: u('<path d="M3 19 8 7l5 12M4.8 15h6.4"/><path d="m14 13 3.5-7L21 13m-5.6-2.4h4.2"/><path d="M14 17h7"/>'),
+  alignleft: u('<path d="M4 6h16M4 12h10M4 18h13"/>'),
+  aligncenter: u('<path d="M4 6h16M7 12h10M6 18h12"/>'),
+  alignright: u('<path d="M4 6h16M10 12h10M7 18h13"/>'),
+  alignjustify: u('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+  direction: u('<path d="M11 4h9"/><path d="m15 2 2 2-2 2"/><path d="M11 20h9"/><path d="m15 18 2 2-2 2"/><path d="M4 4l5 8-5 8"/>'),
+  indent: u('<path d="M10 6h10M10 12h10M10 18h10M4 9l3 3-3 3"/>'),
+  outdent: u('<path d="M10 6h10M10 12h10M10 18h10M7 9l-3 3 3 3"/>'),
   /* 首行缩进(全文模式开关):仅首行右移,竖标提示缩进位 */
-  firstlineindent: h('<path d="M11 6h9"/><path d="M3 12h17"/><path d="M3 18h17"/><path d="M8 3v6"/>'),
-  caseupper: h('<path d="M3 18 7 6l4 12M4.5 14h5"/><path d="M14 18v-6a3 3 0 0 1 6 0v6"/><path d="M14 13h6" stroke-width="3.4"/>'),
-  caselower: h('<path d="M4 17v-5a3 3 0 0 1 6 0v5"/><path d="M4 10v7"/><path d="M13 17v-5a3 3 0 0 1 6 0v5"/><path d="M13 10v7"/>'),
-  link: h('<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/>'),
-  unlink: h('<path d="M9 15l6-6"/><path d="M10.5 6 12 4.5a5 5 0 0 1 7 7L17.5 13"/><path d="M13.5 18 12 19.5a5 5 0 0 1-7-7L6.5 11"/><path d="m4 4 3 3M17 17l3 3"/>'),
-  anchor: h('<circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21"/><path d="M5 12H3a9 9 0 0 0 18 0h-2"/>'),
-  imagenone: h('<rect x="4" y="6" width="16" height="12" rx="2"/><path d="m4 20 16-16"/>'),
-  imageleft: h('<rect x="3" y="7" width="9" height="10" rx="1"/><path d="M15 8h6M15 12h6M15 16h4"/>'),
-  imagecenter: h('<rect x="7.5" y="6" width="9" height="12" rx="1"/><path d="M4 21h16"/>'),
-  imageright: h('<rect x="12" y="7" width="9" height="10" rx="1"/><path d="M3 8h6M3 12h6M5 16h4"/>'),
-  image: h('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 15-5-5L5 21"/>'),
-  upload: h('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 9 5-5 5 5"/><path d="M12 4v12"/>'),
-  emotion: h('<circle cx="12" cy="12" r="9"/><path d="M8.5 14a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.6"/>'),
-  scrawl: h('<path d="M3 21c3 0 3-3 5-4s5 1 6-1 3-5 5-9c-4 2-8 3-10 5s-3 6-6 9z"/><path d="M3 21c0-3 2-5 4-6"/>'),
-  video: h('<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>'),
-  audio: h('<path d="M4 12v-1M8 14V8M12 17V6M16 14V8M20 12v-1"/>'),
-  attachment: h('<path d="m21 12-9 9a6 6 0 0 1-8.5-8.5L12 3.5a4 4 0 1 1 5.7 5.7L10 17a2 2 0 1 1-2.8-2.8L14 7"/>'),
-  iframe: h('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M7 7h.01M10 7h.01" stroke-width="2.4"/>'),
-  code: h('<path d="m8 6-5 6 5 6"/><path d="m16 6 5 6-5 6"/><path d="m13 4-2 16"/>'),
-  pagebreak: h('<path d="M4 12h16" stroke-dasharray="3 2"/><path d="M8 4h8M8 20h8"/><path d="M12 4v5M12 15v5"/>'),
-  template: h('<rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="11" width="8" height="9" rx="1"/><rect x="14" y="11" width="7" height="9" rx="1"/>'),
-  background: h('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 15c2-1.5 4-1.5 6 0s4 1.5 6 0l4-2" stroke-dasharray="2 2"/>'),
-  formula: h('<path d="M6 20c-2 0-3-1.5-3-3.5S4.5 13 6 13c1.8 0 2.6 1.7 3.6 4S12 20 14 20c2.5 0 4-2 4-5"/><path d="M17 4c-1.8 0-2.5 1.5-3.4 3.6S11.8 11 10 11c-2.3 0-4-1.8-4-4"/><path d="m15 15 5 5M20 15l-5 5"/>'),
-  horizontal: h('<path d="M3 12h18"/>'),
-  date: h('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 15h3v3H8z"/>'),
-  time: h('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
-  spechars: h('<path d="M4 18c0-8 3-13 8-13 3 0 5 2 5 5s-2 4-4 4 3 1 3 4-2 3-4 3"/><path d="M17 5h3"/>'),
-  wordimage: h('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><circle cx="9.5" cy="13" r="1.5"/><path d="m19 17-5-5-8 8"/>'),
-  table: h('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10M3 15h18"/>'),
-  insertrow: h('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/><path d="M12 8v8M9.5 10.5 12 8l2.5 2.5M9.5 13.5 12 16l2.5-2.5"/>'),
-  insertcol: h('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M8 12h8M10.5 9.5 8 12l2.5 2.5M13.5 9.5 16 12l-2.5 2.5"/>'),
-  deleterow: h('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/><path d="m8.5 12h7" stroke-width="2.6"/>'),
-  deletecol: h('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M12 8.5v7" stroke-width="2.6"/>'),
-  mergecells: h('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18M12 4v16"/><path d="M6 8.5h2M16 15.5h2" stroke-width="0"/>'),
-  mergeright: h('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="m14.5 12h5M17 9.5l2.5 2.5L17 14.5"/>'),
-  mergedown: h('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/><path d="M12 14.5v5M9.5 17 12 19.5 14.5 17"/>'),
-  splitcells: h('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18M12 4v16" stroke-dasharray="2.5 2"/>'),
-  print: h('<path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M8 17h8v4H8z"/>'),
-  preview: h('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>'),
-  searchreplace: h('<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/><path d="M7 10h6"/>'),
-  import: h('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 8 5 5 5-5"/><path d="M12 13V3"/>'),
-  exportmd: h('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 9l5-5 5 5"/><path d="M12 4v10"/>'),
-  ai: h('<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/>'),
-  comment: h('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'),
-  help: h('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.2 1-1.2 1.8"/><path d="M12 16.5h.01" stroke-width="2.6"/>'),
-  fullscreen: h('<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/>'),
-  source: h('<path d="m8 6-5 6 5 6"/><path d="m16 6 5 6-5 6"/><path d="m13 4-2 16"/>'),
-  markdown: h('<rect x="2.5" y="5.5" width="19" height="13" rx="2"/><path d="M6 15V9.5L8.5 12 11 9.5V15"/><path d="M15.5 9v4.5M15.5 13.5 14 15h3z" /><path d="m15 9 1.5 2L18 9"/>'),
-  pasteplain: h('<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M8 11h8M8 15h5"/>'),
-  formatmatch: h('<path d="m8 16-4-4 4-4"/><path d="M4 12h11"/><path d="M14 4h6v16h-6"/>'),
-  autotypeset: h('<path d="M4 6h16M4 12h16M4 18h10"/><path d="m17 16 2 2 3-4"/>'),
-  fontborder: h('<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2"/><path d="M8 16 12 8l4 8M9.5 13h5"/>'),
-  colorpicker: h('<path d="M12 3c-4.5 0-8 3-8 7 0 2.5 2 4 4 4h1l1 5 5-2-1-3c2.5-1 6-3.5 6-7 0-2.5-3-4-8-4z"/>'),
+  firstlineindent: u('<path d="M11 6h9"/><path d="M3 12h17"/><path d="M3 18h17"/><path d="M8 3v6"/>'),
+  caseupper: u('<path d="M3 18 7 6l4 12M4.5 14h5"/><path d="M14 18v-6a3 3 0 0 1 6 0v6"/><path d="M14 13h6" stroke-width="3.4"/>'),
+  caselower: u('<path d="M4 17v-5a3 3 0 0 1 6 0v5"/><path d="M4 10v7"/><path d="M13 17v-5a3 3 0 0 1 6 0v5"/><path d="M13 10v7"/>'),
+  link: u('<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/>'),
+  unlink: u('<path d="M9 15l6-6"/><path d="M10.5 6 12 4.5a5 5 0 0 1 7 7L17.5 13"/><path d="M13.5 18 12 19.5a5 5 0 0 1-7-7L6.5 11"/><path d="m4 4 3 3M17 17l3 3"/>'),
+  anchor: u('<circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21"/><path d="M5 12H3a9 9 0 0 0 18 0h-2"/>'),
+  imagenone: u('<rect x="4" y="6" width="16" height="12" rx="2"/><path d="m4 20 16-16"/>'),
+  imageleft: u('<rect x="3" y="7" width="9" height="10" rx="1"/><path d="M15 8h6M15 12h6M15 16h4"/>'),
+  imagecenter: u('<rect x="7.5" y="6" width="9" height="12" rx="1"/><path d="M4 21h16"/>'),
+  imageright: u('<rect x="12" y="7" width="9" height="10" rx="1"/><path d="M3 8h6M3 12h6M5 16h4"/>'),
+  image: u('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 15-5-5L5 21"/>'),
+  upload: u('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 9 5-5 5 5"/><path d="M12 4v12"/>'),
+  emotion: u('<circle cx="12" cy="12" r="9"/><path d="M8.5 14a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.6"/>'),
+  scrawl: u('<path d="M3 21c3 0 3-3 5-4s5 1 6-1 3-5 5-9c-4 2-8 3-10 5s-3 6-6 9z"/><path d="M3 21c0-3 2-5 4-6"/>'),
+  video: u('<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>'),
+  audio: u('<path d="M4 12v-1M8 14V8M12 17V6M16 14V8M20 12v-1"/>'),
+  attachment: u('<path d="m21 12-9 9a6 6 0 0 1-8.5-8.5L12 3.5a4 4 0 1 1 5.7 5.7L10 17a2 2 0 1 1-2.8-2.8L14 7"/>'),
+  iframe: u('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M7 7h.01M10 7h.01" stroke-width="2.4"/>'),
+  code: u('<path d="m8 6-5 6 5 6"/><path d="m16 6 5 6-5 6"/><path d="m13 4-2 16"/>'),
+  pagebreak: u('<path d="M4 12h16" stroke-dasharray="3 2"/><path d="M8 4h8M8 20h8"/><path d="M12 4v5M12 15v5"/>'),
+  template: u('<rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="11" width="8" height="9" rx="1"/><rect x="14" y="11" width="7" height="9" rx="1"/>'),
+  background: u('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 15c2-1.5 4-1.5 6 0s4 1.5 6 0l4-2" stroke-dasharray="2 2"/>'),
+  formula: u('<path d="M6 20c-2 0-3-1.5-3-3.5S4.5 13 6 13c1.8 0 2.6 1.7 3.6 4S12 20 14 20c2.5 0 4-2 4-5"/><path d="M17 4c-1.8 0-2.5 1.5-3.4 3.6S11.8 11 10 11c-2.3 0-4-1.8-4-4"/><path d="m15 15 5 5M20 15l-5 5"/>'),
+  horizontal: u('<path d="M3 12h18"/>'),
+  date: u('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 15h3v3H8z"/>'),
+  time: u('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  spechars: u('<path d="M4 18c0-8 3-13 8-13 3 0 5 2 5 5s-2 4-4 4 3 1 3 4-2 3-4 3"/><path d="M17 5h3"/>'),
+  wordimage: u('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><circle cx="9.5" cy="13" r="1.5"/><path d="m19 17-5-5-8 8"/>'),
+  table: u('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10M3 15h18"/>'),
+  chart: u('<path d="M4 20V5M4 20h16"/><path d="m7 16 4-5 3 3 5-7"/><circle cx="7" cy="16" r="1.2" fill="currentColor" stroke="none"/><circle cx="11" cy="11" r="1.2" fill="currentColor" stroke="none"/><circle cx="14" cy="14" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="7" r="1.2" fill="currentColor" stroke="none"/>'),
+  textdiagram: u('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/><path d="m17 11 3 2-3 2"/>'),
+  insertrow: u('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/><path d="M12 8v8M9.5 10.5 12 8l2.5 2.5M9.5 13.5 12 16l2.5-2.5"/>'),
+  insertcol: u('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M8 12h8M10.5 9.5 8 12l2.5 2.5M13.5 9.5 16 12l-2.5 2.5"/>'),
+  deleterow: u('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/><path d="m8.5 12h7" stroke-width="2.6"/>'),
+  deletecol: u('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M12 8.5v7" stroke-width="2.6"/>'),
+  mergecells: u('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18M12 4v16"/><path d="M6 8.5h2M16 15.5h2" stroke-width="0"/>'),
+  mergeright: u('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="m14.5 12h5M17 9.5l2.5 2.5L17 14.5"/>'),
+  mergedown: u('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/><path d="M12 14.5v5M9.5 17 12 19.5 14.5 17"/>'),
+  splitcells: u('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18M12 4v16" stroke-dasharray="2.5 2"/>'),
+  print: u('<path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M8 17h8v4H8z"/>'),
+  preview: u('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>'),
+  searchreplace: u('<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/><path d="M7 10h6"/>'),
+  import: u('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 8 5 5 5-5"/><path d="M12 13V3"/>'),
+  exportmd: u('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 9l5-5 5 5"/><path d="M12 4v10"/>'),
+  ai: u('<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/>'),
+  comment: u('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'),
+  help: u('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.2 1-1.2 1.8"/><path d="M12 16.5h.01" stroke-width="2.6"/>'),
+  fullscreen: u('<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/>'),
+  source: u('<path d="m8 6-5 6 5 6"/><path d="m16 6 5 6-5 6"/><path d="m13 4-2 16"/>'),
+  markdown: u('<rect x="2.5" y="5.5" width="19" height="13" rx="2"/><path d="M6 15V9.5L8.5 12 11 9.5V15"/><path d="M15.5 9v4.5M15.5 13.5 14 15h3z" /><path d="m15 9 1.5 2L18 9"/>'),
+  pasteplain: u('<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M8 11h8M8 15h5"/>'),
+  formatmatch: u('<path d="m8 16-4-4 4-4"/><path d="M4 12h11"/><path d="M14 4h6v16h-6"/>'),
+  autotypeset: u('<path d="M4 6h16M4 12h16M4 18h10"/><path d="m17 16 2 2 3-4"/>'),
+  fontborder: u('<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2"/><path d="M8 16 12 8l4 8M9.5 13h5"/>'),
+  colorpicker: u('<path d="M12 3c-4.5 0-8 3-8 7 0 2.5 2 4 4 4h1l1 5 5-2-1-3c2.5-1 6-3.5 6-7 0-2.5-3-4-8-4z"/>'),
   caret: '<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>',
   close: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   /* 2026-11-21 现代编辑器增强:待办清单(bubble/lite 工具栏共用) */
-  checklist: h('<rect x="3" y="5" width="6" height="6" rx="1"/><path d="m4.5 8 1 1 1.8-2"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M13 7h8M13 12h5M13 17h8"/>'),
+  checklist: u('<rect x="3" y="5" width="6" height="6" rx="1"/><path d="m4.5 8 1 1 1.8-2"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M13 7h8M13 12h5M13 17h8"/>'),
   /* 2026-11-23 v1.2.0:上下文工具条(链接/图片/表格)与状态栏 */
-  edit: h('<path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m13.5 7.5 3 3"/>'),
-  copy: h('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
-  trash: h('<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>'),
-  external: h('<path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
-  caption: h('<rect x="3" y="4" width="18" height="14" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m21 16-5-5-9 7"/><path d="M4 21h16"/>'),
-  tableheader: h('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18" stroke-width="3.2"/><path d="M9 10v10"/>'),
-  stats: h('<path d="M4 20v-6M10 20V6M16 20v-9"/><path d="M3 20h18"/>'),
+  edit: u('<path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m13.5 7.5 3 3"/>'),
+  copy: u('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
+  trash: u('<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>'),
+  external: u('<path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
+  caption: u('<rect x="3" y="4" width="18" height="14" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m21 16-5-5-9 7"/><path d="M4 21h16"/>'),
+  tableheader: u('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18" stroke-width="3.2"/><path d="M9 10v10"/>'),
+  stats: u('<path d="M4 20v-6M10 20V6M16 20v-9"/><path d="M3 20h18"/>'),
   /* v1.5.0 专注写作模式 */
-  focus: h('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>')
+  focus: u('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>')
 }, xe = [
   ["常用", ["😀", "😁", "😂", "🤣", "😊", "😍", "😘", "😜", "🤔", "😎", "😭", "😡", "👍", "👎", "👏", "🙏", "💪", "🤝", "✌️", "👌", "🤙", "👋", "🖐️", "❤️", "💔", "✨", "🔥", "🎉", "🎂", "🌹"]],
   ["表情", ["😅", "😉", "😋", "😎", "😏", "😞", "😥", "😔", "😖", "😴", "🤤", "😪", "😷", "🤒", "🤕", "🥳", "🥺", "😭", "😤", "😱", "🤯", "😳", "🥵", "🥶", "😇", "🤠", "🤡", "👻", "💀", "👽"]],
@@ -913,8 +915,8 @@ async function Er(e, t) {
     const y = n.decode(l, { stream: !0 });
     a += y, i += y;
     const d = Ue(i, !1);
-    i = d.rest, d.events.forEach((u) => {
-      u.data !== "[DONE]" && m(u.data);
+    i = d.rest, d.events.forEach((f) => {
+      f.data !== "[DONE]" && m(f.data);
     });
   }
   return i && Ue(i, !0).events.forEach((b) => {
@@ -922,7 +924,7 @@ async function Er(e, t) {
   }), !s && !c && a.trim() && (c = a, r.onDelta && r.onDelta(a)), c;
 }
 const kr = typeof __RY_EDITION__ > "u" ? "oss" : __RY_EDITION__, ee = { seq: 0, images: [] }, xr = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp" };
-function Sr(e) {
+function Cr(e) {
   const t = String(e && e.type || "").toLowerCase().split(";")[0].trim();
   if (/^image\/(?:png|jpe?g|gif|webp|bmp)$/.test(t)) return t === "image/jpg" ? "image/jpeg" : t;
   const r = /\.([a-z0-9]+)$/i.exec(String(e && e.name || ""));
@@ -935,8 +937,8 @@ const yt = {
   autoCatchRemote: !1,
   async upload(e, t, r) {
     if (!(!r || r.filetype == null || r.filetype === 1)) throw new Error("内存适配器只把图片存成 dataURI;视频 / 音频 / 附件需要真实的后端地址,请接入 createUrlAdapter 或自定义适配器");
-    const n = Sr(e);
-    if (!n) throw new Error(T("内存适配器只支持 PNG / JPEG / GIF / WebP / BMP 图片(当前文件:{type});换一种格式,或接入真实后端的适配器", { type: e && e.type || "未知类型" }));
+    const n = Cr(e);
+    if (!n) throw new Error(S("内存适配器只支持 PNG / JPEG / GIF / WebP / BMP 图片(当前文件:{type});换一种格式,或接入真实后端的适配器", { type: e && e.type || "未知类型" }));
     const i = await new Promise((a, s) => {
       const c = typeof window < "u" && window.FileReader || (typeof FileReader < "u" ? FileReader : null);
       if (!c) {
@@ -987,7 +989,7 @@ const yt = {
     return "[]";
   }
 };
-function Tr(e) {
+function Sr(e) {
   const t = {}, r = () => typeof window < "u" ? window : {}, o = (l, y) => Object.prototype.hasOwnProperty.call(t, l) ? t[l] : r()[y], n = () => {
     const l = o("csrfToken", "LRY_CSRF_TOKEN");
     return String((typeof l == "function" ? l() : l) || r().lry_csrf_token || "");
@@ -1003,9 +1005,9 @@ function Tr(e) {
     return y ? y + (String(y).indexOf("?") >= 0 ? "&" : "?") + "a=" + l : a("api/" + l + ".html");
   }
   function c(l) {
-    const y = () => ({ status: 0, message: l.ok ? "服务端响应格式异常" : T("请求失败(HTTP {status})", { status: l.status }) }), d = (u) => {
+    const y = () => ({ status: 0, message: l.ok ? "服务端响应格式异常" : S("请求失败(HTTP {status})", { status: l.status }) }), d = (f) => {
       try {
-        const p = JSON.parse(u);
+        const p = JSON.parse(f);
         return p && typeof p == "object" ? p : y();
       } catch {
         return y();
@@ -1014,16 +1016,16 @@ function Tr(e) {
     return typeof l.text == "function" ? l.text().then(d, () => Promise.resolve({ status: 0, message: "网络异常" })) : typeof l.json == "function" ? l.json().catch(() => y()) : Promise.resolve(y());
   }
   function m(l, y, d) {
-    const u = new AbortController(), p = setTimeout(() => u.abort(), 3e5), M = () => u.abort();
-    return d && (d.aborted ? u.abort() : d.addEventListener("abort", M, { once: !0 })), fetch(l, {
+    const f = new AbortController(), p = setTimeout(() => f.abort(), 3e5), M = () => f.abort();
+    return d && (d.aborted ? f.abort() : d.addEventListener("abort", M, { once: !0 })), fetch(l, {
       method: "POST",
       headers: { "X-CSRF-TOKEN": n() },
       body: y,
       credentials: "same-origin",
-      signal: u.signal
+      signal: f.signal
     }).then(c, (v) => ({
       status: 0,
-      message: u.signal.aborted ? d && d.aborted ? "上传已取消" : "请求超时(300s),请检查网络后重试" : T("网络异常:{reason}", { reason: v && v.message ? v.message : v })
+      message: f.signal.aborted ? d && d.aborted ? "上传已取消" : "请求超时(300s),请检查网络后重试" : S("网络异常:{reason}", { reason: v && v.message ? v.message : v })
     })).finally(() => {
       clearTimeout(p), d && d.removeEventListener("abort", M);
     });
@@ -1039,52 +1041,52 @@ function Tr(e) {
     autoCatchRemote: !0,
     /* 小文件:单请求。字段 file / filetype / module */
     async upload(l, y, d) {
-      const u = d || {}, p = u.filetype || 2, M = new FormData();
-      M.append("file", l), M.append("filetype", p), M.append("module", u.module || ""), M.append("lry_csrf_token", n());
-      const v = await m(s("upload"), M, u.signal);
+      const f = d || {}, p = f.filetype || 2, M = new FormData();
+      M.append("file", l), M.append("filetype", p), M.append("module", f.module || ""), M.append("lry_csrf_token", n());
+      const v = await m(s("upload"), M, f.signal);
       if (v.status !== 1) throw new Error(v.message || v.msg || "上传失败");
       return b(v);
     },
     /* 大文件(>5MB):a=upload_chunk 三段式。part 串行 + 单片重试 3 次;外部取消(实例销毁)立即终止,不再重试与退避空转 */
     async uploadChunk(l, y) {
-      const d = y || {}, u = d.filetype || 2, p = d.module || "", M = new FormData();
-      M.append("op", "init"), M.append("filename", l.name), M.append("filesize", l.size), M.append("filetype", u), M.append("module", p), M.append("lry_csrf_token", n());
+      const d = y || {}, f = d.filetype || 2, p = d.module || "", M = new FormData();
+      M.append("op", "init"), M.append("filename", l.name), M.append("filesize", l.size), M.append("filetype", f), M.append("module", p), M.append("lry_csrf_token", n());
       const v = await m(s("upload_chunk"), M, d.signal);
       if (v.status !== 1) throw new Error(v.message || "初始化分片失败");
       const x = v.data && typeof v.data == "object" ? v.data : {}, L = x.upload_id, k = +x.chunk_size, A = +x.chunk_total;
       if (!L || !(k > 0) || !(A > 0)) throw new Error("分片上传初始化失败:服务端回包不完整");
       const w = () => !!(d.signal && d.signal.aborted);
-      for (let f = 0; f < A; f++) {
+      for (let h = 0; h < A; h++) {
         if (w()) throw new Error("上传已取消");
-        const g = l.slice(f * k, Math.min((f + 1) * k, l.size));
-        let E = !1, C = null;
+        const g = l.slice(h * k, Math.min((h + 1) * k, l.size));
+        let E = !1, T = null;
         for (let O = 0; O < 3 && !E; O++) {
           if (w()) {
-            C = new Error("上传已取消");
+            T = new Error("上传已取消");
             break;
           }
           try {
             const D = new FormData();
-            D.append("upload_id", L), D.append("index", f), D.append("file", g, l.name + ".part" + f), D.append("lry_csrf_token", n());
+            D.append("upload_id", L), D.append("index", h), D.append("file", g, l.name + ".part" + h), D.append("lry_csrf_token", n());
             const W = await m(s("upload_chunk"), D, d.signal);
-            W.status === 1 ? E = !0 : C = new Error(W.message || "分片上传失败");
+            W.status === 1 ? E = !0 : T = new Error(W.message || "分片上传失败");
           } catch (D) {
-            C = D;
+            T = D;
           }
           !E && O < 2 && !w() && await new Promise((D) => setTimeout(D, 800 * (O + 1)));
         }
-        if (!E) throw C || new Error("分片上传失败");
-        d.onProgress && d.onProgress(Math.round((f + 1) / A * 100));
+        if (!E) throw T || new Error("分片上传失败");
+        d.onProgress && d.onProgress(Math.round((h + 1) / A * 100));
       }
-      const S = new FormData();
-      S.append("op", "finish"), S.append("upload_id", L), S.append("lry_csrf_token", n());
-      const _ = await m(s("upload_chunk"), S, d.signal);
+      const C = new FormData();
+      C.append("op", "finish"), C.append("upload_id", L), C.append("lry_csrf_token", n());
+      const _ = await m(s("upload_chunk"), C, d.signal);
       if (_.status !== 1) throw new Error(_.message || "分片合并失败");
       return b(_);
     },
     /* 在线管理列表(附件表画廊;OSS 模式可用)。返回 { list:[{url,title,mtime}], total } */
     async list(l, y, d) {
-      const u = a("editor/list.html?filetype=" + l + "&start=" + (y || 0)), p = await fetch(u, { headers: { "X-CSRF-TOKEN": n() }, credentials: "same-origin", signal: d }).then(c, () => ({ status: 0, message: "网络异常" }));
+      const f = a("editor/list.html?filetype=" + l + "&start=" + (y || 0)), p = await fetch(f, { headers: { "X-CSRF-TOKEN": n() }, credentials: "same-origin", signal: d }).then(c, () => ({ status: 0, message: "网络异常" }));
       if (p.status !== 1) throw new Error(p.message || "列表获取失败");
       return p.data;
     },
@@ -1092,34 +1094,34 @@ function Tr(e) {
     async catch(l, y) {
       const d = new FormData();
       l.forEach((p) => d.append("source[]", p)), d.append("lry_csrf_token", n());
-      const u = await m(a("editor/catch.html"), d, y);
-      if (!u || typeof u.state > "u") throw new Error(u && u.message || "抓取失败");
-      return u;
+      const f = await m(a("editor/catch.html"), d, y);
+      if (!f || typeof f.state > "u") throw new Error(f && f.message || "抓取失败");
+      return f;
     },
     /* AI:POST JSON,回包是 SSE 流;按规范解析(事件以空行分隔、多行 data 拼接),边收边把增量交出去 */
     async ai(l, y) {
-      const d = y || {}, u = await fetch(a("editor/ai.html"), {
+      const d = y || {}, f = await fetch(a("editor/ai.html"), {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": n() },
         credentials: "same-origin",
         body: JSON.stringify({ messages: l, stream: !0 }),
         signal: d.signal
       });
-      if (!u.ok || !u.body) throw new Error("HTTP " + u.status);
-      return Er(u, { onDelta: d.onDelta, onChunk: d.onChunk });
+      if (!f.ok || !f.body) throw new Error("HTTP " + f.status);
+      return Er(f, { onDelta: d.onDelta, onChunk: d.onChunk });
     },
     /* 书签卡「获取信息」:端点取 bookmarkMetaUrl / window.RY_BOOKMARK_META_API,都没配时用附件模块的 editor/meta.html。
        12s 超时:这是个附带的联网动作,不该让对话框一直转圈 */
     async bookmarkMeta(l, y) {
-      const d = o("bookmarkMetaUrl", "RY_BOOKMARK_META_API") || a("editor/meta.html"), u = new FormData();
-      u.append("url", l), u.append("lry_csrf_token", n());
+      const d = o("bookmarkMetaUrl", "RY_BOOKMARK_META_API") || a("editor/meta.html"), f = new FormData();
+      f.append("url", l), f.append("lry_csrf_token", n());
       const p = new AbortController(), M = setTimeout(() => p.abort(), 12e3), v = () => p.abort();
       y && (y.aborted ? p.abort() : y.addEventListener("abort", v, { once: !0 }));
       try {
         const L = await (await fetch(d, {
           method: "POST",
           headers: { "X-CSRF-TOKEN": n() },
-          body: u,
+          body: f,
           credentials: "same-origin",
           signal: p.signal
         })).text();
@@ -1138,16 +1140,16 @@ function Tr(e) {
     }
   };
 }
-let Cr = null, qe = null;
+let Tr = null, qe = null;
 function gt() {
-  return qe || (qe = Tr());
+  return qe || (qe = Sr());
 }
 function Lr() {
   const e = typeof window < "u" ? window : null, t = e && typeof e.RY_EDITOR_SERVER == "string" ? e.RY_EDITOR_SERVER.replace(/^\/+|\/+$/g, "") : "";
   return kr === "site" || t ? gt() : yt;
 }
 function Ar(e) {
-  const t = e && e.options && e.options.adapter || Cr || Lr();
+  const t = e && e.options && e.options.adapter || Tr || Lr();
   if (typeof t == "string") {
     if (t === "memory") return yt;
     if (t === "ryphp") return gt();
@@ -1258,7 +1260,7 @@ async function Br(e, t) {
     (Dr.test(String(e.type || "").toLowerCase()) || y || Hr(i)) && (l = String(o.toDataURL("image/webp")).indexOf("data:image/webp") === 0 ? "image/webp" : "image/png");
     const d = await new Promise((v) => o.toBlob(v, l, l === "image/png" ? void 0 : r.quality));
     if (!d || !d.size || d.size >= e.size) return null;
-    const u = l === "image/jpeg" ? ".jpg" : l === "image/webp" ? ".webp" : ".png", p = String(e.name || "image").replace(/\.[^.]+$/, "") || "image", M = new File([d], p + u, { type: l, lastModified: Date.now() });
+    const f = l === "image/jpeg" ? ".jpg" : l === "image/webp" ? ".webp" : ".png", p = String(e.name || "image").replace(/\.[^.]+$/, "") || "image", M = new File([d], p + f, { type: l, lastModified: Date.now() });
     return bt.set(M, { before: e.size, after: d.size, width: m, height: b }), M;
   } catch {
     return null;
@@ -1271,7 +1273,7 @@ async function Br(e, t) {
   }
 }
 const zr = "ryPasteKeep", Fr = 5 * 1024 * 1024;
-async function Se(e, t = {}, r = null) {
+async function Ce(e, t = {}, r = null) {
   const o = t.filetype || (/\.(png|jpe?g|gif|bmp|webp|avif|svg)$/i.test(e.name) ? 1 : 2), n = t.compress !== void 0 ? t.compress : r && r.options && r.options._compressCfg !== void 0 ? r.options._compressCfg : void 0, i = e;
   e = o === 1 && await Br(e, n) || e;
   const a = e === i ? null : jr(e);
@@ -1448,11 +1450,11 @@ function Wr(e, t, r) {
   }
   const d = () => {
     n.style.display = "none";
-  }, u = () => {
+  }, f = () => {
     n.style.display !== "none" && m();
   };
-  return o.on("selectionUpdate", y), o.on("transaction", y), o.on("blur", d), window.addEventListener("scroll", u, !0), window.addEventListener("resize", u), () => {
-    o.off("selectionUpdate", y), o.off("transaction", y), o.off("blur", d), window.removeEventListener("scroll", u, !0), window.removeEventListener("resize", u), n.parentNode && n.parentNode.removeChild(n);
+  return o.on("selectionUpdate", y), o.on("transaction", y), o.on("blur", d), window.addEventListener("scroll", f, !0), window.addEventListener("resize", f), () => {
+    o.off("selectionUpdate", y), o.off("transaction", y), o.off("blur", d), window.removeEventListener("scroll", f, !0), window.removeEventListener("resize", f), n.parentNode && n.parentNode.removeChild(n);
   };
 }
 const Jr = /^(?:HTML|HEAD|BODY|TITLE|BASE|LINK|META|STYLE|SCRIPT|NOSCRIPT)$/i;
@@ -1532,7 +1534,7 @@ function Qr(e, t) {
   const r = he.get(e);
   r && (r.flushers.delete(t), !r.flushers.size && (he.delete(e), e.submit && e.submit._ryHook && r.restore()));
 }
-const Te = 2, en = [
+const Se = 2, en = [
   "ryToc",
   "ryPageBreak",
   "codeBlock",
@@ -1542,6 +1544,8 @@ const Te = 2, en = [
   "ryFnLabel",
   "ryFootnotes",
   "ryMermaid",
+  "ryChart",
+  "ryTextDiagram",
   "ryFold",
   "ryFoldHead",
   "ryFoldBody",
@@ -1568,12 +1572,12 @@ function rn(e) {
     const a = i.type;
     typeof a == "string" && tn.has(a) && (t[a] = (t[a] || 0) + 1, o.has(a) || (o.add(a), r.push(a))), Array.isArray(i.content) && i.content.forEach(n);
   };
-  return n(e), { schemaVersion: Te, blocks: r, counts: t };
+  return n(e), { schemaVersion: Se, blocks: r, counts: t };
 }
-function Ce(e) {
+function Te(e) {
   return !e || typeof e != "object" || (typeof e.type == "string" && /^lry[A-Z]/.test(e.type) && (e.type = "ry" + e.type.slice(3)), e.attrs && typeof e.attrs == "object" && (["cls", "class", "cssClass"].forEach((t) => {
     typeof e.attrs[t] == "string" && e.attrs[t].indexOf("lry-") !== -1 && (e.attrs[t] = e.attrs[t].replace(/\blry-/g, "ry-"));
-  }), typeof e.attrs.style == "string" && e.attrs.style.indexOf("--lrye-") !== -1 && (e.attrs.style = e.attrs.style.replace(/--lrye-/g, "--rye-"))), Array.isArray(e.marks) && e.marks.forEach(Ce), Array.isArray(e.content) && e.content.forEach(Ce)), e;
+  }), typeof e.attrs.style == "string" && e.attrs.style.indexOf("--lrye-") !== -1 && (e.attrs.style = e.attrs.style.replace(/--lrye-/g, "--rye-"))), Array.isArray(e.marks) && e.marks.forEach(Te), Array.isArray(e.content) && e.content.forEach(Te)), e;
 }
 function nn(e) {
   let t = e;
@@ -1584,12 +1588,12 @@ function nn(e) {
       throw new Error("[ry-editor] setJSON:不是合法的 JSON 字符串");
     }
   if (!t || typeof t != "object") throw new Error("[ry-editor] setJSON 需要传入文档对象或 JSON 字符串");
-  if (t.schemaVersion !== void 0 && Number(t.schemaVersion) > Te)
-    throw new Error("[ry-editor] 文档的契约版本(" + t.schemaVersion + ")高于当前编辑器支持的(" + Te + "),请升级编辑器");
+  if (t.schemaVersion !== void 0 && Number(t.schemaVersion) > Se)
+    throw new Error("[ry-editor] 文档的契约版本(" + t.schemaVersion + ")高于当前编辑器支持的(" + Se + "),请升级编辑器");
   const r = t.doc && typeof t.doc == "object" ? t.doc : t;
   if (r.type !== "doc" || !Array.isArray(r.content))
     throw new Error('[ry-editor] setJSON:文档要有 type:"doc" 与 content 数组');
-  return Ce({ type: "doc", content: r.content });
+  return Te({ type: "doc", content: r.content });
 }
 function on(e) {
   const t = e.getData("text/plain"), r = e.getData("text/html");
@@ -1647,15 +1651,15 @@ function an(e, t) {
     const a = r.files && r.files[0];
     if (n(), !!a) {
       if (!/\.(png|jpe?g|gif|bmp|webp|avif)$/i.test(a.name)) {
-        V(T("仅支持图片文件(png/jpg/gif/webp 等)"), "error");
+        V(S("仅支持图片文件(png/jpg/gif/webp 等)"), "error");
         return;
       }
       e && e.dataset && (e.dataset.ryUploading = "1");
       try {
-        const s = await Se(a, { filetype: 1, module: t.options.module || "" }, t);
+        const s = await Ce(a, { filetype: 1, module: t.options.module || "" }, t);
         t.insertHtml('<img src="' + String(s.url).replace(/"/g, "%22") + '" alt="图片">'), t.editor.commands.focus();
       } catch (s) {
-        V(s && s.message || T("图片上传失败"), "error");
+        V(s && s.message || S("图片上传失败"), "error");
       } finally {
         e && e.dataset && delete e.dataset.ryUploading;
       }
@@ -1726,13 +1730,13 @@ function ln(e) {
     const n = e.editor.storage.characterCount ? e.editor.storage.characterCount.characters() : 0;
     it(t, "textContent", U(() => {
       const i = e.editor.storage.characterCount ? e.editor.storage.characterCount.characters() : 0;
-      return r ? i + " / " + r : T("{n} 字", { n: i });
+      return r ? i + " / " + r : S("{n} 字", { n: i });
     }), e), t.classList.toggle("ry-wc-over", !!r && n > r);
   };
   e.editor.on("update", o), o();
 }
 const $ = /* @__PURE__ */ new Map(), ye = /* @__PURE__ */ new WeakMap(), dn = typeof __RY_FORMAT__ > "u";
-Dt((e) => dn ? import("./chunks/en-US-CbbqAG7P.js").then((t) => {
+Dt((e) => dn ? import("./chunks/en-US-DacXJ_HR.js").then((t) => {
   pe("en-US", t.default);
 }) : lr(pt(dr() + "dist/locales/en-US.js"), 3e4));
 It(() => {
@@ -1750,7 +1754,7 @@ function Oe(e, t) {
 function Xe(e) {
   const t = e && e.editor;
   if (!t || t.isDestroyed || !t.view || !t.view.dom) return;
-  const r = e.options || {}, o = j(e) || X(), n = r.readonly === !0 ? T("正文(只读)", null, o) : t.isEmpty ? T(r.placeholder || "请输入内容…", null, o) : T("正文编辑区", null, o);
+  const r = e.options || {}, o = j(e) || X(), n = r.readonly === !0 ? S("正文(只读)", null, o) : t.isEmpty ? S(r.placeholder || "请输入内容…", null, o) : S("正文编辑区", null, o);
   t.view.dom.setAttribute("aria-label", n);
 }
 function Mt(e) {
@@ -1776,7 +1780,7 @@ function Mt(e) {
   const l = () => {
     --c.users > 0 || (ye.delete(n), n.style.display = m || "", n.classList.remove("ry-editor-field"), n.removeAttribute("data-ry-lite"), b && n.setAttribute("required", ""));
   }, y = n.name || e.name;
-  let d = null, u = null, p = null;
+  let d = null, f = null, p = null;
   try {
     return M();
   } catch (v) {
@@ -1799,7 +1803,7 @@ function Mt(e) {
     d = new Et({
       element: a.querySelector(".ry-lite-content"),
       extensions: [
-        Tt.configure({
+        St.configure({
           heading: !1,
           /* 留言不需要标题:粘贴标题降为段落 */
           codeBlock: !1,
@@ -1825,9 +1829,9 @@ function Mt(e) {
            开了贴图就放行 data: 地址的栅格图(2026-12-08 审计):聊天工具 / 截图应用复制出来的图文混排里,
            图片是 data: 地址——以前直接被丢掉,图整张消失、也没有任何提示;现在先让它进文档,粘贴后延迟转存 */
         e.images ? _t.configure({ inline: !1, allowBase64: !0 }) : null,
-        Ct.configure({ limit: e.maximumWords || null }),
+        Tt.configure({ limit: e.maximumWords || null }),
         /* 占位提示跟这个实例的界面语言走;用函数形式是为了切换语言后随装饰重算(实例的当前语言从 editor.ryInst 取,与 full 版同口径) */
-        Lt.configure({ placeholder: ({ editor: f }) => T(e.placeholder || "请输入内容…", null, j(f.ryInst) || t || X()) })
+        Lt.configure({ placeholder: ({ editor: h }) => S(e.placeholder || "请输入内容…", null, j(h.ryInst) || t || X()) })
       ].filter(Boolean),
       /* 初值:传了 value 就用它(数字 0 也是内容),不传或传空串才取正文域(full 版同款,2026-12-12 审计) */
       content: oe(String(e.value === void 0 || e.value === "" ? n.value || "" : e.value)),
@@ -1835,66 +1839,66 @@ function Mt(e) {
       editorProps: {
         /* 基础样式内联防 iOS 聚焦缩放(同 full 版) */
         /* 无障碍(2026-12-15):编辑区是可多行的文本框,名字随空不空变(见 syncAriaLabel) */
-        attributes: { class: "ry-lite-prose", style: "font-size:16px", role: "textbox", "aria-multiline": "true", "aria-label": T(e.placeholder || "请输入内容…", null, t) },
+        attributes: { class: "ry-lite-prose", style: "font-size:16px", role: "textbox", "aria-multiline": "true", "aria-label": S(e.placeholder || "请输入内容…", null, t) },
         /* 任务清单粘贴两条(与 full 版同,2026-12-08 审计):
            ① 别处复制的 li.task-list-item + 勾选框先归一成契约形态(否则勾选态全丢);
            ② 片段第一个块是列表时不让开头敞开(否则第一项的文字被并进光标所在段落、这一项消失) */
-        transformPastedHTML(f) {
-          if (f.indexOf("task-list-item") < 0 && !/data-type="taskList"/i.test(f)) return f;
+        transformPastedHTML(h) {
+          if (h.indexOf("task-list-item") < 0 && !/data-type="taskList"/i.test(h)) return h;
           try {
-            return Nt(f);
+            return Nt(h);
           } catch {
-            return f;
+            return h;
           }
         },
-        transformPasted(f, g) {
-          const E = f.content.firstChild;
-          if (!E || !f.openStart || !/^(taskList|bulletList|orderedList)$/.test(E.type.name)) return f;
-          const { $from: C } = g.state.selection;
-          return C.depth > 1 && C.node(C.depth - 1).type.name === "listItem" ? f : new xt(f.content, 0, f.openEnd);
+        transformPasted(h, g) {
+          const E = h.content.firstChild;
+          if (!E || !h.openStart || !/^(taskList|bulletList|orderedList)$/.test(E.type.name)) return h;
+          const { $from: T } = g.state.selection;
+          return T.depth > 1 && T.node(T.depth - 1).type.name === "listItem" ? h : new xt(h.content, 0, h.openEnd);
         },
         /* 粘贴 / 拖入图片文件即上传(2026-12-08 审计,images:true 时;此前只有工具栏按钮,
            评论框里贴截图没有任何反应)。只接"纯文件"剪贴板——截图、从文件管理器复制;
            同时带着文字的剪贴板(图文混排)走正常粘贴 */
-        handlePaste(f, g) {
+        handlePaste(h, g) {
           if (!e.images || i) return !1;
-          const E = g.clipboardData, C = E && E.files ? [...E.files].filter((O) => Ke(O)) : [];
-          return !C.length || !on(E) ? (setTimeout(x, 60), !1) : (g.preventDefault(), L(C), !0);
+          const E = g.clipboardData, T = E && E.files ? [...E.files].filter((O) => Ke(O)) : [];
+          return !T.length || !on(E) ? (setTimeout(x, 60), !1) : (g.preventDefault(), L(T), !0);
         },
         /* 拖入文件:只要是文件就得拦下浏览器的默认行为——否则浏览器离开当前页去打开这个文件,
            正在写的评论没了(full 版 2026-12-08 已修,lite 一直没同步;2026-12-12 审计)。
            不接收的(非图片 / images 关闭 / 只读实例)拦下后提示一句,不上传 */
-        handleDrop(f, g, E, C) {
+        handleDrop(h, g, E, T) {
           const O = g.dataTransfer, D = O && O.files ? [...O.files] : [];
           if (!D.length) return !1;
-          if (g.preventDefault(), i || C) return !0;
+          if (g.preventDefault(), i || T) return !0;
           const W = D.filter((J) => Ke(J));
           if (!e.images || !W.length)
-            return e.images && V(T("留言框仅支持拖入图片文件(png/jpg/gif/webp 等)"), "error"), !0;
+            return e.images && V(S("留言框仅支持拖入图片文件(png/jpg/gif/webp 等)"), "error"), !0;
           try {
-            const J = f.posAtCoords({ left: g.clientX, top: g.clientY });
+            const J = h.posAtCoords({ left: g.clientX, top: g.clientY });
             J && typeof J.pos == "number" && d.chain().command(({ tr: me }) => {
               const Ne = me.doc.resolve(Math.min(Math.max(J.pos, 0), me.doc.content.size));
-              return me.setSelection(St.between(Ne, Ne)), !0;
+              return me.setSelection(Ct.between(Ne, Ne)), !0;
             }).run();
           } catch {
           }
           return L(W), !0;
         }
       }
-    }), i && d.view.dom.addEventListener("drop", (f) => {
-      f.dataTransfer && f.dataTransfer.files && f.dataTransfer.files.length && f.preventDefault();
+    }), i && d.view.dom.addEventListener("drop", (h) => {
+      h.dataTransfer && h.dataTransfer.files && h.dataTransfer.files.length && h.preventDefault();
     });
     const v = /* @__PURE__ */ new Set();
     function x() {
       if (d.isDestroyed) return;
-      const f = /* @__PURE__ */ new Set();
+      const h = /* @__PURE__ */ new Set();
       d.state.doc.descendants((g) => {
-        g.type.name === "image" && g.attrs.src && g.attrs.src.indexOf("data:") === 0 && f.add(g.attrs.src);
-      }), f.forEach((g) => {
+        g.type.name === "image" && g.attrs.src && g.attrs.src.indexOf("data:") === 0 && h.add(g.attrs.src);
+      }), h.forEach((g) => {
         v.has(g) || (v.add(g), (async () => {
           try {
-            const E = await (await fetch(g)).blob(), C = new File([E], "paste-" + Date.now() + ".png", { type: E.type || "image/png" }), O = await Se(C, { filetype: 1, module: e.module || "", signal: u._uploadCtrl.signal }, u);
+            const E = await (await fetch(g)).blob(), T = new File([E], "paste-" + Date.now() + ".png", { type: E.type || "image/png" }), O = await Ce(T, { filetype: 1, module: e.module || "", signal: f._uploadCtrl.signal }, f);
             if (d.isDestroyed) return;
             qr(d, /* @__PURE__ */ new Map([[g, O.url]]));
           } catch (E) {
@@ -1905,17 +1909,17 @@ function Mt(e) {
         })());
       });
     }
-    async function L(f) {
-      for (const g of f) {
+    async function L(h) {
+      for (const g of h) {
         if (d.isDestroyed) return;
         try {
-          V(T("图片上传中…"));
-          const E = await Se(g, { filetype: 1, module: e.module || "", signal: u._uploadCtrl.signal }, u);
+          V(S("图片上传中…"));
+          const E = await Ce(g, { filetype: 1, module: e.module || "", signal: f._uploadCtrl.signal }, f);
           if (d.isDestroyed) return;
           d.chain().focus().setImage({ src: E.url, alt: "图片" }).run();
         } catch (E) {
           if (d.isDestroyed) return;
-          V(E && E.message || T("图片上传失败"), "error");
+          V(E && E.message || S("图片上传失败"), "error");
         }
       }
     }
@@ -1925,31 +1929,31 @@ function Mt(e) {
       k && clearTimeout(k), k = setTimeout(A, 200);
     }), d.on("blur", A);
     const w = n.form || a.closest && a.closest("form");
-    let S = null;
-    w && (S = () => A(), w.addEventListener("submit", S, !0), Zr(w, S)), p = (f) => {
-      const g = u || {}, E = (C) => {
+    let C = null;
+    w && (C = () => A(), w.addEventListener("submit", C, !0), Zr(w, C)), p = (h) => {
+      const g = f || {}, E = (T) => {
         try {
-          C();
+          T();
         } catch (O) {
           console.error("[ry-editor-lite] 销毁时清理异常", O);
         }
       };
-      g._uploadCtrl && E(() => g._uploadCtrl.abort()), S && w && E(() => {
-        w.removeEventListener("submit", S, !0), Qr(w, S);
-      }), E(() => g._bubbleDestroy && g._bubbleDestroy()), E(() => z(u)), E(() => ir(u)), E(() => g._unregUiOwner && g._unregUiOwner()), E(() => Kt(u)), E(() => Xt(u)), k && (clearTimeout(k), k = null), !f && !(g.options && g.options.readonly === !0) && E(A), E(() => {
+      g._uploadCtrl && E(() => g._uploadCtrl.abort()), C && w && E(() => {
+        w.removeEventListener("submit", C, !0), Qr(w, C);
+      }), E(() => g._bubbleDestroy && g._bubbleDestroy()), E(() => z(f)), E(() => ir(f)), E(() => g._unregUiOwner && g._unregUiOwner()), E(() => Kt(f)), E(() => Xt(f)), k && (clearTimeout(k), k = null), !h && !(g.options && g.options.readonly === !0) && E(A), E(() => {
         d && !d.isDestroyed && d.destroy();
       }), E(() => {
         a.parentNode && a.parentNode.removeChild(a);
       }), E(l);
     };
     const _ = [];
-    d.on("update", () => _.forEach((f) => {
+    d.on("update", () => _.forEach((h) => {
       try {
-        f();
+        h();
       } catch (g) {
         console.error("[ry-editor-lite] contentChange 回调异常", g);
       }
-    })), u = {
+    })), f = {
       editor: d,
       wrapper: a,
       textarea: n,
@@ -1962,36 +1966,36 @@ function Mt(e) {
       version: re,
       ready: Promise.resolve(),
       getContent() {
-        return u._destroyed ? n.value : A();
+        return f._destroyed ? n.value : A();
       },
       getText() {
-        return u._destroyed ? n.value.replace(/<[^>]+>/g, "") : d.getText();
+        return f._destroyed ? n.value.replace(/<[^>]+>/g, "") : d.getText();
       },
       getContentTxt() {
         return this.getText();
       },
-      setContent(f) {
-        if (u._destroyed) {
-          n.value = Fe(oe(String(f ?? "")));
+      setContent(h) {
+        if (f._destroyed) {
+          n.value = Fe(oe(String(h ?? "")));
           return;
         }
-        d.commands.setContent(oe(String(f ?? ""))), A();
+        d.commands.setContent(oe(String(h ?? ""))), A();
       },
       focus() {
-        u._destroyed || d.commands.focus();
+        f._destroyed || d.commands.focus();
       },
       blur() {
-        u._destroyed || d.commands.blur();
+        f._destroyed || d.commands.blur();
       },
       /* 有没有内容按内容节点算(2026-12-12 第 6 轮审计,见 ui/content.js):只有图片这类没文字的文档也算有内容 */
       hasContents() {
-        return u._destroyed ? Xr(n.value) : Gr(d.state.doc);
+        return f._destroyed ? Xr(n.value) : Gr(d.state.doc);
       },
-      insertHtml(f) {
-        return u._destroyed || !d.isEditable ? !1 : (d.chain().focus().insertContent(f).run(), !0);
+      insertHtml(h) {
+        return f._destroyed || !d.isEditable ? !1 : (d.chain().focus().insertContent(h).run(), !0);
       },
-      on(f, g) {
-        return (f === "contentChange" || f === "update") && _.push(g), this;
+      on(h, g) {
+        return (h === "contentChange" || h === "update") && _.push(g), this;
       },
       sync() {
         return this.getContent(), this;
@@ -1999,75 +2003,75 @@ function Mt(e) {
       /* 结构化读写(2.0,full 版同款):文档 JSON,与 getHTML / setContent 对称。写的时候先转成 HTML 再走 setContent——
          留言版 setContent 里的输入清洗(sanitizeInput:剔脚本、事件属性、危险协议)对 JSON 进来的内容同样生效 */
       getJSON() {
-        return u._destroyed ? null : d.getJSON();
+        return f._destroyed ? null : d.getJSON();
       },
-      setJSON(f, g) {
-        if (u._destroyed) return !1;
-        const E = kt(d.schema.nodeFromJSON(nn(f)).content, d.schema);
+      setJSON(h, g) {
+        if (f._destroyed) return !1;
+        const E = kt(d.schema.nodeFromJSON(nn(h)).content, d.schema);
         return d.commands.setContent(oe(E), g === !1 ? { emitUpdate: !1 } : void 0), A(), !0;
       },
       getContractMeta() {
-        return u._destroyed ? null : Object.assign(rn(d.getJSON()), { editorVersion: re });
+        return f._destroyed ? null : Object.assign(rn(d.getJSON()), { editorVersion: re });
       },
       /* 界面语言(2026-12-15,full 版同款):实例自己带的语言,没带就是页面默认 */
       get locale() {
-        return j(u) || X();
+        return j(f) || X();
       },
       /* 主题(2026-12-15):实例自己带的主题,没带就是浅色 */
       get theme() {
-        return st(u);
+        return st(f);
       },
       /** 换主题:'light' / 'dark' / 'auto'(跟随系统)。返回实际生效的那个。浮层跟着换 */
-      setTheme(f) {
-        return ct(u, f);
+      setTheme(h) {
+        return ct(f, h);
       },
       /** 换这个实例的界面语言;传空串回到跟页面默认走。返回实际生效的语言 */
-      setLocale(f) {
-        const g = Ft(u, f);
-        return Oe(u, d), g;
+      setLocale(h) {
+        const g = Ft(f, h);
+        return Oe(f, d), g;
       },
       /** 按这个实例的语言取一句文案 */
-      t(f, g) {
-        return T(f, g, j(u) || void 0);
+      t(h, g) {
+        return S(h, g, j(f) || void 0);
       },
       destroy() {
-        if (!u._destroyed) {
-          u._destroyed = !0;
+        if (!f._destroyed) {
+          f._destroyed = !0;
           try {
             p(!1);
           } finally {
-            y && $.get(y) === u && $.delete(y);
+            y && $.get(y) === f && $.delete(y);
           }
         }
       }
-    }, u._unregUiOwner = nr(u), Object.defineProperty(d, "ryInst", { value: u, configurable: !0 }), u._locale = t, Ut(u), Xe(u), u._theme = Ee(e.theme), Wt(u), d.on("transaction", () => Xe(u));
+    }, f._unregUiOwner = nr(f), Object.defineProperty(d, "ryInst", { value: f, configurable: !0 }), f._locale = t, Ut(f), Xe(f), f._theme = Ee(e.theme), Wt(f), d.on("transaction", () => Xe(f));
     {
-      const f = () => Vt(u);
-      ["pointerdown", "keydown", "focusin"].forEach((g) => u.wrapper.addEventListener(g, f, !0)), f();
+      const h = () => Vt(f);
+      ["pointerdown", "keydown", "focusin"].forEach((g) => f.wrapper.addEventListener(g, h, !0)), h();
     }
-    return i || (cn(u), a.addEventListener("keydown", (f) => {
-      if (f.isComposing) return;
-      const g = f.target;
-      !g || g.nodeType !== 1 || !d.view.dom.contains(g) || (f.ctrlKey || f.metaKey) && !f.shiftKey && !f.altKey && f.key.toLowerCase() === "k" && (f.preventDefault(), Le(a.querySelector("[data-cmd=link]") || a, u));
-    }), u._bubbleDestroy = Wr(u, [
-      { icon: "bold", title: "加粗", run: (f) => f.chain().focus().toggleBold().run(), active: "bold" },
-      { icon: "italic", title: "斜体", run: (f) => f.chain().focus().toggleItalic().run(), active: "italic" },
-      { icon: "underline", title: "下划线", run: (f) => f.chain().focus().toggleUnderline().run(), active: "underline" },
-      { icon: "strikethrough", title: "删除线", run: (f) => f.chain().focus().toggleStrike().run(), active: "strike" },
-      { icon: "code", title: "行内代码", run: (f) => f.chain().focus().toggleCode().run(), active: "code" },
+    return i || (cn(f), a.addEventListener("keydown", (h) => {
+      if (h.isComposing) return;
+      const g = h.target;
+      !g || g.nodeType !== 1 || !d.view.dom.contains(g) || (h.ctrlKey || h.metaKey) && !h.shiftKey && !h.altKey && h.key.toLowerCase() === "k" && (h.preventDefault(), Le(a.querySelector("[data-cmd=link]") || a, f));
+    }), f._bubbleDestroy = Wr(f, [
+      { icon: "bold", title: "加粗", run: (h) => h.chain().focus().toggleBold().run(), active: "bold" },
+      { icon: "italic", title: "斜体", run: (h) => h.chain().focus().toggleItalic().run(), active: "italic" },
+      { icon: "underline", title: "下划线", run: (h) => h.chain().focus().toggleUnderline().run(), active: "underline" },
+      { icon: "strikethrough", title: "删除线", run: (h) => h.chain().focus().toggleStrike().run(), active: "strike" },
+      { icon: "code", title: "行内代码", run: (h) => h.chain().focus().toggleCode().run(), active: "code" },
       /* 划词复制(2026-12-10 v1.9.0;full 版同款) */
       {
         icon: "copy",
         title: "复制选中内容",
-        run: (f) => {
-          const { from: g, to: E } = f.state.selection;
-          or(f.state.doc.textBetween(g, E, `
-`)).then(() => V(T("已复制")), () => V(T("复制失败,请长按选择「复制」"), "error"));
+        run: (h) => {
+          const { from: g, to: E } = h.state.selection;
+          or(h.state.doc.textBetween(g, E, `
+`)).then(() => V(S("已复制")), () => V(S("复制失败,请长按选择「复制」"), "error"));
         }
       },
       "|",
-      { icon: "link", title: "链接", run: (f, g, E) => Le(E, g), active: "link" }
-    ])), ln(u), y && $.set(y, u), u;
+      { icon: "link", title: "链接", run: (h, g, E) => Le(E, g), active: "link" }
+    ])), ln(f), y && $.set(y, f), f;
   }
 }
 function vt(e) {
@@ -2087,11 +2091,11 @@ const bn = {
   getLocale: X,
   registerLocale: pe,
   locales: Ze,
-  t: T,
+  t: S,
   T: U
 };
 if (typeof window < "u") {
-  window.RyEditorLite = window.RyEditorLite || {}, Object.prototype.hasOwnProperty.call(window.RyEditorLite, "create") || (window.RyEditorLite.VERSION = re, window.RyEditorLite.create = Mt, window.RyEditorLite.get = (e) => $.get(e) || null, window.RyEditorLite.instances = $, window.RyEditorLite.setLocale = vt, window.RyEditorLite.getLocale = X, window.RyEditorLite.registerLocale = pe, window.RyEditorLite.locales = Ze, window.RyEditorLite.t = T, window.RyEditorLite.T = U);
+  window.RyEditorLite = window.RyEditorLite || {}, Object.prototype.hasOwnProperty.call(window.RyEditorLite, "create") || (window.RyEditorLite.VERSION = re, window.RyEditorLite.create = Mt, window.RyEditorLite.get = (e) => $.get(e) || null, window.RyEditorLite.instances = $, window.RyEditorLite.setLocale = vt, window.RyEditorLite.getLocale = X, window.RyEditorLite.registerLocale = pe, window.RyEditorLite.locales = Ze, window.RyEditorLite.t = S, window.RyEditorLite.T = U);
   try {
     window.dispatchEvent(new Event("ry-editor-lite-ready"));
   } catch {
@@ -2106,5 +2110,5 @@ export {
   Ze as locales,
   pe as registerLocale,
   vt as setLocale,
-  T as t
+  S as t
 };

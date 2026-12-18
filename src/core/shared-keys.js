@@ -23,6 +23,10 @@ export const SHARED_KEYS = {
   'diagram/mini-icons.js': 'miniIcons',
   'i18n/index.js': 'i18n',   /* 界面语言(2026-12-15):分块里的文案也要走主包那一份语言状态 */
   'ui/theme.js': 'uiTheme',   /* 浮层根上写主题属性(2026-12-15) */
+  'ui/icons.js': 'uiIcons',   /* 工具栏 / 节点视图共用同一份内联 SVG */
+  'charts/core.js': 'chartCore',   /* 图表契约:主包节点与 chart-studio 分块共用 */
+  'textdiagram/core.js': 'textDiagramCore',   /* 文本绘图契约:主包节点与 text-diagram-studio 分块共用 */
+  'md/base.js': 'mdBase',   /* 包根 / 脚本加载:chart-studio 分块里的图表引擎也按同一份基址取 ECharts */
   'adapters.js': 'adapters',   /* 适配层(内联 AI 改写经它发请求) */
   'review/track.js': 'reviewTrack',   /* 审阅内核(2026-12-15):侧栏分块列建议、开 / 关修订 */
   'review/comments.js': 'reviewComments',

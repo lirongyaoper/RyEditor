@@ -1,5 +1,5 @@
-import { h as T, T as xt, t as d, c as Y, l as ae, a as he, F as et, b as X, p as st, m as vt, d as A, n as ce, g as R, r as ee, i as de, e as J, f as bt, j as wt, k as ue, o as L, M as p, q as fe, s as D, L as it, I as C, u as F, v as nt, B as rt, w as Et, x as H, y as K, z as me, D as St, A as j, C as pe, E as ot, G as ge, R as ye, H as At, J as kt, K as be, N as ke, V as Pt, O as Lt, P as It, Q as xe, S as ve, U as we, W as Tt, X as Ee, Y as se, Z as S, _ as Se, $ as Ae, a0 as Ot, a1 as Pe, a2 as Le, a3 as lt, a4 as Ie, a5 as at, a6 as Te, a7 as Mt, a8 as Oe, a9 as Me, aa as q, ab as Ce, ac as Z, ad as Ct, ae as Rt, af as Re, ag as De, ah as Ne, ai as Be, aj as Fe, ak as v, al as ht, am as ct, an as Dt, ao as He, ap as Nt, aq as Bt, ar as Ke, as as ie, at as z, au as dt, av as ut, aw as _e, ax as qe, ay as ze, az as Ye, aA as Xe, aB as je, aC as We, aD as Ge, aE as Ve, aF as N, aG as Ue, aH as Ft, aI as ft, aJ as $e, aK as Je, aL as Ht, aM as Ze, aN as Qe, aO as ts, aP as es, aQ as B, aR as ss, aS as mt, aT as Kt, aU as is, aV as _t, aW as qt, aX as zt, aY as Yt, aZ as ns, a_ as rs, a$ as os, b0 as ls, b1 as Xt, b2 as W, b3 as as, b4 as hs, b5 as jt, b6 as G, b7 as cs, b8 as ds, b9 as us, ba as fs, bb as Wt, bc as Gt, bd as ms, be as Vt, bf as ps, bg as gs, bh as ys } from "./index-CMyfWOeg.js";
-const bs = { flow: "流程图", mind: "思维导图", class: "类图" }, ks = 480, x = (m) => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + m + "</svg>", g = {
+import { h as T, T as xt, t as d, c as X, l as he, a as ce, F as et, b as F, p as st, m as vt, d as A, n as de, g as R, r as se, i as ue, e as J, f as bt, j as wt, k as fe, o as L, M as p, q as me, s as Et, u as D, L as it, I as C, v as H, w as nt, B as rt, x as St, y as K, z as _, A as pe, D as At, C as j, E as ge, G as ot, H as ye, R as be, J as Pt, K as kt, N as ke, O as xe, V as Lt, P as It, Q as Tt, S as ve, U as we, W as Ee, X as Ot, Y as Se, Z as ie, _ as S, $ as Ae, a0 as Pe, a1 as Mt, a2 as Le, a3 as Ie, a4 as lt, a5 as Te, a6 as at, a7 as Oe, a8 as Ct, a9 as Me, aa as Ce, ab as z, ac as Re, ad as Z, ae as Rt, af as Dt, ag as De, ah as Ne, ai as Be, aj as Fe, ak as He, al as v, am as ht, an as ct, ao as Nt, ap as Ke, aq as Bt, ar as Ft, as as _e, at as ne, au as Y, av as dt, aw as ut, ax as qe, ay as ze, az as Ye, aA as Xe, aB as je, aC as We, aD as Ge, aE as Ve, aF as Ue, aG as N, aH as $e, aI as Ht, aJ as ft, aK as Je, aL as Ze, aM as Kt, aN as Qe, aO as ts, aP as es, aQ as ss, aR as B, aS as is, aT as mt, aU as _t, aV as ns, aW as qt, aX as zt, aY as Yt, aZ as Xt, a_ as rs, a$ as os, b0 as ls, b1 as as, b2 as jt, b3 as W, b4 as hs, b5 as cs, b6 as Wt, b7 as G, b8 as ds, b9 as us, ba as fs, bb as ms, bc as Gt, bd as Vt, be as ps, bf as Ut, bg as gs, bh as ys, bi as bs } from "./index-B_EllKBv.js";
+const ks = { flow: "流程图", mind: "思维导图", class: "类图" }, xs = 480, x = (m) => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + m + "</svg>", g = {
   select: x('<path d="M5.5 3.5l13.5 7.8-6 1.7-2.7 5.8z"/>'),
   hand: x('<path d="M8.5 12V6.5a1.4 1.4 0 0 1 2.8 0V11"/><path d="M11.3 11V4.6a1.4 1.4 0 0 1 2.8 0V11"/><path d="M14.1 11V6.2a1.4 1.4 0 0 1 2.8 0v7.6"/><path d="M8.5 12l-1.6-1.9a1.5 1.5 0 0 0-2.4 1.8l3.6 5.8a5.6 5.6 0 0 0 4.8 2.7h.8a4.7 4.7 0 0 0 4.7-4.7"/>'),
   node: x('<rect x="4" y="6" width="16" height="12" rx="3"/><path d="M12 9.5v5M9.5 12h5"/>'),
@@ -8,6 +8,7 @@ const bs = { flow: "流程图", mind: "思维导图", class: "类图" }, ks = 48
     rect: x('<rect x="4" y="6" width="16" height="12" rx="1"/>'),
     rounded: x('<rect x="4" y="6" width="16" height="12" rx="4"/>'),
     ellipse: x('<ellipse cx="12" cy="12" rx="8" ry="6"/>'),
+    triangle: x('<path d="M5 5l14 7-14 7z"/>'),
     diamond: x('<path d="M12 4l8 8-8 8-8-8z"/>'),
     para: x('<path d="M8 6h12l-4 12H4z"/>'),
     hex: x('<path d="M8 5h8l4 7-4 7H8l-4-7z"/>')
@@ -28,7 +29,7 @@ const bs = { flow: "流程图", mind: "思维导图", class: "类图" }, ks = 48
   brush: x('<path d="M4 20l4.2-1 10.3-10.3a2.4 2.4 0 0 0-3.4-3.4L4.8 15.6z"/><path d="m13.8 7.2 3 3"/>'),
   vector: x('<path d="M5 19l2-5L17 4l3 3L10 17z"/><path d="M14 7l3 3M5 19l5-2"/>'),
   curve: x('<path d="M5 19C13 19 11 5 19 5"/><path d="M14 5h5v5"/>')
-}, ne = [
+}, re = [
   { name: "select", label: "选择", title: "选择 / 拖动节点(Esc 回到这里)" },
   { name: "hand", label: "抓手", title: "抓手:拖动平移画布(任何时候按住空格拖动也行)" },
   null,
@@ -50,11 +51,11 @@ const bs = { flow: "流程图", mind: "思维导图", class: "类图" }, ks = 48
   m.fc = t, (m.p || []).forEach((e) => {
     e.f !== void 0 && e.f !== "none" && (e.f = t);
   });
-}, Ut = (m, t) => {
+}, $t = (m, t) => {
   m.sw = t, (m.p || []).forEach((e) => {
     e.sw !== void 0 && (e.sw = t);
   });
-}, _ = (m, t) => m.k !== "line" || m.ln === t && (t === "s" || m.bend) ? !1 : (m.ln = t, t === "s" ? delete m.bend : m.bend || (m.bend = 22), !0), $t = (m) => m.length && m.every((t) => t.ln === "s") ? "s" : m.length && m.every((t) => t.ln === "c") ? "c" : "", E = (m) => Math.round(m * 100) / 100;
+}, q = (m, t) => m.k !== "line" || m.ln === t && (t === "s" || m.bend) ? !1 : (m.ln = t, t === "s" ? delete m.bend : m.bend || (m.bend = 22), !0), Jt = (m) => m.length && m.every((t) => t.ln === "s") ? "s" : m.length && m.every((t) => t.ln === "c") ? "c" : "", E = (m) => Math.round(m * 100) / 100;
 function yt(m) {
   const t = [];
   for ((m || []).forEach((e) => {
@@ -68,18 +69,18 @@ function yt(m) {
   }); t.length && t[t.length - 1] === "-"; ) t.pop();
   return t;
 }
-function Jt(m, t) {
+function Zt(m, t) {
   return {
     x: t.indexOf("w") >= 0 ? m.x : t.indexOf("e") >= 0 ? m.x + m.w : m.x + m.w / 2,
     y: t.indexOf("n") >= 0 ? m.y : t.indexOf("s") >= 0 ? m.y + m.h : m.y + m.h / 2
   };
 }
-function xs(m) {
+function vs(m) {
   const t = m.prototype;
   t.initTools = function() {
     this.form = "rounded", this.lineStyle = "arrow", this.spaceHeld = !1;
     const e = T("div", { class: "ry-diagram-dock", oncontextmenu: (s) => s.preventDefault() });
-    ne.forEach((s) => {
+    re.forEach((s) => {
       if (!s) {
         e.appendChild(T("span", { class: "ry-diagram-dock-sep" }));
         return;
@@ -100,7 +101,7 @@ function xs(m) {
       i.appendChild(n), i._icon = n, e.appendChild(i);
     }), this.dock = e, (this.ui.host || this.stage.parentElement || this.stage).insertBefore(e, this.stage), this.onContextMenu = (s) => this.showContextMenu(s), this.onWheel = (s) => this.wheelZoom(s), this.onCopy = (s) => this.copyEvent(s), this.stage.addEventListener("contextmenu", this.onContextMenu), this.stage.addEventListener("wheel", this.onWheel, { passive: !1 }), this.stage.addEventListener("copy", this.onCopy), this.updateDock(), this.placeDock();
   }, t.destroyTools = function() {
-    this.lpTimer && clearTimeout(this.lpTimer), Y(), this.stage.removeEventListener("contextmenu", this.onContextMenu), this.stage.removeEventListener("wheel", this.onWheel), this.stage.removeEventListener("copy", this.onCopy), this.stage.classList.remove("ry-space", "ry-panning"), this.dock && (this.dock.remove(), this.dock = null);
+    this.lpTimer && clearTimeout(this.lpTimer), X(), this.stage.removeEventListener("contextmenu", this.onContextMenu), this.stage.removeEventListener("wheel", this.onWheel), this.stage.removeEventListener("copy", this.onCopy), this.stage.classList.remove("ry-space", "ry-panning"), this.dock && (this.dock.remove(), this.dock = null);
   }, t.toolIcon = function(e) {
     if (this.drawIcon) {
       const s = this.drawIcon(e);
@@ -117,19 +118,19 @@ function xs(m) {
     if (n[e]) return;
     n[e] = 1;
     const r = () => delete n[e];
-    ae(e).then((o) => {
+    he(e).then((o) => {
       r(), this.destroyed || i(o);
     }, (o) => {
-      r(), this.destroyed || this.ctx.toast(he(e, o), "error");
+      r(), this.destroyed || this.ctx.toast(ce(e, o), "error");
     });
   }, t.pickTool = function(e) {
     e === this.tool ? this.setTool("select") : this.setTool(e);
   }, t.setTool = function(e) {
-    this.cancelDrawState && this.cancelDrawState(), (this.marquee || this.ghost || this.lineDraft || this.linePending) && (this.gestureCancelled = !0), this.tool = e || "select", this.marquee = null, this.ghost = null, this.lineDraft = null, this.linePending = null, Y(), this.setHover(null), this.updateDock(), this.refresh(), this.tool !== "select" && this.focus();
+    this.cancelDrawState && this.cancelDrawState(), (this.marquee || this.ghost || this.lineDraft || this.linePending) && (this.gestureCancelled = !0), this.tool = e || "select", this.marquee = null, this.ghost = null, this.lineDraft = null, this.linePending = null, X(), this.setHover(null), this.updateDock(), this.refresh(), this.tool !== "select" && this.focus();
   }, t.toolMenu = function(e, s) {
     const i = (r) => {
       e === "shape" ? this.form = r : this.lineStyle = r, this.setTool(e);
-    }, n = e === "shape" ? et.map((r) => ({ label: X[r], icon: g.shape[r], active: this.form === r, run: () => i(r) })) : [["arrow", "带箭头"], ["plain", "直线"], ["dotted", "虚线"]].map(([r, o]) => ({ label: o, icon: g.line[r], active: this.lineStyle === r, run: () => i(r) }));
+    }, n = e === "shape" ? et.map((r) => ({ label: F[r], icon: g.shape[r], active: this.form === r, run: () => i(r) })) : [["arrow", "带箭头"], ["plain", "直线"], ["dotted", "虚线"]].map(([r, o]) => ({ label: o, icon: g.line[r], active: this.lineStyle === r, run: () => i(r) }));
     st(s, vt(n, (r) => r.run(), (r) => !!r.active));
   }, Object.defineProperty(t, "picking", { get() {
     return !this.tool || this.tool === "select";
@@ -183,7 +184,7 @@ function xs(m) {
         window.removeEventListener("click", a, !0), h.stopPropagation(), h.preventDefault();
       };
       window.addEventListener("click", a, !0), setTimeout(() => window.removeEventListener("click", a, !0), 800);
-    }, ks);
+    }, xs);
   }, t.isBlankTarget = function(e) {
     return !e || !e.closest ? !0 : !e.closest("g.node, g.mindmap-node, g.ry-item, .ry-ov-edgehit, g.edgeLabels, g.edgeTerminals, text, .ry-diagram-hint, .ry-diagram-chooser, .ry-diagram-loading");
   }, t.blankDown = function(e) {
@@ -329,7 +330,7 @@ function xs(m) {
     return s ? s.key : null;
   }, t.boundPoint = function(e, s) {
     const i = this.nodeKeyOfEl(e), n = i ? this.nodeRectByKey(i) : null;
-    return { n: i, s: n ? ce(n, s) : "r" };
+    return { n: i, s: n ? de(n, s) : "r" };
   }, t.placeAt = function(e, s, i, n) {
     e === "node" ? this.placeNodeAt && this.placeNodeAt(s.x, s.y) : e === "text" ? this.addTextAt(s.x, s.y, i, n) : e === "shape" ? this.addShapeAt(s.x, s.y, i, n) : e === "line" && this.addLine(s, i), this.setTool("select");
   }, t.startPan = function(e) {
@@ -370,10 +371,10 @@ function xs(m) {
     this.openFeature("diagram-assets", this.dock, (s) => s.openRadarEditor(this, e));
   }, t.nodeRectByKey = function(e) {
     const s = this.scene && this.scene.byKey[e];
-    return s ? ee(s.x, s.y, s.w, s.h) : null;
+    return s ? se(s.x, s.y, s.w, s.h) : null;
   }, t.itemBoxOf = function(e) {
     const s = R(this.layout.items || [], e);
-    return s ? de(s, (i) => this.nodeRectByKey(i)) : null;
+    return s ? ue(s, (i) => this.nodeRectByKey(i)) : null;
   }, t.repaintItems = function(e) {
     !this.svg || !this.scene || (J(this.svg, this.scene, this.layout.items || []), this.fitTextItems(), e !== !1 && (bt(this.svg, this.scene, this.layout.items || []), this.syncBaseWidth()), this.refresh(), this.ctx && this.ctx.onState && this.ctx.onState({ empty: this.isEmpty() }));
   }, t.hasBoundItems = function() {
@@ -399,7 +400,7 @@ function xs(m) {
     this.sel = n, this.selExtra = i.filter((r) => !this.sameSel(r, n)), this.refresh(), this.showTools(), this.focus();
   }, t.insertItems = function(e, s, i) {
     this.layout.items = this.layout.items || [];
-    const n = this.layout.items, r = i && i.group ? wt(n) : "", o = new Set(n.map((h) => h && h.id).filter(Boolean)), a = ue(e, () => {
+    const n = this.layout.items, r = i && i.group ? wt(n) : "", o = new Set(n.map((h) => h && h.id).filter(Boolean)), a = fe(e, () => {
       let h = 1;
       for (; o.has("i" + h); ) h++;
       return o.add("i" + h), "i" + h;
@@ -487,6 +488,8 @@ function xs(m) {
     this.fishOp(d("重新排布"), (e, s, i) => e.fishReflow(s, i));
   }, t.fishSetTheme = function(e) {
     this.fishOp(d("鱼骨图换配色"), (s, i, n) => s.fishSetTheme(i, e, n));
+  }, t.fishSetHeadShape = function(e) {
+    this.fishOp(d("切换鱼头形状"), (s, i, n) => s.fishSetHeadShape(i, e, n));
   }, t.fishLines = function(e) {
     return (this.layout.items || []).filter((s) => {
       const i = s && L(s);
@@ -503,19 +506,30 @@ function xs(m) {
       icon: p.plus,
       panel: [["u", "朝上一根"], ["d", "朝下一根"]].map(([o, l]) => ({ title: d(l), icon: p.plus, onPick: () => this.fishAddBoneAt(void 0, o) }))
     }), e.boneIds.length === 1 && n.push({ label: d("＋小骨"), title: d("给这根大骨加一根小骨(选中大骨时,骨头上的 ⊕ 可以挑位置)"), icon: p.plus, quick: !0, onPick: () => this.fishAddSubAt(e.boneIds[0], void 0) }), e.spine) {
-      const o = $t(this.fishLines(i));
+      const o = Jt(this.fishLines(i));
       n.push({
         key: "fline",
         label: d("线形"),
         title: d("整张鱼骨图的骨头:直线 / 曲线"),
         icon: o === "c" ? g.curve : g.line.plain,
-        panel: [["s", "直线", g.line.plain], ["c", "曲线", g.curve]].map(([l, a, h]) => ({ title: d(a), icon: h, active: o === l, onPick: () => this.fishSetLines(l) }))
+        panel: [["s", "直线", g.line.plain], ["c", "曲线", g.curve]].map(([h, c, u]) => ({ title: d(c), icon: u, active: o === h, onPick: () => this.fishSetLines(h) }))
       }), n.push({
         key: "ftheme",
         label: d("配色"),
         title: d("整张鱼骨图换一套配色"),
         icon: k(null, "#1a66d6"),
-        panel: fe.map((l) => ({ title: d(l.name), icon: k(l.pairs[0][1], l.pairs[0][0]), onPick: () => this.fishSetTheme(l.id) }))
+        panel: me.map((h) => ({ title: d(h.name), icon: k(h.pairs[0][1], h.pairs[0][0]), onPick: () => this.fishSetTheme(h.id) }))
+      });
+      const l = s.find((h) => {
+        const c = h && L(h);
+        return c && c.r === "h" && (!i.gid || h.gid === i.gid);
+      }), a = l && Et.includes(l.f) ? l.f : "ellipse";
+      n.push({
+        key: "fhead",
+        label: d("鱼头"),
+        title: d("切换鱼头形状"),
+        icon: g.shape[a] || g.shape.ellipse,
+        panel: Et.map((h) => ({ title: d(F[h]), icon: g.shape[h], active: a === h, onPick: () => this.fishSetHeadShape(h) }))
       }), n.push({ label: d("重新排布"), title: d("大骨沿主轴均分、小骨沿大骨均分(手动挪过之后收回整齐排布)"), icon: g.all, onPick: () => this.fishReflow() });
     }
     return n;
@@ -566,15 +580,15 @@ function xs(m) {
       }), c && this.commitLayout(a, { norender: !0 }), this.repaintItems(), this.selectItemRefs(e, i);
     }, r = (a) => s.some((h) => h.k === a), o = this.fishTools(this.fishSelection());
     if (r("line")) {
-      const a = s.filter((c) => c.k === "line"), h = $t(a);
+      const a = s.filter((c) => c.k === "line"), h = Jt(a);
       o.push({
         key: "bline",
         label: d("线条"),
         title: d("选中的连线:线形 / 线型 / 粗细"),
         icon: h === "c" ? g.curve : g.line.plain,
         panel: [
-          { title: d("直线"), icon: g.line.plain, active: h === "s", onPick: () => n(d("线形"), (c) => _(c, "s")) },
-          { title: d("曲线"), icon: g.curve, active: h === "c", onPick: () => n(d("线形"), (c) => _(c, "c")) },
+          { title: d("直线"), icon: g.line.plain, active: h === "s", onPick: () => n(d("线形"), (c) => q(c, "s")) },
+          { title: d("曲线"), icon: g.curve, active: h === "c", onPick: () => n(d("线形"), (c) => q(c, "c")) },
           { title: d("实线"), icon: g.line.plain, active: a.every((c) => !c.dash && !c.arrow), onPick: () => n(d("连线样式"), (c) => c.k !== "line" ? !1 : (c.dash = !1, c.arrow = !1, !0)) },
           { title: d("虚线"), icon: g.line.dotted, active: a.every((c) => c.dash && !c.arrow), onPick: () => n(d("连线样式"), (c) => c.k !== "line" ? !1 : (c.dash = !0, c.arrow = !1, !0)) },
           { title: d("带箭头"), icon: g.line.arrow, active: a.every((c) => !c.dash && c.arrow), onPick: () => n(d("连线样式"), (c) => c.k !== "line" ? !1 : (c.dash = !1, c.arrow = !0, !0)) },
@@ -582,14 +596,14 @@ function xs(m) {
         ].concat(it.map((c) => ({ title: c + " px", icon: p.line.thick, active: a.every((u) => (+u.sw || 1.5) === c), onPick: () => n(d("连线粗细"), (u) => u.k !== "line" ? !1 : (u.sw = c, !0)) })))
       });
     }
-    o.push({ key: "bcolor", label: d("颜色"), title: d("选中的元素一起换颜色(线条、描边、文字)"), icon: k(null, "#1a66d6"), panel: C.map((a) => ({ title: w(a), icon: k(null, a), onPick: () => n(d("颜色"), (h) => h.k === "line" || h.k === "text" || h.k === "ink" ? h.c === a ? !1 : (h.c = a, !0) : h.k === "shape" ? h.sc === a ? !1 : (h.sc = a, !0) : h.k === "vector" ? (pt(h, a), !0) : !1) })) }), (r("shape") || r("vector")) && o.push({ key: "bfill", label: d("填充"), title: d("选中的图形一起换填充色"), icon: k(null, "#1a66d6"), panel: ["none"].concat(F).map((a) => ({ title: a === "none" ? d("无填充") : w(a), icon: a === "none" ? k(null, "#1a66d6") : k(a), onPick: () => n(d("填充色"), (h) => h.k === "shape" ? (h.fc = a === "none" ? "#ffffff" : a, !0) : h.k === "vector" ? (gt(h, a), !0) : !1) })) }), r("text") && o.push({ key: "bfs", label: d("字号"), title: d("选中的文字一起换字号"), icon: p.text, panel: nt.map((a) => ({ title: a + " px", icon: p.text, active: s.filter((h) => h.k === "text").every((h) => (+h.s || 14) === a), onPick: () => n(d("字号"), (h) => h.k !== "text" || h.s === a ? !1 : (h.s = a, !0)) })) }), r("ink") && o.push({ key: "bw", label: d("粗细"), title: d("选中的手绘一起换粗细"), icon: p.line.thick, panel: rt.map((a) => ({ title: a + " px", icon: p.line.thick, onPick: () => n(d("画笔粗细"), (h) => h.k !== "ink" || h.sw === a ? !1 : (h.sw = a, !0)) })) });
+    o.push({ key: "bcolor", label: d("颜色"), title: d("选中的元素一起换颜色(线条、描边、文字)"), icon: k(null, "#1a66d6"), panel: C.map((a) => ({ title: w(a), icon: k(null, a), onPick: () => n(d("颜色"), (h) => h.k === "line" || h.k === "text" || h.k === "ink" ? h.c === a ? !1 : (h.c = a, !0) : h.k === "shape" ? h.sc === a ? !1 : (h.sc = a, !0) : h.k === "vector" ? (pt(h, a), !0) : !1) })) }), (r("shape") || r("vector")) && o.push({ key: "bfill", label: d("填充"), title: d("选中的图形一起换填充色"), icon: k(null, "#1a66d6"), panel: ["none"].concat(H).map((a) => ({ title: a === "none" ? d("无填充") : w(a), icon: a === "none" ? k(null, "#1a66d6") : k(a), onPick: () => n(d("填充色"), (h) => h.k === "shape" ? (h.fc = a === "none" ? "#ffffff" : a, !0) : h.k === "vector" ? (gt(h, a), !0) : !1) })) }), r("text") && o.push({ key: "bfs", label: d("字号"), title: d("选中的文字一起换字号"), icon: p.text, panel: nt.map((a) => ({ title: a + " px", icon: p.text, active: s.filter((h) => h.k === "text").every((h) => (+h.s || 14) === a), onPick: () => n(d("字号"), (h) => h.k !== "text" || h.s === a ? !1 : (h.s = a, !0)) })) }), r("ink") && o.push({ key: "bw", label: d("粗细"), title: d("选中的手绘一起换粗细"), icon: p.line.thick, panel: rt.map((a) => ({ title: a + " px", icon: p.line.thick, onPick: () => n(d("画笔粗细"), (h) => h.k !== "ink" || h.sw === a ? !1 : (h.sw = a, !0)) })) });
     const l = s.map((a) => a.gid || "").filter(Boolean);
     return this.selectionIsGroup() ? o.push({ label: d("解除组合"), icon: p.swap, quick: !0, onPick: () => this.ungroupSelected() }) : l.length && s.every((a) => a.gid === l[0]) || o.push({ label: d("组合"), icon: p.swap, quick: !0, onPick: () => this.groupSelected() }), o.push({ label: d("复制"), title: d("复制 (Ctrl+C)"), icon: g.copy, onPick: () => this.copySelection(!1) }), o.push({ icon: p.trash, title: d("删除 (Delete)"), danger: !0, onPick: () => this.deleteRefs(e) }), o;
   }, t.itemsAnchorRect = function() {
     const e = this.sel && this.sel.kind === "item" ? this.itemBoxOf(this.sel.ref) : null;
     if (!(this.selExtra && this.selExtra.length)) return e;
     const s = this.selectedRefs().filter((i) => i.kind === "item").map((i) => this.refRect(i)).filter(Boolean);
-    return s.length > 1 ? Et(s) : e;
+    return s.length > 1 ? St(s) : e;
   }, t.toolsForItems = function(e) {
     if (this.selExtra.length) {
       const s = this.itemBatchTools();
@@ -599,19 +613,19 @@ function xs(m) {
   }, t.addItem = function(e, s, i) {
     return this.layout.items = this.layout.items || [], this.layout.items.push(e), this.repaintItems(), i || this.commitLayout(s, { norender: !0 }), this.select({ kind: "item", ref: e.id }), e;
   }, t.addTextAt = function(e, s, i, n) {
-    const r = this.addItem(H("text", e, s, { id: K(this.layout.items), t: "", w: i || 120, h: n || 24 }), "添加文字", !0);
+    const r = this.addItem(K("text", e, s, { id: _(this.layout.items), t: "", w: i || 120, h: n || 24 }), "添加文字", !0);
     return this.editItem(r, !0), r;
   }, t.addShapeAt = function(e, s, i, n, r) {
-    return this.addItem(H("shape", e, s, { id: K(this.layout.items), w: i || 120, h: n || 56, f: r || this.form }), "添加图形");
+    return this.addItem(K("shape", e, s, { id: _(this.layout.items), w: i || 120, h: n || 56, f: r || this.form }), "添加图形");
   }, t.addLine = function(e, s) {
     if (!e || !s) return null;
     const i = this.lineStyle;
-    return this.addItem(H("line", 0, 0, { id: K(this.layout.items), a: e, b: s, c: "#8f959e", sw: 1.5, arrow: i !== "plain", dash: i === "dotted", t: "" }), "添加连线");
+    return this.addItem(K("line", 0, 0, { id: _(this.layout.items), a: e, b: s, c: "#8f959e", sw: 1.5, arrow: i !== "plain", dash: i === "dotted", t: "" }), "添加连线");
   }, t.addSticker = function(e, s) {
-    return this.addItem(H("sticker", e.x - 48 / 2, e.y - 48 / 2, { id: K(this.layout.items), s: 48, e: s || "😀" }), "添加贴纸");
+    return this.addItem(K("sticker", e.x - 48 / 2, e.y - 48 / 2, { id: _(this.layout.items), s: 48, e: s || "😀" }), "添加贴纸");
   }, t.addImage = function(e, s) {
     if (!s) return null;
-    const i = this.addItem(H("image", e.x, e.y, { id: K(this.layout.items), src: s }), "添加图片"), n = new Image();
+    const i = this.addItem(K("image", e.x, e.y, { id: _(this.layout.items), src: s }), "添加图片"), n = new Image();
     return n.onload = () => {
       if (!n.naturalWidth || !n.naturalHeight || R(this.layout.items || [], i.id) !== i) return;
       const r = Math.min(320 / n.naturalWidth, 240 / n.naturalHeight, 1);
@@ -619,13 +633,13 @@ function xs(m) {
     }, n.src = s, i;
   }, t.pickSticker = function(e) {
     const s = this.dock && this.dock.querySelector('[data-tool="sticker"]') || this.stage;
-    me(s, this.ctx.inst, { onPick: e, title: "选一个表情贴到画布上" });
+    pe(s, this.ctx.inst, { onPick: e, title: "选一个表情贴到画布上" });
   }, t.pickImage = function(e) {
-    if (!this.ctx.inst || !St) {
+    if (!this.ctx.inst || !At) {
       this.ctx.toast(d("这个页面没有接图片上传,不能往画板里放图片"));
       return;
     }
-    St.insertimage(this.ctx.inst, { onPick: (s) => e(s), title: "放到画板上的图片" });
+    At.insertimage(this.ctx.inst, { onPick: (s) => e(s), title: "放到画板上的图片" });
   }, t.editItem = function(e, s) {
     if (!e || !j(e) || !this.svg) return;
     const i = this.itemBoxOf(e.id);
@@ -647,12 +661,12 @@ function xs(m) {
       return;
     }
     if (s && e.k === "text" && L(e) && L(e).r === "g" && String(e.t || "").trim()) {
-      const n = pe(e.t);
+      const n = ge(e.t);
       e.x = E((+e.x || 0) - (n.w - (+e.w || 0))), e.w = n.w, e.h = n.h;
     }
     this.repaintItems(), (s || i) && this.commitLayout(i ? "添加文字" : "改文字", { norender: !0 }), this.select({ kind: "item", ref: e.id });
   }, t.lineLabelRect = function(e) {
-    const s = ot(e, (r) => this.nodeRectByKey(r)), i = ge(e, s.a, s.b).mid, n = this.toStageRect({ x: i.x, y: i.y, w: 0, h: 0 });
+    const s = ot(e, (r) => this.nodeRectByKey(r)), i = ye(e, s.a, s.b).mid, n = this.toStageRect({ x: i.x, y: i.y, w: 0, h: 0 });
     return { x: n.x - 70, y: n.y - 15, w: 140, h: 30 };
   }, t.itemDblClick = function(e) {
     const s = e.target && e.target.closest ? e.target.closest("g.ry-item") : null;
@@ -668,7 +682,7 @@ function xs(m) {
     const i = this.itemOf({ ref: s });
     if (!i) return;
     const n = { kind: "item", ref: s }, r = e.shiftKey || e.ctrlKey || e.metaKey, o = this.layout.items || [], l = (P) => ({ kind: "item", ref: P.id }), a = i.gid ? o.filter((P) => P && P.gid === i.gid).map(l) : [], h = this.fishClusterOf(i).map(l), c = a.length > 1 ? a : h, u = (P, tt) => {
-      this.sel = tt || P[0], this.selExtra = P.filter((le) => !this.sameSel(le, this.sel)), this.refresh(), this.showTools(), this.focus();
+      this.sel = tt || P[0], this.selExtra = P.filter((ae) => !this.sameSel(ae, this.sel)), this.refresh(), this.showTools(), this.focus();
     }, f = this.isSelected(n), y = this.selectedRefs(), b = this.selectedItems(), O = i.gid && b.length && b.every((P) => P.gid === i.gid) ? y.length === a.length ? "group" : y.length > 1 ? this.selectionIsCluster() ? "cluster" : "part" : "single" : "other", I = !r && !f && (c.length > 1 && O === "other" || h.length > 1 && O === "cluster");
     I && u(c.length > 1 && O === "other" ? c : h, n);
     let M = null;
@@ -709,16 +723,16 @@ function xs(m) {
       this.drawRadarHandles(e, s);
       return;
     }
-    (e.k === "sticker" ? ["nw", "ne", "se", "sw"] : ye).forEach((i) => {
-      const n = Jt(s, i);
+    (e.k === "sticker" ? ["nw", "ne", "se", "sw"] : be).forEach((i) => {
+      const n = Zt(s, i);
       this.handle(this.dyn, n.x, n.y, "sq", { "data-act": "resize", "data-dir": i, "data-iid": e.id }, 10);
     });
   }, t.drawRadarHandles = function(e, s) {
     ["nw", "ne", "se", "sw"].forEach((o) => {
-      const l = Jt(s, o);
+      const l = Zt(s, o);
       this.handle(this.dyn, l.x, l.y, "sq", { "data-act": "resize", "data-dir": o, "data-iid": e.id }, 10);
     });
-    const i = At(e, s.w, s.h);
+    const i = Pt(e, s.w, s.h);
     if (!i) return;
     const n = Math.max(0, Math.min(e.series.length - 1, this.radarSeries || 0));
     this.radarSeries = n;
@@ -749,7 +763,7 @@ function xs(m) {
     this.trackPointer(e, {
       move: (c, u) => {
         if (!u) return;
-        const f = A(this.svg, c.clientX, c.clientY), y = At(i, a.w, a.h);
+        const f = A(this.svg, c.clientX, c.clientY), y = Pt(i, a.w, a.h);
         if (!y) return;
         const b = Math.round(y.valueAt(r, f.x - a.x, f.y - a.y));
         b !== o.vals[r] && (o.vals[r] = b, h = !0, this.repaintItems(!1));
@@ -823,10 +837,10 @@ function xs(m) {
           if (!f) return;
           const y = A(this.svg, u.clientX, u.clientY);
           if (i.k === "sticker") {
-            const b = be({ x: h.x, y: h.y, s: c }, a, y.x - n.x, y.y - n.y);
+            const b = ke({ x: h.x, y: h.y, s: c }, a, y.x - n.x, y.y - n.y);
             i.x = E(b.x), i.y = E(b.y), i.s = E(b.s);
           } else {
-            const b = ke(h, a, y.x - n.x, y.y - n.y);
+            const b = xe(h, a, y.x - n.x, y.y - n.y);
             i.x = E(b.x), i.y = E(b.y), i.w = E(b.w), i.h = E(b.h);
           }
           this.repaintItems(!1);
@@ -887,7 +901,7 @@ function xs(m) {
       label: "形状",
       title: "换一种形状",
       icon: g.shape[s.f] || g.shape.rounded,
-      panel: et.map((o) => ({ title: X[o], icon: g.shape[o], active: s.f === o, onPick: () => i("切换形状", (l) => {
+      panel: et.map((o) => ({ title: F[o], icon: g.shape[o], active: s.f === o, onPick: () => i("切换形状", (l) => {
         l.f = o;
       }) }))
     }), n.push({
@@ -895,7 +909,7 @@ function xs(m) {
       label: "填充",
       title: "填充色",
       icon: k(s.fc),
-      panel: F.map((o) => ({ title: w(o), icon: k(o), active: (s.fc || "#ffffff") === o, onPick: () => i("填充色", (l) => {
+      panel: H.map((o) => ({ title: w(o), icon: k(o), active: (s.fc || "#ffffff") === o, onPick: () => i("填充色", (l) => {
         l.fc = o;
       }) }))
     }), n.push({
@@ -919,8 +933,8 @@ function xs(m) {
       }) })) }), n.push({ key: "lc", label: "颜色", title: "连线颜色", icon: k(null, s.c), panel: C.map((l) => ({ title: w(l), icon: k(null, l), active: (s.c || "#8f959e") === l, onPick: () => i("连线颜色", (a) => {
         a.c = l;
       }) })) }), n.push({ key: "ls", label: d("线形"), title: d("连线是直线还是曲线"), icon: s.ln === "c" ? g.curve : g.line.plain, panel: [
-        { title: d("直线"), icon: g.line.plain, active: s.ln === "s", onPick: () => i(d("线形"), (l) => _(l, "s")) },
-        { title: d("曲线"), icon: g.curve, active: s.ln === "c", onPick: () => i(d("线形"), (l) => _(l, "c")) }
+        { title: d("直线"), icon: g.line.plain, active: s.ln === "s", onPick: () => i(d("线形"), (l) => q(l, "s")) },
+        { title: d("曲线"), icon: g.curve, active: s.ln === "c", onPick: () => i(d("线形"), (l) => q(l, "c")) }
       ] });
     }
     return s.k === "sticker" && n.push({ label: "换表情", title: "换一个表情 (双击)", icon: g.sticker, onPick: () => this.pickSticker((o) => i("换表情", (l) => {
@@ -931,7 +945,7 @@ function xs(m) {
       l.sw = o;
     }) })) }), n.push({ key: "ic", label: "颜色", title: "画笔颜色", icon: k(null, s.c), panel: C.map((o) => ({ title: w(o), icon: k(null, o), active: (s.c || "#1a66d6") === o, onPick: () => i("画笔颜色", (l) => {
       l.c = o;
-    }) })) })), s.k === "vector" && (n.push({ key: "vw", label: "粗细", title: "矢量线宽", icon: p.line.thick, panel: Pt.map((o) => ({ title: o + " px", label: o + " px", active: (+s.sw || 2) === o, onPick: () => i("矢量线宽", (l) => Ut(l, o)) })) }), n.push({ key: "vc", label: "颜色", title: "矢量描边", icon: k(null, s.c), panel: C.map((o) => ({ title: w(o), icon: k(null, o), active: (s.c || "#1a66d6") === o, onPick: () => i("矢量描边", (l) => pt(l, o)) })) }), n.push({ key: "vf", label: "填充", title: "矢量填充", icon: k(s.fc === "none" ? null : s.fc, s.fc === "none" ? s.sc : null), panel: ["none"].concat(F).map((o) => ({ title: o === "none" ? "无填充" : w(o), icon: o === "none" ? k(null, "#1a66d6") : k(o), active: (s.fc || "none") === o, onPick: () => i("矢量填充", (l) => gt(l, o)) })) })), s.k === "image" && n.push({ label: "换图片", title: "换一张图片 (双击)", icon: g.image, onPick: () => this.pickImage((o) => i("换图片", (l) => {
+    }) })) })), s.k === "vector" && (n.push({ key: "vw", label: "粗细", title: "矢量线宽", icon: p.line.thick, panel: Lt.map((o) => ({ title: o + " px", label: o + " px", active: (+s.sw || 2) === o, onPick: () => i("矢量线宽", (l) => $t(l, o)) })) }), n.push({ key: "vc", label: "颜色", title: "矢量描边", icon: k(null, s.c), panel: C.map((o) => ({ title: w(o), icon: k(null, o), active: (s.c || "#1a66d6") === o, onPick: () => i("矢量描边", (l) => pt(l, o)) })) }), n.push({ key: "vf", label: "填充", title: "矢量填充", icon: k(s.fc === "none" ? null : s.fc, s.fc === "none" ? s.sc : null), panel: ["none"].concat(H).map((o) => ({ title: o === "none" ? "无填充" : w(o), icon: o === "none" ? k(null, "#1a66d6") : k(o), active: (s.fc || "none") === o, onPick: () => i("矢量填充", (l) => gt(l, o)) })) })), s.k === "image" && n.push({ label: "换图片", title: "换一张图片 (双击)", icon: g.image, onPick: () => this.pickImage((o) => i("换图片", (l) => {
       l.src = o;
     })) }), n.push({ label: "复制", title: "复制 (Ctrl+C)", icon: g.copy, onPick: () => this.copySelection(!1) }), n.push({ icon: p.trash, title: "删除 (Delete)", danger: !0, onPick: () => this.deleteRefs([e]) }), n;
   }, t.itemMenu = function(e) {
@@ -944,9 +958,9 @@ function xs(m) {
     const o = (l, a, h, c) => {
       n.push("-"), a.forEach((u) => n.push({ label: d(l) + " · " + d(u.title), icon: u.icon, active: u.title === h(), run: () => i(l, (f) => c(f, u.v)) }));
     };
-    return s.k === "shape" && (o("形状", et.map((l) => ({ v: l, title: X[l], icon: g.shape[l] })), () => X[s.f || "rect"], (l, a) => {
+    return s.k === "shape" && (o("形状", et.map((l) => ({ v: l, title: F[l], icon: g.shape[l] })), () => F[s.f || "rect"], (l, a) => {
       l.f = a;
-    }), o("填充", F.map((l) => ({ v: l, title: w(l), icon: k(l) })), () => w(s.fc || "#ffffff"), (l, a) => {
+    }), o("填充", H.map((l) => ({ v: l, title: w(l), icon: k(l) })), () => w(s.fc || "#ffffff"), (l, a) => {
       l.fc = a;
     }), o("描边", C.map((l) => ({ v: l, title: w(l), icon: k(null, l) })), () => w(s.sc || "#8f959e"), (l, a) => {
       l.sc = a;
@@ -956,7 +970,7 @@ function xs(m) {
       l.c = a;
     })), s.k === "line" && (o("线型", [[!1, !1, "直线"], [!0, !1, "虚线"], [!1, !0, "带箭头"], [!0, !0, "虚线带箭头"]].map(([l, a, h]) => ({ v: (l ? "d" : "") + (a ? "a" : ""), title: h, icon: a ? g.line.arrow : l ? g.line.dotted : g.line.plain })), () => (s.dash ? "d" : "") + (s.arrow ? "a" : ""), (l, a) => {
       l.dash = a.indexOf("d") >= 0, l.arrow = a.indexOf("a") >= 0;
-    }), o("线形", [["s", "直线", g.line.plain], ["c", "曲线", g.curve]].map(([l, a, h]) => ({ v: l, title: a, icon: h })), () => s.ln || "", (l, a) => _(l, a)), o("粗细", it.map((l) => ({ v: l, title: l + " px", icon: p.line.thick })), () => (+s.sw || 1.5) + " px", (l, a) => {
+    }), o("线形", [["s", "直线", g.line.plain], ["c", "曲线", g.curve]].map(([l, a, h]) => ({ v: l, title: a, icon: h })), () => s.ln || "", (l, a) => q(l, a)), o("粗细", it.map((l) => ({ v: l, title: l + " px", icon: p.line.thick })), () => (+s.sw || 1.5) + " px", (l, a) => {
       l.sw = a;
     }), o("颜色", C.map((l) => ({ v: l, title: w(l), icon: k(null, l) })), () => w(s.c || "#8f959e"), (l, a) => {
       l.c = a;
@@ -968,7 +982,7 @@ function xs(m) {
       l.sw = a;
     }), o("颜色", C.map((l) => ({ v: l, title: w(l), icon: k(null, l) })), () => w(s.c || "#1a66d6"), (l, a) => {
       l.c = a;
-    })), s.k === "vector" && (o("粗细", Pt.map((l) => ({ v: l, title: l + " px", icon: p.line.thick })), () => (+s.sw || 2) + " px", (l, a) => Ut(l, a)), o("颜色", C.map((l) => ({ v: l, title: w(l), icon: k(null, l) })), () => w(s.c || "#1a66d6"), (l, a) => pt(l, a)), o("填充", ["none"].concat(F).map((l) => ({ v: l, title: l === "none" ? "无填充" : w(l), icon: l === "none" ? k(null, "#1a66d6") : k(l) })), () => s.fc === "none" ? "无填充" : w(s.fc || "none"), (l, a) => gt(l, a))), s.k === "image" && n.push(n.length ? "-" : null, { label: "换图片", icon: g.image, run: () => this.pickImage((l) => i("换图片", (a) => {
+    })), s.k === "vector" && (o("粗细", Lt.map((l) => ({ v: l, title: l + " px", icon: p.line.thick })), () => (+s.sw || 2) + " px", (l, a) => $t(l, a)), o("颜色", C.map((l) => ({ v: l, title: w(l), icon: k(null, l) })), () => w(s.c || "#1a66d6"), (l, a) => pt(l, a)), o("填充", ["none"].concat(H).map((l) => ({ v: l, title: l === "none" ? "无填充" : w(l), icon: l === "none" ? k(null, "#1a66d6") : k(l) })), () => s.fc === "none" ? "无填充" : w(s.fc || "none"), (l, a) => gt(l, a))), s.k === "image" && n.push(n.length ? "-" : null, { label: "换图片", icon: g.image, run: () => this.pickImage((l) => i("换图片", (a) => {
       a.src = l;
     })) }), n.filter(Boolean);
   }, t.copyEvent = function(e) {
@@ -977,14 +991,14 @@ function xs(m) {
     if (!s) {
       const i = this.buildCopyPayload(this.selectedRefs());
       if (!i || !(i.nodes || []).length && !(i.items || []).length) return;
-      Lt(i), s = It(i);
+      It(i), s = Tt(i);
     }
     e.clipboardData.setData("text/plain", s), e.preventDefault();
   }, t.copySelection = function(e) {
     const s = this.selectedRefs(), i = this.buildCopyPayload(s);
     if (!i || !(i.nodes || []).length && !(i.items || []).length)
       return this.ctx.toast(d("先选中要复制的内容")), !1;
-    Lt(i), this.clipText = It(i), xe(this.clipText).then(() => {
+    It(i), this.clipText = Tt(i), ve(this.clipText).then(() => {
       this.clipText = null;
     });
     const n = this.countCopied(i);
@@ -992,7 +1006,7 @@ function xs(m) {
   }, t.cutSelection = function() {
     return this.copySelection(!0);
   }, t.pasteSelection = function(e) {
-    const s = Ot(), i = (n) => {
+    const s = Mt(), i = (n) => {
       if (!n)
         return this.ctx.toast(d("剪贴板里没有可粘贴到画板的内容")), !1;
       try {
@@ -1001,7 +1015,7 @@ function xs(m) {
         return console.error("[ry-editor] 画板粘贴失败", r), this.ctx.toast(d("粘贴失败:剪贴板里的画板内容不完整")), !1;
       }
     };
-    return s ? i(s.payload) : (ve().then((n) => i(we(n))).catch(() => {
+    return s ? i(s.payload) : (we().then((n) => i(Ee(n))).catch(() => {
     }), !0);
   }, t.copyableRef = function(e) {
     return !!e && (e.kind === "item" || !!this.refNodeKey(e));
@@ -1016,7 +1030,7 @@ function xs(m) {
       const r = e.pos[n];
       r && (s.push(r[0]), i.push(r[1]));
     }), (e.items || []).forEach((n) => {
-      const r = Tt(n);
+      const r = Ot(n);
       r && (s.push(r.x), i.push(r.y));
     }), (e.nodes || []).forEach((n) => {
       n.__pos && (s.push(n.__pos[0]), i.push(n.__pos[1]));
@@ -1026,7 +1040,7 @@ function xs(m) {
     if (s) return { dx: s.x - i.x, dy: s.y - i.y };
     const n = (e.items || []).filter((r) => r && r.gid);
     if (n.length >= 8 && n.every((r) => r.gid === n[0].gid)) {
-      const o = n.map((l) => Tt(l)).filter(Boolean).reduce((l, a) => Math.max(l, a.y + a.h), i.y);
+      const o = n.map((l) => Ot(l)).filter(Boolean).reduce((l, a) => Math.max(l, a.y + a.h), i.y);
       return { dx: 0, dy: Math.round(o - i.y + 48) };
     }
     return { dx: 24, dy: 24 };
@@ -1047,12 +1061,12 @@ function xs(m) {
         for (; a.has("g" + b); ) b++;
         a.add("g" + b), o[f.gid] = "g" + b;
       }
-      const y = Ee(f, f.id && u[f.id] ? u[f.id] : h(), i, n, f.gid ? o[f.gid] : void 0, (b) => u[b] || null);
-      se(y, s.dx, s.dy), this.layout.items.push(y), r.push(y);
+      const y = Se(f, f.id && u[f.id] ? u[f.id] : h(), i, n, f.gid ? o[f.gid] : void 0, (b) => u[b] || null);
+      ie(y, s.dx, s.dy), this.layout.items.push(y), r.push(y);
     }), r;
   }, t.showContextMenu = function(e) {
     if (e.preventDefault(), this.menuAt && Date.now() - this.menuAt.t < 800 && Math.hypot(e.clientX - this.menuAt.x, e.clientY - this.menuAt.y) < 16) return;
-    this.editing && this.endEdit(!0), Y(), this.menuAt = { x: e.clientX, y: e.clientY, t: Date.now() };
+    this.editing && this.endEdit(!0), X(), this.menuAt = { x: e.clientX, y: e.clientY, t: Date.now() };
     const s = { x: e.clientX, y: e.clientY }, i = e.target && e.target.closest ? e.target : document.elementFromPoint(s.x, s.y), n = this.refAt(i);
     n && !this.isSelected(n) && this.select(n, { noFocus: !0 });
     const r = this.menuFor(n, s);
@@ -1069,7 +1083,7 @@ function xs(m) {
     const n = this.edgeIndexAt(e);
     return n >= 0 ? this.edgeRefAt(n) : this.nodeRefAt(e);
   }, t.menuFor = function(e, s) {
-    const i = [], n = this.selExtra.length > 0, r = this.selectedRefs().length, o = () => A(this.svg, s.x, s.y), l = !!Ot(), a = () => ({ label: n || e ? "粘贴到这里" : "粘贴", hint: "Ctrl+V", icon: g.paste, disabled: !l, run: () => this.pasteSelection(o()) });
+    const i = [], n = this.selExtra.length > 0, r = this.selectedRefs().length, o = () => A(this.svg, s.x, s.y), l = !!Mt(), a = () => ({ label: n || e ? "粘贴到这里" : "粘贴", hint: "Ctrl+V", icon: g.paste, disabled: !l, run: () => this.pasteSelection(o()) });
     if (n) {
       i.push({ label: "复制", hint: d("Ctrl+C · {n} 项", { n: r }), icon: g.copy, run: () => this.copySelection(!1) }), i.push({ label: "剪切", hint: "Ctrl+X", icon: g.cut, run: () => this.cutSelection() }), i.push(a(), "-");
       const h = this.selectedRefs().every((c) => c.kind === "item");
@@ -1087,7 +1101,7 @@ function xs(m) {
     this.selExtra = this.selExtra.filter((r) => r && this.refRect(r));
     const e = this.selExtra.length && this.sel && this.sel.kind === "item" ? this.selectionIsGroup() ? "group" : this.selectionIsCluster() ? "cluster" : "" : "";
     if (e) {
-      const r = this.selectedRefs().map((a) => this.refRect(a)).filter(Boolean), o = Et(r);
+      const r = this.selectedRefs().map((a) => this.refRect(a)).filter(Boolean), o = St(r);
       if (!o) {
         this.loseSelection();
         return;
@@ -1118,16 +1132,16 @@ function xs(m) {
     }
     this.drawExtraHook && this.drawExtraHook(), (this.extraHooks || []).forEach((r) => r()), this.placeDock();
   }, t.cancelTransient = function() {
-    return this.drawDraft && this.cancelDrawState ? (this.gestureCancelled = !0, this.cancelDrawState(), this.tool !== "select" && this.setTool("select"), !0) : this.marquee || this.ghost || this.lineDraft || this.linePending ? (this.gestureCancelled = !0, this.marquee = null, this.ghost = null, this.lineDraft = null, this.linePending = null, this.tool !== "select" ? this.setTool("select") : this.refresh(), !0) : this.tool !== "select" ? (this.setTool("select"), !0) : typeof document < "u" && document.querySelector(".ry-popover") ? (Y(), !0) : !1;
+    return this.drawDraft && this.cancelDrawState ? (this.gestureCancelled = !0, this.cancelDrawState(), this.tool !== "select" && this.setTool("select"), !0) : this.marquee || this.ghost || this.lineDraft || this.linePending ? (this.gestureCancelled = !0, this.marquee = null, this.ghost = null, this.lineDraft = null, this.linePending = null, this.tool !== "select" ? this.setTool("select") : this.refresh(), !0) : this.tool !== "select" ? (this.setTool("select"), !0) : typeof document < "u" && document.querySelector(".ry-popover") ? (X(), !0) : !1;
   }, t.kindLabel = function() {
-    return bs[this.scene && this.scene.kind || ""] || "画板";
+    return ks[this.scene && this.scene.kind || ""] || "画板";
   }, t.exportImage = function() {
-    return this.svg ? Se(this.svg, "ry-editor-" + this.kindLabel()).then((e) => (e.kind === "png" ? this.ctx.toast(d("已导出图片({width} × {height})", { width: e.width, height: e.height })) : this.ctx.toast(d("导出图片失败,已改为导出 SVG 文件")), e)) : Promise.resolve(null);
+    return this.svg ? Ae(this.svg, "ry-editor-" + this.kindLabel()).then((e) => (e.kind === "png" ? this.ctx.toast(d("已导出图片({width} × {height})", { width: e.width, height: e.height })) : this.ctx.toast(d("导出图片失败,已改为导出 SVG 文件")), e)) : Promise.resolve(null);
   }, t.renderImage = function(e) {
-    return this.svg ? Ae(this.svg, e || 2) : Promise.reject(new Error("图还没渲染出来"));
+    return this.svg ? Pe(this.svg, e || 2) : Promise.reject(new Error("图还没渲染出来"));
   };
 }
-const vs = 0.4, ws = 2.5, Es = {
+const ws = 0.4, Es = 2.5, Ss = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>',
   dot: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5" fill="currentColor"/></svg>',
@@ -1147,7 +1161,7 @@ class Q {
    *   onState(info) 通知顶栏(canUndo/canRedo/zoom/unsupported/busy/error);toast(msg);leaveCanvas() 离开画布回正文
    */
   constructor(t, e, s) {
-    this.stage = t, this.ui = e, this.ctx = s, this.model = null, this.src = "", this.svg = null, this.renderId = "", this.sel = null, this.hover = null, this.editing = null, this.undoStack = [], this.redoStack = [], this.zoom = 1, this._k = 1, this.layout = Pe(), this.scene = null, this.draggingNode = !1, this.selExtra = [], this.marquee = null, this.tool = "select", this.renderSeq = 0, this.destroyed = !1, t.tabIndex = 0, t.setAttribute("role", "application"), t.setAttribute("aria-label", d("画布编辑区")), typeof ResizeObserver < "u" && (this.ro = new ResizeObserver(() => {
+    this.stage = t, this.ui = e, this.ctx = s, this.model = null, this.src = "", this.svg = null, this.renderId = "", this.sel = null, this.hover = null, this.editing = null, this.undoStack = [], this.redoStack = [], this.zoom = 1, this._k = 1, this.layout = Le(), this.scene = null, this.draggingNode = !1, this.selExtra = [], this.marquee = null, this.tool = "select", this.renderSeq = 0, this.destroyed = !1, t.tabIndex = 0, t.setAttribute("role", "application"), t.setAttribute("aria-label", d("画布编辑区")), typeof ResizeObserver < "u" && (this.ro = new ResizeObserver(() => {
       this.destroyed || this.roPending || (this.roPending = !0, requestAnimationFrame(() => {
         this.roPending = !1, this.destroyed || this.resize();
       }));
@@ -1187,7 +1201,7 @@ class Q {
     return this._k || 1;
   }
   syncScale() {
-    return this._k = this.svg && Le(this.svg) || 1, this._k;
+    return this._k = this.svg && Ie(this.svg) || 1, this._k;
   }
   /*
    * 图在画布里的基准宽度(v1.4.0)。
@@ -1238,7 +1252,7 @@ class Q {
     }).catch((e) => {
       if (t !== this.renderSeq || this.destroyed) return;
       this.pending = !1;
-      const s = String(e && e.message || e), i = /line\s+(\d+)/i.exec(s), n = s.split(/\r?\n/)[0].replace(/^Parse error\s*/i, "").trim(), r = Ie(e) ? "绘图引擎加载失败,请刷新页面重试" : i ? d("第 {line} 行附近有语法错误", { line: i[1] }) : n || "语法有误";
+      const s = String(e && e.message || e), i = /line\s+(\d+)/i.exec(s), n = s.split(/\r?\n/)[0].replace(/^Parse error\s*/i, "").trim(), r = Te(e) ? "绘图引擎加载失败,请刷新页面重试" : i ? d("第 {line} 行附近有语法错误", { line: i[1] }) : n || "语法有误";
       return this.ctx.onState({ busy: !1, hasImage: !!this.hasImage, error: r }), this.pendingEdit = null, !1;
     });
   }
@@ -1277,7 +1291,7 @@ class Q {
     });
   }
   setZoom(t) {
-    this.zoom = Math.min(ws, Math.max(vs, Math.round(t * 20) / 20)), this.ui.scaler.style.zoom = this.zoom, this.state(), this.refresh();
+    this.zoom = Math.min(Es, Math.max(ws, Math.round(t * 20) / 20)), this.ui.scaler.style.zoom = this.zoom, this.state(), this.refresh();
   }
   focus() {
     this.stage.focus({ preventScroll: !0 });
@@ -1301,9 +1315,9 @@ class Q {
   }
   /** 渲染之后调用:认图、把布局落上去。子类的 afterRender 在建映射之后、建叠加层之前调 */
   setupScene(t, e) {
-    this.scene = Te(t, e);
+    this.scene = Oe(t, e);
     const s = this.model;
-    s && Array.isArray(s.edges) ? Mt(this.scene, s.edges.map((i) => [i.from, i.to])) : s && Array.isArray(s.rels) && Mt(this.scene, s.rels.map((i) => [i.a, i.b])), Oe(t, this.scene, this.layout), this.pruneLayout();
+    s && Array.isArray(s.edges) ? Ct(this.scene, s.edges.map((i) => [i.from, i.to])) : s && Array.isArray(s.rels) && Ct(this.scene, s.rels.map((i) => [i.a, i.b])), Me(t, this.scene, this.layout), this.pruneLayout();
   }
   /* 刚加出来的节点在自由摆放的图里没坐标:挨着它的锚点节点放下(向下或向右),不和谁重叠。
      位置算出来就记进布局并写回文档——不用再渲染一次(DOM 已经在最终位置上) */
@@ -1316,12 +1330,12 @@ class Q {
       this.free || this.scene.nodes.forEach((n) => {
         n !== e && (this.layout.n[n.key] = [n.x, n.y]);
       });
-      const i = Me(ee(t.at[0], t.at[1], e.w, e.h), this.scene.nodes.filter((n) => n !== e).map(q));
+      const i = Ce(se(t.at[0], t.at[1], e.w, e.h), this.scene.nodes.filter((n) => n !== e).map(z));
       this.layout.n[e.key] = i, this.paintLayout(), this.amend();
       return;
     }
     if (!this.free) return;
-    const s = Ce(this.scene, e, t.anchor ? this.scene.byKey[t.anchor] : null, t.vertical);
+    const s = Re(this.scene, e, t.anchor ? this.scene.byKey[t.anchor] : null, t.vertical);
     this.layout.n[e.key] = s, this.paintLayout(), this.amend();
   }
   /* 把内存里的布局整份重画到当前渲染结果上(不重新渲染) */
@@ -1329,7 +1343,7 @@ class Q {
     !this.scene || !this.svg || (this.scene.nodes.forEach((t) => {
       const e = this.layout.n[t.key];
       e && Z(t, e[0], e[1]);
-    }), this.scene.clusters.forEach(Ct), Rt(this.scene), this.syncEdgeHits(), bt(this.svg, this.scene, this.layout && this.layout.items || []), this.syncBaseWidth());
+    }), this.scene.clusters.forEach(Rt), Dt(this.scene), this.syncEdgeHits(), bt(this.svg, this.scene, this.layout && this.layout.items || []), this.syncBaseWidth());
   }
   /* 源码里的布局块换成内存里的这份,写回文档;不重渲染(撤销栈不动:它属于当前这一步) */
   amend() {
@@ -1395,8 +1409,8 @@ class Q {
     t.group.forEach((r) => Z(r.nd, r.x0 + i, r.y0 + n)), t.itemSnaps.length && (t.itemSnaps.forEach((r) => {
       Object.keys(r.it).forEach((o) => {
         delete r.it[o];
-      }), Object.assign(r.it, JSON.parse(JSON.stringify(r.data))), se(r.it, i, n);
-    }), J(this.svg, this.scene, this.layout.items || [])), this.scene.clusters.forEach(Ct), Rt(this.scene, t.group.map((r) => r.nd.key)), this.repaintBoundItems(), this.syncEdgeHits(), this.refresh();
+      }), Object.assign(r.it, JSON.parse(JSON.stringify(r.data))), ie(r.it, i, n);
+    }), J(this.svg, this.scene, this.layout.items || [])), this.scene.clusters.forEach(Rt), Dt(this.scene, t.group.map((r) => r.nd.key)), this.repaintBoundItems(), this.syncEdgeHits(), this.refresh();
   }
   dragEnd(t) {
     this.draggingNode = !1, t.group.forEach((e) => {
@@ -1475,7 +1489,7 @@ class Q {
     const o = new Promise((l) => {
       r = l;
     });
-    return n.value = e == null ? "" : String(e), Re(n, "placeholder", De(i.placeholder || "输入文字")), n.className = "ry-diagram-ta" + (i.multiline ? " ry-diagram-ta-multi" : ""), n.hidden = !1, n.style.zoom = this.zoom || 1, this.ui.tools.hidden = !0, this.editing = { resolve: r, rect: t, multiline: !!i.multiline }, this.layoutEdit(), this.refresh(), setTimeout(() => {
+    return n.value = e == null ? "" : String(e), De(n, "placeholder", Ne(i.placeholder || "输入文字")), n.className = "ry-diagram-ta" + (i.multiline ? " ry-diagram-ta-multi" : ""), n.hidden = !1, n.style.zoom = this.zoom || 1, this.ui.tools.hidden = !0, this.editing = { resolve: r, rect: t, multiline: !!i.multiline }, this.layoutEdit(), this.refresh(), setTimeout(() => {
       this.editing && (n.focus(), i.selectAll !== !1 ? n.select() : n.setSelectionRange(n.value.length, n.value.length));
     }, 0), o;
   }
@@ -1728,7 +1742,7 @@ class Q {
     const o = r || 18, l = document.createElement("div");
     l.className = "ry-ov-handle";
     const a = this.toStageRect({ x: e, y: s, w: 0, h: 0 });
-    return l.style.left = a.x + this.stage.scrollLeft + "px", l.style.top = a.y + this.stage.scrollTop + "px", l.style.width = l.style.height = o + "px", l.style.margin = -o / 2 + "px 0 0 " + -o / 2 + "px", l.innerHTML = Es[i] || "", n && Object.keys(n).forEach((h) => {
+    return l.style.left = a.x + this.stage.scrollLeft + "px", l.style.top = a.y + this.stage.scrollTop + "px", l.style.width = l.style.height = o + "px", l.style.margin = -o / 2 + "px 0 0 " + -o / 2 + "px", l.innerHTML = Ss[i] || "", n && Object.keys(n).forEach((h) => {
       const c = n[h];
       c != null && (h === "class" ? l.className = c : l.setAttribute(h, c));
     }), this.hud && this.hud.appendChild(l), l;
@@ -1741,14 +1755,14 @@ class Q {
     return !!t && !!e && t.kind === e.kind && t.ref === e.ref;
   }
 }
-xs(Q);
-const Ss = [null, "#E8F1FF", "#FFF1DE", "#E6F7EC", "#FDE8EC", "#EFE9FF", "#EFF1F4"], Zt = (m) => '<span class="ry-diagram-swatch' + (m ? "" : " ry-diagram-swatch-none") + '"' + (m ? ' style="background:' + String(m).replace(/[&<>"]/g, (t) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[t]) + '"' : "") + "></span>", Qt = (m) => Math.round(m * 100) / 100;
-class Os extends Q {
+vs(Q);
+const As = [null, "#E8F1FF", "#FFF1DE", "#E6F7EC", "#FDE8EC", "#EFE9FF", "#EFF1F4"], Qt = (m) => '<span class="ry-diagram-swatch' + (m ? "" : " ry-diagram-swatch-none") + '"' + (m ? ' style="background:' + String(m).replace(/[&<>"]/g, (t) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[t]) + '"' : "") + "></span>", te = (m) => Math.round(m * 100) / 100;
+class Ms extends Q {
   parse(t) {
-    return Ne(t);
+    return Be(t);
   }
   serialize(t) {
-    return Be(t);
+    return Fe(t);
   }
   render() {
     return super.render().then((t) => {
@@ -1759,7 +1773,7 @@ class Os extends Q {
   }
   /* ---------- 渲染后:映射 + 叠加层 ---------- */
   afterRender(t, e) {
-    const { nodeEls: s, edgePaths: i } = Fe(t, e, this.model);
+    const { nodeEls: s, edgePaths: i } = He(t, e, this.model);
     this.nodeEls = s, this.edgePaths = i, this.setupScene(t, "flow"), this.placeSpawned(), this.ov = this.newOverlay();
     const n = S("g", { class: "ry-ov-static" }, this.ov);
     this.dyn = S("g", { class: "ry-ov-dyn" }, this.ov), this.edgePaths.forEach((r, o) => {
@@ -1826,7 +1840,7 @@ class Os extends Q {
       super.placeTools(t);
       return;
     }
-    const e = this.scene.nodes.filter((s) => s.key !== this.sel.ref).map((s) => this.toStageRect(q(s)));
+    const e = this.scene.nodes.filter((s) => s.key !== this.sel.ref).map((s) => this.toStageRect(z(s)));
     this.placeToolsAvoid(t, t, e, !1) || super.placeTools(t);
   }
   /* 选中对象在重渲染后不在了 */
@@ -1965,7 +1979,7 @@ class Os extends Q {
         return;
       }
       this.mutate("连线", (n) => {
-        Dt(n, { from: t, to: e, type: "arrow", label: "" }, s, i);
+        Nt(n, { from: t, to: e, type: "arrow", label: "" }, s, i);
       }), this.select({ kind: "edge", index: this.model.edges.length - 1 });
     }
   }
@@ -1983,25 +1997,25 @@ class Os extends Q {
         return;
       }
       this.mutate("改接连线", (o) => {
-        He(o, t, n, r);
+        Ke(o, t, n, r);
       });
     }
   }
   removeNode(t) {
     t && (this.select(null), this.mutate("删除节点", (e) => {
-      Nt(e, t.id);
+      Bt(e, t.id);
     }));
   }
   removeEdge(t) {
     this.select(null), this.mutate("删除连线", (e) => {
-      Bt(e, t);
+      Ft(e, t);
     });
   }
   /* 同层换序:与相邻的同层节点、且彼此没有直接连线的节点互换先后(定义提前,连线顺序不动) */
   shift(t, e) {
     if (!t) return;
     this.mutate("同层换序", (i) => {
-      Ke(i, t, e);
+      _e(i, t, e);
     }) || this.ctx.toast(e < 0 ? d("已经在同层最上方") : d("已经在同层最下方"));
   }
   setDirection(t) {
@@ -2018,7 +2032,7 @@ class Os extends Q {
     if (!t || !this.nodeEls) return;
     const e = this.nodeEls[t.id];
     if (!e) return;
-    const i = e.querySelector("foreignObject") ? this.toStageRect(ie(e)) : this.toStageRect(v(e));
+    const i = e.querySelector("foreignObject") ? this.toStageRect(ne(e)) : this.toStageRect(v(e));
     this.editText(i, t.label, { multiline: !0 }).then((n) => {
       if (!n || n.cancelled) {
         this.select({ kind: "node", ref: t.id });
@@ -2033,7 +2047,7 @@ class Os extends Q {
     if (!this.edgePaths) return;
     const e = this.edgePaths[t], s = this.model.edges[t];
     if (!e || !s) return;
-    const i = z(e, this.stage);
+    const i = Y(e, this.stage);
     this.editText({ x: i.x + i.w / 2 - 70, y: i.y + i.h / 2 - 15, w: 140, h: 30 }, s.label, { placeholder: "连线文字,如:是 / 否" }).then((n) => {
       if (!n || n.cancelled) {
         this.select({ kind: "edge", index: t });
@@ -2068,7 +2082,7 @@ class Os extends Q {
       return e ? this.toStageRect(v(e)) : null;
     }
     const t = this.edgePaths[this.sel.index];
-    return t ? Object.assign(z(t, this.stage), { side: !0 }) : null;
+    return t ? Object.assign(Y(t, this.stage), { side: !0 }) : null;
   }
   toolsFor(t) {
     if (!t) return null;
@@ -2101,10 +2115,10 @@ class Os extends Q {
           key: "fill",
           label: "配色",
           title: "节点底色",
-          icon: Zt(n.fill),
-          panel: Ss.map((o) => ({
+          icon: Qt(n.fill),
+          panel: As.map((o) => ({
             title: o ? d("底色 {f}", { f: o }) : "主题默认",
-            icon: Zt(o),
+            icon: Qt(o),
             active: (n.fill || null) === o,
             onPick: () => r("节点配色", (l) => {
               l.fill = o;
@@ -2162,7 +2176,7 @@ class Os extends Q {
   deleteRefs(t) {
     const e = t.filter((n) => n.kind === "node").map((n) => n.ref).filter((n) => this.model.byId[n]), s = t.filter((n) => n.kind === "edge").map((n) => this.model.edges[n.index]).filter(Boolean), i = t.filter((n) => n.kind === "item").map((n) => n.ref);
     return !e.length && !s.length && !i.length ? !1 : (this.select(null), i.length && (this.layout.items = (this.layout.items || []).filter((n) => i.indexOf(n.id) < 0)), this.mutate("删除", (n) => {
-      e.forEach((r) => Nt(n, r)), s.map((r) => n.edges.indexOf(r)).filter((r) => r >= 0).sort((r, o) => o - r).forEach((r) => Bt(n, r));
+      e.forEach((r) => Bt(n, r)), s.map((r) => n.edges.indexOf(r)).filter((r) => r >= 0).sort((r, o) => o - r).forEach((r) => Ft(n, r));
     }), !0);
   }
   /* 复制:选中的节点、它们之间的连线、各自的位置、选中的自由元素 */
@@ -2193,7 +2207,7 @@ class Os extends Q {
     (t.nodes || []).forEach((a, h) => {
       n[a.id] = i[h];
       const c = (t.pos || {})[a.id] || [0, 0];
-      this.layout.n[i[h]] = [Qt(c[0] + s.dx), Qt(c[1] + s.dy)];
+      this.layout.n[i[h]] = [te(c[0] + s.dx), te(c[1] + s.dy)];
     });
     const r = (a) => {
       const h = this.scene && this.scene.byKey[a], c = h ? { x: h.x, y: h.y, w: h.w, h: h.h } : null;
@@ -2204,7 +2218,7 @@ class Os extends Q {
         const u = { id: i[c], label: h.label, shape: dt[h.shape] ? h.shape : "rect", fill: h.fill || null, styleRest: h.styleRest || null };
         ct(a, u, null, null);
       }), (t.edges || []).forEach((h) => {
-        n[h.from] && n[h.to] && Dt(a, { from: n[h.from], to: n[h.to], type: _e.indexOf(h.type) >= 0 ? h.type : "arrow", label: h.label || "" }, a.byId[n[h.from]], a.byId[n[h.to]]);
+        n[h.from] && n[h.to] && Nt(a, { from: n[h.from], to: n[h.to], type: qe.indexOf(h.type) >= 0 ? h.type : "arrow", label: h.label || "" }, a.byId[n[h.from]], a.byId[n[h.to]]);
       });
     });
     const l = i.map((a) => ({ kind: "node", ref: a })).concat(o.map((a) => ({ kind: "item", ref: a.id })));
@@ -2230,8 +2244,8 @@ class Os extends Q {
     return t && e && t.n && e.n ? (this.link(t.n, e.n), null) : super.addLine(t, e);
   }
 }
-const As = ["default", "square", "rounded", "circle", "hexagon", "bang", "cloud"], V = (m) => Math.round(m * 100) / 100;
-function re(m, t) {
+const Ps = ["default", "square", "rounded", "circle", "hexagon", "bang", "cloud"], V = (m) => Math.round(m * 100) / 100;
+function oe(m, t) {
   const e = { text: m.text, shape: m.shape, suffix: m.suffix, __pos: t(m), children: [] }, s = [[m, e]];
   for (; s.length; ) {
     const i = s.pop(), n = i[0], r = i[1];
@@ -2242,7 +2256,7 @@ function re(m, t) {
   }
   return e;
 }
-function oe(m, t, e, s) {
+function le(m, t, e, s) {
   const i = t(m.text);
   i.shape = m.shape || "default", i.suffix = m.suffix || "", m.__pos && e(i, V(m.__pos[0] + s.dx), V(m.__pos[1] + s.dy));
   const n = [[m, i]];
@@ -2256,7 +2270,7 @@ function oe(m, t, e, s) {
   }
   return i;
 }
-class Ms extends Q {
+class Cs extends Q {
   constructor(t, e, s) {
     super(t, e, s), this.emptyHint = "画板是空的——从左侧工具栏添加内容";
   }
@@ -2265,10 +2279,10 @@ class Ms extends Q {
   __ry_blank__`;
   }
   parse(t) {
-    return qe(t);
+    return ze(t);
   }
   serialize(t) {
-    return ze(t);
+    return Ye(t);
   }
   /*
    * 坐标表里的键 = 从根出发的下标路径("0/2/1")。加 / 删 / 换父 / 换序都会让路径变:按节点对象身份,
@@ -2323,7 +2337,7 @@ class Ms extends Q {
     if (this.job = null, !t || !this.scene || !this.free) return;
     const e = (i) => {
       const n = this.sceneNode(i);
-      return n ? Ft(this.scene, n) : [];
+      return n ? Ht(this.scene, n) : [];
     };
     let s = !1;
     if (t.type === "at" && t.place.forEach((i) => {
@@ -2332,12 +2346,12 @@ class Ms extends Q {
     }), t.type === "place") {
       const i = this.sceneNode(t.parent), n = e(t.node);
       if (i && n.length) {
-        const r = Ye(n.map((l) => ({ w: l.w, h: l.h, children: l.children.map((a) => n.indexOf(a)) })));
+        const r = Xe(n.map((l) => ({ w: l.w, h: l.h, children: l.children.map((a) => n.indexOf(a)) })));
         n.forEach((l, a) => Z(l, r[a][0], r[a][1]));
         const o = t.after ? this.sceneNode(t.after) : null;
-        Xe(this.scene, n, i, o && o !== n[0] ? o : null, this.layout), s = !0;
+        je(this.scene, n, i, o && o !== n[0] ? o : null, this.layout), s = !0;
       }
-    } else t.type === "swap" ? s = je(this.scene, e(t.a), e(t.b), this.layout) : t.type === "close" && t.height > 0 && (We(this.scene, t.followers.map((i) => this.sceneNode(i)).filter(Boolean), t.height, this.layout), s = !0);
+    } else t.type === "swap" ? s = We(this.scene, e(t.a), e(t.b), this.layout) : t.type === "close" && t.height > 0 && (Ge(this.scene, t.followers.map((i) => this.sceneNode(i)).filter(Boolean), t.height, this.layout), s = !0);
     s && (this.paintLayout(), this.amend());
   }
   /* 节点对象 → 路径键(与 layout-core 的 buildMind 同一套规则) */
@@ -2361,10 +2375,10 @@ class Ms extends Q {
   /* 节点在画布上的框:按文字块算(无框节点的圆角底框已经透明,框大了选中和工具条都会离文字太远) */
   nodeBox(t) {
     const e = this.sceneNode(t), s = this.nodeEls ? this.nodeEls[this.indexOf(t)] : null;
-    return e || s && v(s) ? e ? q(e) : v(s) : null;
+    return e || s && v(s) ? e ? z(e) : v(s) : null;
   }
   flat() {
-    return this.model && this.model.root ? Ge(this.model.root) : [];
+    return this.model && this.model.root ? Ve(this.model.root) : [];
   }
   indexOf(t) {
     return this.flat().findIndex((e) => e.node === t);
@@ -2383,7 +2397,7 @@ class Ms extends Q {
   afterRender(t, e) {
     this.model.root || (t.innerHTML = "<g></g>", t.setAttribute("viewBox", "0 0 800 360"));
     const s = this.flat();
-    this.nodeEls = Ve(t, e, s), this.setupScene(t, "mind"), this.afterLayout(), this.ov = this.newOverlay(), this.dyn = S("g", { class: "ry-ov-dyn" }, this.ov), this.ctx.onState({ empty: !this.model.root }), this.refresh(), this.sel ? this.showTools() : this.hideTools();
+    this.nodeEls = Ue(t, e, s), this.setupScene(t, "mind"), this.afterLayout(), this.ov = this.newOverlay(), this.dyn = S("g", { class: "ry-ov-dyn" }, this.ov), this.ctx.onState({ empty: !this.model.root }), this.refresh(), this.sel ? this.showTools() : this.hideTools();
   }
   refresh() {
     if (!this.dyn || !this.svg) return;
@@ -2554,12 +2568,12 @@ class Ms extends Q {
     }
     const e = this.parentOf(t), s = this.sceneNode(t);
     let i = [], n = 0;
-    e && s && (i = e.children.slice(e.children.indexOf(t) + 1), n = Ue(Ft(this.scene, s)).h), this.job = { type: "close", followers: i, height: n }, this.select(null), this.mutate("删除节点", (r) => {
+    e && s && (i = e.children.slice(e.children.indexOf(t) + 1), n = $e(Ht(this.scene, s)).h), this.job = { type: "close", followers: i, height: n }, this.select(null), this.mutate("删除节点", (r) => {
       ft(t, r.root);
     }), e && this.indexOf(e) >= 0 && this.select(e);
   }
   shift(t, e) {
-    const s = $e(t, e, this.model.root);
+    const s = Je(t, e, this.model.root);
     if (!s) {
       this.ctx.toast(e < 0 ? d("已经是第一个") : d("已经是最后一个"));
       return;
@@ -2588,7 +2602,7 @@ class Ms extends Q {
     if (!t || !this.nodeEls) return;
     const e = this.nodeEls[this.indexOf(t)];
     if (!e) return;
-    const s = this.toStageRect(ie(e) || v(e));
+    const s = this.toStageRect(ne(e) || v(e));
     this.editText(s, t.text, { multiline: !0 }).then((i) => {
       if (!i || i.cancelled) {
         this.select(t);
@@ -2645,7 +2659,7 @@ class Ms extends Q {
       super.placeTools(t);
       return;
     }
-    const i = this.toStageRect(s), n = this.scene.nodes.filter((r, o) => o !== e).map((r) => this.toStageRect(q(r)));
+    const i = this.toStageRect(s), n = this.scene.nodes.filter((r, o) => o !== e).map((r) => this.toStageRect(z(r)));
     this.placeToolsAvoid(t, i, n, !0) || super.placeTools(t);
   }
   toolsFor(t) {
@@ -2661,8 +2675,8 @@ class Ms extends Q {
         label: "形状",
         title: "切换形状",
         icon: p.shape[e.shape] || p.shape.default,
-        panel: As.map((s) => ({
-          title: Je.shapes[s],
+        panel: Ps.map((s) => ({
+          title: Ze.shapes[s],
           icon: p.shape[s],
           active: e.shape === s,
           onPick: () => this.setShape(e, s)
@@ -2683,7 +2697,7 @@ class Ms extends Q {
     if (!t) return null;
     if (t.kind === "item") return this.itemBoxOf(t.ref);
     const e = this.sceneNode(t);
-    return e ? q(e) : null;
+    return e ? z(e) : null;
   }
   selectableRefs() {
     const t = this.flat().map((e) => e.node);
@@ -2703,7 +2717,7 @@ class Ms extends Q {
     return !t || t.kind === "item" || t === this.model.root ? [] : [{ label: "选中整棵子树", hint: "连同它的子节点", run: () => this.selectSubtree(t) }];
   }
   selectSubtree(t) {
-    const e = Ht(t);
+    const e = Kt(t);
     this.selExtra = e.slice(1), this.sel = e[0], this.refresh(), this.showTools(), this.focus();
   }
   /* 一次删掉一组节点(连同各自的子树)和自由元素。一个撤销步。根节点不能删;祖先也在选中里的,随祖先一起删 */
@@ -2723,7 +2737,7 @@ class Ms extends Q {
     const s = this.mindKeys(), i = (o) => {
       const l = s.get(o), a = this.sceneNode(o), h = l && this.layout.n[l] || a && [a.x, a.y];
       return h ? [h[0], h[1]] : null;
-    }, n = (o) => re(o, i);
+    }, n = (o) => oe(o, i);
     return { kind: "mind", nodes: this.flat().filter((o) => e.indexOf(o.node) >= 0 && !(() => {
       for (let l = o.parent; l; l = this.parentOf(l)) if (e.indexOf(l) >= 0) return !0;
       return !1;
@@ -2737,12 +2751,12 @@ class Ms extends Q {
       const a = this.pasteOffset(t, e);
       return this.pasteItems(t, a, null, null), this.repaintItems(), this.commitLayout("粘贴", { norender: !0 }), this.ctx.toast(d("已粘贴 {countCopied}", { countCopied: this.countCopied(t) })), !0;
     }
-    const s = this.pasteOffset(t, e), i = this.sel && this.sel.kind !== "item" && this.model.root && N(this.model.root, this.sel) ? this.sel : this.model.root, n = [], r = [], o = (a) => oe(a, (h) => this.newNode(h), (h, c, u) => n.push({ node: h, x: c, y: u }), s);
+    const s = this.pasteOffset(t, e), i = this.sel && this.sel.kind !== "item" && this.model.root && N(this.model.root, this.sel) ? this.sel : this.model.root, n = [], r = [], o = (a) => le(a, (h) => this.newNode(h), (h, c, u) => n.push({ node: h, x: c, y: u }), s);
     let l = [];
     return this.mutate("粘贴", (a) => {
       (t.nodes || []).forEach((h) => {
         const c = o(h);
-        i.children.push(c), Ht(c).forEach((u) => r.push(u));
+        i.children.push(c), Kt(c).forEach((u) => r.push(u));
       }), l = this.pasteItems(t, s, null, null);
     }), this.job = { type: "at", place: n }, this.selExtra = r.concat(l.map((a) => ({ kind: "item", ref: a.id }))), this.sel = this.selExtra.pop() || null, this.ctx.toast(d("已粘贴 {countCopied}", { countCopied: this.countCopied(t) })), !0;
   }
@@ -2757,21 +2771,21 @@ class Ms extends Q {
     }), i && (this.job = { type: "at", place: [{ node: i, x: t, y: e }] }, this.select(i)), i;
   }
 }
-const Ps = [null, "#E8F1FF", "#FFF1DE", "#E6F7EC", "#FDE8EC", "#EFE9FF", "#EFF1F4"], te = (m) => '<span class="ry-diagram-swatch' + (m ? "" : " ry-diagram-swatch-none") + '"' + (m ? ' style="background:' + String(m).replace(/[&<>"]/g, (t) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[t]) + '"' : "") + "></span>", Ls = ["", "interface", "abstract", "enumeration", "Service", "Component", "Entity"], U = (m) => m ? m.kind + ":" + m.ref + ":" + (m.mi === void 0 ? "" : m.mi) : "", $ = (m) => Math.round(m * 100) / 100;
-class Cs extends Q {
+const Ls = [null, "#E8F1FF", "#FFF1DE", "#E6F7EC", "#FDE8EC", "#EFE9FF", "#EFF1F4"], ee = (m) => '<span class="ry-diagram-swatch' + (m ? "" : " ry-diagram-swatch-none") + '"' + (m ? ' style="background:' + String(m).replace(/[&<>"]/g, (t) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[t]) + '"' : "") + "></span>", Is = ["", "interface", "abstract", "enumeration", "Service", "Component", "Entity"], U = (m) => m ? m.kind + ":" + m.ref + ":" + (m.mi === void 0 ? "" : m.mi) : "", $ = (m) => Math.round(m * 100) / 100;
+class Rs extends Q {
   constructor(t, e, s) {
     super(t, e, s), this.emptyHint = "画板是空的——从左侧工具栏添加内容";
   }
   parse(t) {
-    return Ze(t);
+    return Qe(t);
   }
   /* 只有头行(外加注释这类原样行)的空类图 Mermaid 会解析失败:拿等价的空图去渲染,源码本身不动 */
   renderSource() {
     const t = this.model;
-    return t && !t.classes.length && !t.notes.length && !t.rels.length ? Qe.class : this.src;
+    return t && !t.classes.length && !t.notes.length && !t.rels.length ? ts.class : this.src;
   }
   serialize(t) {
-    return ts(t);
+    return es(t);
   }
   sameSel(t, e) {
     return U(t) === U(e) && !!t;
@@ -2799,7 +2813,7 @@ class Cs extends Q {
   }
   /* ---------- 渲染后:映射 + 叠加层 ---------- */
   afterRender(t, e) {
-    const s = es(t, e, this.model);
+    const s = ss(t, e, this.model);
     this.nodeEls = s.nodeEls, this.noteEls = s.noteEls, this.edgePaths = s.edgePaths, this.setupScene(t, "class"), this.placeSpawned(), this.ov = this.newOverlay();
     const i = S("g", { class: "ry-ov-static" }, this.ov);
     this.dyn = S("g", { class: "ry-ov-dyn" }, this.ov), this.edgePaths.forEach((r, o) => {
@@ -2881,7 +2895,7 @@ class Cs extends Q {
         return f ? +f[2] : null;
       });
       if (h.length >= 2 && h[0] !== null && h[1] !== null) {
-        const c = ss(s).y;
+        const c = is(s).y;
         [
           ["addattr", "g.members-group > g.label", c + h[0], c + h[1]],
           ["addmethod", "g.methods-group > g.label", c + h[1], r.y + r.h]
@@ -3126,7 +3140,7 @@ class Cs extends Q {
       return;
     }
     this.mutate("添加关系", (i) => {
-      Kt(i, { a: t, b: e });
+      _t(i, { a: t, b: e });
     }), this.select({ kind: "rel", ref: this.model.rels.length - 1 });
   }
   reconnect(t, e, s) {
@@ -3138,34 +3152,34 @@ class Cs extends Q {
       return;
     }
     !this.model.byId[n] || !this.model.byId[r] || this.mutate("改接关系", (o) => {
-      is(o, t, n, r);
+      ns(o, t, n, r);
     });
   }
   removeClass(t) {
     this.cls(t) && (this.select(null), this.mutate("删除类", (e) => {
-      _t(e, t);
+      qt(e, t);
     }));
   }
   removeRel(t) {
     this.model.rels[t] && (this.select(null), this.mutate("删除关系", (e) => {
-      qt(e, t);
+      zt(e, t);
     }));
   }
   removeNote(t) {
     this.model.notes[t] && (this.select(null), this.mutate("删除便签", (e) => {
-      zt(e, t);
+      Yt(e, t);
     }));
   }
   addNote(t) {
     if (!this.cls(t)) return;
     let e = -1;
     this.mutate("添加便签", (s) => {
-      e = Yt(s, t), this.pendingEdit = { what: "note", index: e };
+      e = Xt(s, t), this.pendingEdit = { what: "note", index: e };
     }), e >= 0 && this.select({ kind: "note", ref: e });
   }
   setDirection(t) {
     this.model.direction !== t && this.mutate("切换方向", (e) => {
-      ns(e, t);
+      rs(e, t);
     });
   }
   /* 顶栏的方向按钮:纵向(TB / BT)与横向(LR / RL)互切 */
@@ -3184,20 +3198,20 @@ class Cs extends Q {
     if (!this.cls(t)) return;
     let i = -1;
     this.mutate(e === "method" ? "添加方法" : "添加属性", (n) => {
-      const r = n.byId[t], o = rs(n, r, e, this.nextMemberText(r, e));
+      const r = n.byId[t], o = os(n, r, e, this.nextMemberText(r, e));
       i = r.members.indexOf(o), this.pendingEdit = { what: "member", id: t, mi: i };
     }), i >= 0 && this.select({ kind: "member", ref: t, mi: i });
   }
   removeMember(t, e) {
     const s = this.cls(t), i = s && s.members[e];
     i && (this.mutate("删除成员", (n) => {
-      os(n, n.byId[t], i);
+      ls(n, n.byId[t], i);
     }), this.select({ kind: "class", ref: t }));
   }
   /* 成员换位:与同容器里相邻的同类成员交换位置;选中跟着被移动的这一行走 */
   moveMember(t, e, s) {
     if (!this.mutate("调整顺序", (n) => {
-      ls(n, n.byId[t.id], e, s);
+      as(n, n.byId[t.id], e, s);
     })) {
       this.ctx.toast(s < 0 ? d("已经在最上面") : d("已经在最下面"));
       return;
@@ -3206,7 +3220,7 @@ class Cs extends Q {
   }
   setAnnotation(t, e) {
     this.mutate("构造型", (s) => {
-      Xt(s, s.byId[t.id], e);
+      jt(s, s.byId[t.id], e);
     }), this.select({ kind: "class", ref: t.id });
   }
   /* ---------- 就地文字编辑 ---------- */
@@ -3228,9 +3242,9 @@ class Cs extends Q {
       else if (!a)
         n ? this.ctx.toast(d("类名不能为空")) : this.setLabel(t, "");
       else {
-        const h = as(this.model, a, t);
+        const h = hs(this.model, a, t);
         h ? n ? this.ctx.toast(h) : this.setLabel(t, a) : this.mutate("改类名", (c) => {
-          hs(c, c.byId[t.id], a);
+          cs(c, c.byId[t.id], a);
         });
       }
       this.select({ kind: "class", ref: t.id });
@@ -3251,7 +3265,7 @@ class Cs extends Q {
   }
   setLabel(t, e) {
     this.mutate("改标注", (s) => {
-      jt(s, s.byId[t.id], e);
+      Wt(s, s.byId[t.id], e);
     }), this.select({ kind: "class", ref: t.id });
   }
   editAnnotation(t) {
@@ -3280,13 +3294,13 @@ class Cs extends Q {
         this.select({ kind: "class", ref: t.id });
         return;
       }
-      const o = r.value.trim(), l = t.members.indexOf(e), a = cs(o);
+      const o = r.value.trim(), l = t.members.indexOf(e), a = ds(o);
       if (a) {
         this.ctx.toast(a), this.select({ kind: "member", ref: t.id, mi: l });
         return;
       }
       this.mutate("改成员", (c) => {
-        ds(c, c.byId[t.id], e, o);
+        us(c, c.byId[t.id], e, o);
       });
       const h = t.members.indexOf(e);
       this.select(h >= 0 ? { kind: "member", ref: t.id, mi: h } : { kind: "class", ref: t.id });
@@ -3295,14 +3309,14 @@ class Cs extends Q {
   editRelLabel(t) {
     const e = this.edgePaths && this.edgePaths[t], s = this.model.rels[t];
     if (!e || !s) return;
-    const i = z(e, this.stage);
+    const i = Y(e, this.stage);
     this.editText({ x: i.x + i.w / 2 - 90, y: i.y + i.h / 2 - 15, w: 180, h: 30 }, G(s.label), { placeholder: "关系文字,如:拥有 / 1 对多" }).then((n) => {
       if (!n || n.cancelled) {
         this.select({ kind: "rel", ref: t });
         return;
       }
       this.mutate("改关系文字", (r) => {
-        us(r, t, n.value);
+        fs(r, t, n.value);
       }), this.select({ kind: "rel", ref: t });
     });
   }
@@ -3310,14 +3324,14 @@ class Cs extends Q {
   editCard(t, e) {
     const s = this.edgePaths && this.edgePaths[t], i = this.model.rels[t];
     if (!s || !i) return;
-    const n = z(s, this.stage), r = e === "a" ? i.a : i.b, o = e === "a" ? i.cardA : i.cardB;
+    const n = Y(s, this.stage), r = e === "a" ? i.a : i.b, o = e === "a" ? i.cardA : i.cardB;
     this.editText({ x: n.x + n.w / 2 - 90, y: n.y + n.h / 2 - 15, w: 180, h: 30 }, o, { placeholder: d("「{tip}」一侧的基数,如 1 / 0..*(留空清除)", { tip: r }), selectAll: !!o }).then((l) => {
       if (!l || l.cancelled) {
         this.select({ kind: "rel", ref: t });
         return;
       }
       this.mutate("改基数", (a) => {
-        fs(a, t, e, l.value);
+        ms(a, t, e, l.value);
       }), this.select({ kind: "rel", ref: t });
     });
   }
@@ -3330,7 +3344,7 @@ class Cs extends Q {
       }
       const n = i.value.trim();
       n ? (this.mutate("改便签", (r) => {
-        Wt(r, t, n);
+        Gt(r, t, n);
       }), this.select({ kind: "note", ref: t })) : this.removeNote(t);
     });
   }
@@ -3381,7 +3395,7 @@ class Cs extends Q {
       return s ? { x: s.x, y: s.y, w: 0, h: s.h, side: !0, sideLeft: !0 } : null;
     }
     const e = this.edgePaths[t.ref];
-    return e ? Object.assign(z(e, this.stage), { side: !0 }) : null;
+    return e ? Object.assign(Y(e, this.stage), { side: !0 }) : null;
   }
   toolsFor(t) {
     if (!t) return null;
@@ -3402,19 +3416,19 @@ class Cs extends Q {
           label: "构造型",
           title: "构造型:<<interface>> 这类标记",
           icon: p.braces,
-          panel: Ls.map((o) => ({ label: o || "无", title: o ? "<<" + o + ">>" : "去掉构造型", active: o === r, onPick: () => this.setAnnotation(i, o) })).concat([{ label: "自定义…", title: "输入构造型文字", icon: p.edit, onPick: () => this.editAnnotation(i) }])
+          panel: Is.map((o) => ({ label: o || "无", title: o ? "<<" + o + ">>" : "去掉构造型", active: o === r, onPick: () => this.setAnnotation(i, o) })).concat([{ label: "自定义…", title: "输入构造型文字", icon: p.edit, onPick: () => this.editAnnotation(i) }])
         },
         {
           key: "fill",
           label: "配色",
           title: "类框底色",
-          icon: te(i.fill),
-          panel: Ps.map((o) => ({
+          icon: ee(i.fill),
+          panel: Ls.map((o) => ({
             title: o ? d("底色 {f}", { f: o }) : "主题默认",
-            icon: te(o),
+            icon: ee(o),
             active: (i.fill || null) === o,
             onPick: () => this.mutate("类框配色", (l) => {
-              Gt(l, l.byId[i.id], o);
+              Vt(l, l.byId[i.id], o);
             })
           }))
         },
@@ -3437,14 +3451,14 @@ class Cs extends Q {
       ];
     const e = this.model.rels[t.ref];
     if (!e) return null;
-    const s = ms(e);
+    const s = ps(e);
     return [
       {
         key: "type",
-        label: Vt.rels[s] || "自定义",
+        label: Ut.rels[s] || "自定义",
         title: "切换关系类型(图上记号随之改变)",
         icon: p.swap,
-        panel: ps.map(([i, n]) => ({ label: n, title: Vt.relTips[i], active: i === s, onPick: () => this.setRelType(t.ref, i) }))
+        panel: gs.map(([i, n]) => ({ label: n, title: Ut.relTips[i], active: i === s, onPick: () => this.setRelType(t.ref, i) }))
       },
       { label: "反向", title: "调换关系的两个端点(记号跟着端点走)", icon: p.swap, onPick: () => this.swapRel(t.ref) },
       { label: "文字", title: "关系文字(双击连线也行)", icon: p.text, active: !!e.label, onPick: () => this.editRelLabel(t.ref) },
@@ -3455,12 +3469,12 @@ class Cs extends Q {
   }
   setRelType(t, e) {
     this.mutate("切换关系类型", (s) => {
-      gs(s, t, e);
+      ys(s, t, e);
     });
   }
   swapRel(t) {
     this.mutate("调换端点", (e) => {
-      ys(e, t);
+      bs(e, t);
     });
   }
   /* ---------- 多选 / 剪贴板 / 工具条(钩子的约定见 diagram-canvas.js) ---------- */
@@ -3499,7 +3513,7 @@ class Cs extends Q {
   deleteRefs(t) {
     const e = t.filter((r) => r.kind === "class").map((r) => r.ref).filter((r) => this.model.byId[r]), s = t.filter((r) => r.kind === "rel").map((r) => this.model.rels[r.ref]).filter(Boolean), i = t.filter((r) => r.kind === "note").map((r) => this.model.notes[r.ref]).filter(Boolean), n = t.filter((r) => r.kind === "item").map((r) => r.ref);
     return !e.length && !s.length && !i.length && !n.length ? !1 : (this.select(null), n.length && (this.layout.items = (this.layout.items || []).filter((r) => n.indexOf(r.id) < 0)), this.mutate("删除", (r) => {
-      e.forEach((o) => _t(r, o)), s.map((o) => r.rels.indexOf(o)).filter((o) => o >= 0).sort((o, l) => l - o).forEach((o) => qt(r, o)), i.map((o) => r.notes.indexOf(o)).filter((o) => o >= 0).sort((o, l) => l - o).forEach((o) => zt(r, o));
+      e.forEach((o) => qt(r, o)), s.map((o) => r.rels.indexOf(o)).filter((o) => o >= 0).sort((o, l) => l - o).forEach((o) => zt(r, o)), i.map((o) => r.notes.indexOf(o)).filter((o) => o >= 0).sort((o, l) => l - o).forEach((o) => Yt(r, o));
     }), !0);
   }
   /* 复制:选中的类(成员 / 构造型 / 标注 / 配色)、它们之间的关系、它们的便签、各自的位置、选中的自由元素 */
@@ -3537,15 +3551,15 @@ class Cs extends Q {
     return this.mutate("粘贴", (r) => {
       (t.nodes || []).forEach((l) => {
         const a = mt(r, l.members || []).cls;
-        i[l.id] = a.id, n.push({ kind: "class", ref: a.id }), l.label && jt(r, a, l.label), l.generic && a.defs[0] && (a.defs[0].generic = l.generic), (l.anns || []).length === 1 ? Xt(r, a, l.anns[0]) : (l.anns || []).length > 1 && a.defs[0] && (a.defs[0].block.anns = l.anns.slice(), a.defs[0].dirty = !0), l.fill && Gt(r, a, l.fill);
+        i[l.id] = a.id, n.push({ kind: "class", ref: a.id }), l.label && Wt(r, a, l.label), l.generic && a.defs[0] && (a.defs[0].generic = l.generic), (l.anns || []).length === 1 ? jt(r, a, l.anns[0]) : (l.anns || []).length > 1 && a.defs[0] && (a.defs[0].block.anns = l.anns.slice(), a.defs[0].dirty = !0), l.fill && Vt(r, a, l.fill);
         const h = (t.pos || {})[l.id];
         h && (this.layout.n[a.id] = [$(h[0] + s.dx), $(h[1] + s.dy)]);
       }), (t.rels || []).forEach((l) => {
-        !i[l.a] || !i[l.b] || Kt(r, { a: i[l.a], b: i[l.b], ga: l.ga || "", gb: l.gb || "", cardA: l.cardA || "", cardB: l.cardB || "", start: l.start || "", end: l.end || "dependency", dashed: !!l.dashed, label: l.label || "" });
+        !i[l.a] || !i[l.b] || _t(r, { a: i[l.a], b: i[l.b], ga: l.ga || "", gb: l.gb || "", cardA: l.cardA || "", cardB: l.cardB || "", start: l.start || "", end: l.end || "dependency", dashed: !!l.dashed, label: l.label || "" });
       }), (t.notes || []).forEach((l) => {
         if (!i[l.cls]) return;
-        const a = Yt(r, i[l.cls]);
-        Wt(r, a, l.text), l.__pos && (this.layout.n["note:" + a] = [$(l.__pos[0] + s.dx), $(l.__pos[1] + s.dy)]);
+        const a = Xt(r, i[l.cls]);
+        Gt(r, a, l.text), l.__pos && (this.layout.n["note:" + a] = [$(l.__pos[0] + s.dx), $(l.__pos[1] + s.dy)]);
       });
       const o = (l) => {
         const a = this.scene && this.scene.byKey[l];
@@ -3562,15 +3576,15 @@ class Cs extends Q {
     }), s && (this.spawn = { key: s, at: [t, e] }, this.select({ kind: "class", ref: s })), s;
   }
 }
-const Rs = "diagram-studio", Is = { TOOL_ICON: g, TOOLS: ne, copySubtree: re, materialize: oe };
+const Ds = "diagram-studio", Ts = { TOOL_ICON: g, TOOLS: re, copySubtree: oe, materialize: le };
 {
   const m = typeof window < "u" ? window.RyEditor : null;
-  m && m._internals && typeof m._internals == "object" && Object.assign(m._internals, Is);
+  m && m._internals && typeof m._internals == "object" && Object.assign(m._internals, Ts);
 }
 export {
-  Rs as CHUNK_NAME,
-  Cs as ClassEditor,
-  Os as FlowEditor,
-  Ms as MindEditor,
-  Is as internals
+  Ds as CHUNK_NAME,
+  Rs as ClassEditor,
+  Ms as FlowEditor,
+  Cs as MindEditor,
+  Ts as internals
 };

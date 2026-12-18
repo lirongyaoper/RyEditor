@@ -15,6 +15,8 @@ export const CONTRACT_SCHEMA_VERSION = 2;
 export const CONTRACT_NODE_TYPES = [
   'ryToc', 'ryPageBreak', 'codeBlock', 'ryMathInline', 'ryMathBlock',
   'ryFnSup', 'ryFnLabel', 'ryFootnotes', 'ryMermaid',
+  'ryChart',
+  'ryTextDiagram',
   'ryFold', 'ryFoldHead', 'ryFoldBody', 'ryCols', 'ryCol', 'ryStatus', 'ryFileCard',
   'ryTabs', 'ryTabsNav', 'ryTab', 'ryTabpane', 'ryBookmark', 'taskList', 'taskItem',
   'ryVideo', 'ryAudio', 'ryIframe', 'ryAttachment', 'ryAnchor'
