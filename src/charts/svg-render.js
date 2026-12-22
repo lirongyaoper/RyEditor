@@ -182,7 +182,8 @@ export function chartSvgMarkup(input, opts) {
   const out = [];
   if (spec.type === 'radar') radar(spec, c, palette, W, H, out);
   else if (spec.type === 'funnel') funnel(spec, c, palette, W, H, out);
-  else gauge(spec, c, palette, W, H, out);
+  else if (spec.type === 'gauge') gauge(spec, c, palette, W, H, out);
+  else return '';
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="100%" role="img" aria-label="' + esc(chartAriaLabel(spec, o.tr)) + '" class="ry-chart-svg" preserveAspectRatio="xMidYMid meet">'
     + '<style>.ry-chart-svg-title{font-family:' + FONT + ';font-weight:600}.ry-chart-svg-sub{font:' + SUB + 'px ' + FONT + '}.ry-chart-svg-label{font:' + LABEL + 'px ' + FONT + '}.ry-chart-svg-inner{font:600 ' + INNER + 'px ' + FONT + ';fill:#fff}.ry-chart-svg-value{font-family:' + FONT + ';font-weight:600}</style>'
     + out.join('') + '</svg>';

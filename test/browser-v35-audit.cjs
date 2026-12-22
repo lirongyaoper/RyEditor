@@ -312,6 +312,9 @@ async function main() {
     eq(sel, { ok: true, pos: 4, node: 'ryChart', focused: true }, 'F1 (前提)编辑区已聚焦,正文里的图表节点(第 4 号位置)被选中');
     await page.keyboard.press('Enter');
     await page.waitForSelector('.ry-dialog .ry-chart-studio', { timeout: 15000 });
+    /* 对话框框架会在挂载后的下一拍把焦点收进首个输入框；等这一步完成再按 Esc，
+       否则极快环境里按键仍落在编辑区，测到的是测试竞态而不是对话框行为。 */
+    await page.waitForFunction(() => { const d = document.querySelector('.ry-dialog'); return !!d && d.contains(document.activeElement); }, { timeout: 10000 });
     ok(true, 'F2 回车打开图表工作室');
     ok(await page.evaluate(() => document.querySelector('.ry-dialog').textContent.indexOf('编辑图表') >= 0), 'F3 是"编辑"模式');
     await page.keyboard.press('Escape');

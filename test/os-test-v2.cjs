@@ -1112,8 +1112,9 @@ async function partL() {
   const chunkSrc = fs.readFileSync(chunkFile, 'utf8');
   const MARK = '抓手:拖动平移画布'; /* 只在画板工具条模块(src/diagram/canvas-tools.js)里出现的文字 */
   ok(coreSrc.indexOf(MARK) < 0 && chunkSrc.indexOf(MARK) >= 0, 'L0b 画板可视化编辑器的代码在分块里、不在主包里');
-  /* 画板编辑器分块上限 142KB:2026-12-17 素材库 / 画笔 / 矢量绘图的入口,2026-12-18 鱼骨图骨架操作入口、多选批量样式条、组合与三级点选(与站内 run-v31-v2 同一个上限) */
-  ok(coreSrc.length < 1120000 && chunkSrc.length < 146000, 'L0c 体积预算:主包 ' + (coreSrc.length / 1024).toFixed(0) + 'KB(上限 1094KB;2026-12-15 阶段 4 加了多块选择与审阅内核与表格交互手柄)、分块 '
+  /* 主包上限约 1104KB:2026-12-22 图表契约扩到 29 种类型与关系连线(工作界面、option 构建和 ECharts 仍在分块里)。
+     画板编辑器分块上限 142KB:素材库 / 画笔 / 矢量绘图入口、鱼骨图骨架操作、多选批量样式与组合都只在用到时才加载。 */
+  ok(coreSrc.length < 1130000 && chunkSrc.length < 146000, 'L0c 体积预算:主包 ' + (coreSrc.length / 1024).toFixed(0) + 'KB(上限 1104KB;2026-12-22 图表契约扩到 29 种类型与关系连线)、分块 '
     + (chunkSrc.length / 1024).toFixed(0) + 'KB(上限 142KB;2026-12-18 鱼骨图骨架操作入口、多选批量样式、组合进了画板编辑器分块)——主包变大说明有代码被并回去了');
   ok(fs.existsSync(liteFile) && PL.origReadFileSync(liteFile, 'utf8').length < 480000, 'L0d 留言版 ' + (PL.origReadFileSync(liteFile, 'utf8').length / 1024).toFixed(0) + 'KB(上限 468KB),不含分块的东西');
 

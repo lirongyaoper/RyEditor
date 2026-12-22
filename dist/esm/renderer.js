@@ -1,61 +1,61 @@
-const gr = "ry-toc";
-const yt = "（无标题）", pt = "（无标题文字）";
-function wr(e, t) {
-  return String(e ?? "").split(/\s+/).indexOf(t) >= 0;
+const Ar = "ry-toc";
+const Et = "（无标题）", Tt = "（无标题文字）";
+function Lr(e, r) {
+  return String(e ?? "").split(/\s+/).indexOf(r) >= 0;
 }
-const br = /^\[toc\]$/i;
-function xr(e) {
-  return br.test(String(e ?? "").replace(/[\u00a0\u200b\ufeff]/g, " ").trim());
+const _r = /^\[toc\]$/i;
+function Mr(e) {
+  return _r.test(String(e ?? "").replace(/[\u00a0\u200b\ufeff]/g, " ").trim());
 }
-function vr(e) {
-  return !e || !e.getAttribute ? !1 : wr(e.getAttribute("class"), gr) && xr(e.textContent);
+function kr(e) {
+  return !e || !e.getAttribute ? !1 : Lr(e.getAttribute("class"), Ar) && Mr(e.textContent);
 }
-function Cr(e) {
+function Nr(e) {
   return String(e ?? "").replace(/[\u200b\ufeff]/g, "").replace(/\s+/g, " ").trim();
 }
-function Er(e) {
+function Rr(e) {
   return String(e ?? "").trim().replace(/^\\\(|\\\)$/g, "").replace(/^\\\[|\\\]$/g, "").trim();
 }
-function Sr(e) {
+function Or(e) {
   if (!e || typeof e.cloneNode != "function") return "";
-  const t = e.ownerDocument, r = e.cloneNode(!0);
-  r.querySelectorAll(".ry-fn, .ry-fn-label").forEach((o) => {
-    o.parentNode && o.parentNode.removeChild(o);
-  }), r.querySelectorAll("img").forEach((o) => {
-    o.parentNode && o.parentNode.replaceChild(t.createTextNode(" " + (o.getAttribute("alt") || "") + " "), o);
+  const r = e.ownerDocument, n = e.cloneNode(!0);
+  n.querySelectorAll(".ry-fn, .ry-fn-label").forEach((t) => {
+    t.parentNode && t.parentNode.removeChild(t);
+  }), n.querySelectorAll("img").forEach((t) => {
+    t.parentNode && t.parentNode.replaceChild(r.createTextNode(" " + (t.getAttribute("alt") || "") + " "), t);
   });
-  const n = r.querySelectorAll(".ry-math");
-  for (let o = 0; o < n.length; o++)
-    n[o].textContent = " " + Er(n[o].textContent) + " ";
-  return Cr(r.textContent);
+  const a = n.querySelectorAll(".ry-math");
+  for (let t = 0; t < a.length; t++)
+    a[t].textContent = " " + Rr(a[t].textContent) + " ";
+  return Nr(n.textContent);
 }
-function Tr(e, t, r, n) {
+function Pr(e, r, n, a) {
+  const t = e.createElement("div");
+  t.className = "ry-toc-box";
   const o = e.createElement("div");
-  o.className = "ry-toc-box";
-  const a = e.createElement("div");
-  a.className = "ry-toc-title", a.textContent = n ? n("目录") : "目录";
+  o.className = "ry-toc-title", o.textContent = a ? a("目录") : "目录";
   const i = e.createElement("div");
-  return i.className = "ry-toc-list", o.appendChild(a), o.appendChild(i), gt(i, t, r, n), { box: o, list: i };
+  return i.className = "ry-toc-list", t.appendChild(o), t.appendChild(i), At(i, r, n, a), { box: t, list: i };
 }
-function gt(e, t, r, n) {
+function At(e, r, n, a) {
   for (; e.firstChild; ) e.removeChild(e.firstChild);
-  const o = (a) => n ? n(a) : a;
-  if (!t.length) {
-    const a = e.ownerDocument.createElement("span");
-    a.className = "ry-toc-empty", a.textContent = o(yt), e.appendChild(a);
+  const t = (o) => a ? a(o) : o;
+  if (!r.length) {
+    const o = e.ownerDocument.createElement("span");
+    o.className = "ry-toc-empty", o.textContent = t(Et), e.appendChild(o);
     return;
   }
-  t.forEach((a, i) => {
-    const s = r(a, i);
-    s.className = "ry-toc-item ry-toc-l" + a.level, s.textContent = a.text || o(pt), e.appendChild(s);
+  r.forEach((o, i) => {
+    const s = n(o, i);
+    s.className = "ry-toc-item ry-toc-l" + o.level, s.textContent = o.text || t(Tt), e.appendChild(s);
   });
 }
-const Ar = /(^|\s|;)ry-code-wrap(?=\s|;|$)/;
-function _r(e) {
-  const t = String(e || ""), r = /brush:\s*([^;\s]+)/i.exec(t), n = /theme:\s*([^;\s]+)/i.exec(t);
-  return { brush: r ? r[1] : "", theme: n ? n[1] : "" };
+const Dr = /(^|\s|;)ry-code-wrap(?=\s|;|$)/;
+function Ir(e) {
+  const r = String(e || ""), n = /brush:\s*([^;\s]+)/i.exec(r), a = /theme:\s*([^;\s]+)/i.exec(r);
+  return { brush: n ? n[1] : "", theme: a ? a[1] : "" };
 }
-const Ve = {
+const Je = {
   as3: "ActionScript",
   bash: "Bash/Shell",
   c: "C",
@@ -112,7 +112,7 @@ const Ve = {
   clojure: "Clojure",
   elixir: "Elixir",
   graphql: "GraphQL"
-}, Lr = {
+}, Br = {
   as3: "actionscript",
   /* 构建里一直带着这个语法,此前差这一行映射:下拉里选 ActionScript 却不着色(2026-12-12 审计) */
   js: "javascript",
@@ -144,94 +144,94 @@ const Ve = {
   "c++": "cpp",
   md: "markdown"
 };
-function kr(e, t) {
-  const r = String(e || "").toLowerCase(), n = [r, Lr[r]];
-  for (let o = 0; o < n.length; o++)
-    if (n[o] && t && t.getLanguage && t.getLanguage(n[o])) return n[o];
+function zr(e, r) {
+  const n = String(e || "").toLowerCase(), a = [n, Br[n]];
+  for (let t = 0; t < a.length; t++)
+    if (a[t] && r && r.getLanguage && r.getLanguage(a[t])) return a[t];
   return "plaintext";
 }
-const Ge = { plain: "文本", plaintext: "文本", ini: "INI", toml: "INI", delphi: "Delphi" }, Mr = { md: "markdown", ps: "powershell", pl: "perl", "c#": "csharp", "c++": "cpp" };
-function wt(e, t, r) {
-  const n = String(e || "").toLowerCase();
-  if (t && t[n]) return t[n];
-  const o = (i) => r ? r(i) : i;
-  if (Ge[n]) return o(Ge[n]);
-  const a = Mr[n] || n;
-  return Ve[a] ? o(Ve[a]) : n ? n.charAt(0).toUpperCase() + n.slice(1) : "";
+const Ze = { plain: "文本", plaintext: "文本", ini: "INI", toml: "INI", delphi: "Delphi" }, jr = { md: "markdown", ps: "powershell", pl: "perl", "c#": "csharp", "c++": "cpp" };
+function Lt(e, r, n) {
+  const a = String(e || "").toLowerCase();
+  if (r && r[a]) return r[a];
+  const t = (i) => n ? n(i) : i;
+  if (Ze[a]) return t(Ze[a]);
+  const o = jr[a] || a;
+  return Je[o] ? t(Je[o]) : a ? a.charAt(0).toUpperCase() + a.slice(1) : "";
 }
-const Nr = 5e3, Xe = Object.freeze({ maxSize: 50, maxExpand: 500 });
-function bt(e, t) {
-  return !e || /^\s|\s$/.test(e) || /\d/.test(t || "") || /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/.test(e) && !/[\\^_{}]/.test(e) ? !1 : /[\\^_{}]/.test(e) || /[A-Za-z\u0370-\u03ff]/.test(e);
+const qr = 5e3, Qe = Object.freeze({ maxSize: 50, maxExpand: 500 });
+function _t(e, r) {
+  return !e || /^\s|\s$/.test(e) || /\d/.test(r || "") || /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/.test(e) && !/[\\^_{}]/.test(e) ? !1 : /[\\^_{}]/.test(e) || /[A-Za-z\u0370-\u03ff]/.test(e);
 }
-const Rr = [
+const Fr = [
   { key: "info", label: "信息", color: "#0969DA" },
   { key: "success", label: "成功", color: "#1A7F37" },
   { key: "warning", label: "警示", color: "#BF8700" },
   { key: "danger", label: "危险", color: "#CF222E" }
-], Or = { note: "info", tip: "success", important: "info", warning: "warning", caution: "danger" };
-["ry-card"].concat(Rr.map((e) => "ry-card-" + e.key)).concat(["ry-alert"], Object.keys(Or).map((e) => "ry-alert-" + e));
-const xt = "20261218d";
-function Pr(e) {
+], $r = { note: "info", tip: "success", important: "info", warning: "warning", caution: "danger" };
+["ry-card"].concat(Fr.map((e) => "ry-card-" + e.key)).concat(["ry-alert"], Object.keys($r).map((e) => "ry-alert-" + e));
+const Mt = "20261218d";
+function Gr(e) {
   return String(e).replace(/^(\d{4})(\d{2})(\d{2})([a-z]*)$/, "$1-$2-$3$4");
 }
-const j = /* @__PURE__ */ new Map(), Ye = /* @__PURE__ */ new Map(), Dr = /* @__PURE__ */ new Set();
-let he = "zh-CN", vt = null, Ct = null;
-const R = /* @__PURE__ */ new Set(), Ke = /* @__PURE__ */ new WeakMap();
-let We = 0;
-const Ce = (e, t) => Object.prototype.hasOwnProperty.call(e, t);
-function z(e) {
-  const t = String(e ?? "").trim();
-  if (!t) return "";
-  const r = /^([A-Za-z]{2,3})(?:[-_]([A-Za-z]{2,4}))?$/.exec(t);
-  return r ? r[1].toLowerCase() + (r[2] ? "-" + r[2].toUpperCase() : "") : t;
+const H = /* @__PURE__ */ new Map(), et = /* @__PURE__ */ new Map(), Hr = /* @__PURE__ */ new Set();
+let we = "zh-CN", kt = null, Nt = null;
+const D = /* @__PURE__ */ new Set(), tt = /* @__PURE__ */ new WeakMap();
+let rt = 0;
+const _e = (e, r) => Object.prototype.hasOwnProperty.call(e, r);
+function V(e) {
+  const r = String(e ?? "").trim();
+  if (!r) return "";
+  const n = /^([A-Za-z]{2,3})(?:[-_]([A-Za-z]{2,4}))?$/.exec(r);
+  return n ? n[1].toLowerCase() + (n[2] ? "-" + n[2].toUpperCase() : "") : r;
 }
-function Et(e, t) {
-  const r = z(e);
-  if (!r) throw new Error("语言名不能为空");
-  if (!t || typeof t != "object") throw new Error("语言包要是一个对象: " + r);
-  return j.set(r, Object.assign({}, t, { messages: Object.assign({}, t && t.messages || {}) })), Hr(() => !0), Dr.forEach((n) => {
+function Rt(e, r) {
+  const n = V(e);
+  if (!n) throw new Error("语言名不能为空");
+  if (!r || typeof r != "object") throw new Error("语言包要是一个对象: " + n);
+  return H.set(n, Object.assign({}, r, { messages: Object.assign({}, r && r.messages || {}) })), Zr(() => !0), Hr.forEach((a) => {
     try {
-      n(r);
-    } catch (o) {
-      console.error("[ry-editor] 语言包就绪回调异常", o);
+      a(n);
+    } catch (t) {
+      console.error("[ry-editor] 语言包就绪回调异常", t);
     }
-  }), r;
+  }), n;
 }
-function St(e) {
-  if (j.has(e)) return !0;
-  const t = e.split("-")[0];
-  return e.indexOf("-") < 0 && Array.from(j.keys()).some((r) => r.slice(0, t.length + 1) === t + "-");
+function Ot(e) {
+  if (H.has(e)) return !0;
+  const r = e.split("-")[0];
+  return e.indexOf("-") < 0 && Array.from(H.keys()).some((n) => n.slice(0, r.length + 1) === r + "-");
 }
-function Ir(e) {
-  const t = z(e);
-  return !t || At(t) || St(t) ? Promise.resolve(!0) : Ye.has(t) ? Ye.get(t) : Promise.resolve(!1);
+function Ur(e) {
+  const r = V(e);
+  return !r || Dt(r) || Ot(r) ? Promise.resolve(!0) : et.has(r) ? et.get(r) : Promise.resolve(!1);
 }
-function Tt() {
-  const e = typeof window < "u" ? window : null, t = e && e.RyEditorLocales;
-  if (!t || typeof t != "object") return 0;
-  let r = 0;
-  return Object.keys(t).forEach((n) => {
-    t[n] && !j.has(z(n)) && (Et(n, t[n]), r++);
-  }), r;
+function Pt() {
+  const e = typeof window < "u" ? window : null, r = e && e.RyEditorLocales;
+  if (!r || typeof r != "object") return 0;
+  let n = 0;
+  return Object.keys(r).forEach((a) => {
+    r[a] && !H.has(V(a)) && (Rt(a, r[a]), n++);
+  }), n;
 }
-const At = (e) => !e || e === "zh" || e === "zh-cn" || e.slice(0, 3) === "zh-";
-function Br(e, t) {
-  const r = z(t) || he;
-  if (At(r)) return e;
-  const n = [r], o = r.split("-")[0];
-  o !== r && n.push(o);
-  for (let a = 0; a < n.length; a++) {
-    const i = j.get(n[a]);
-    if (i && Ce(i.messages, e)) {
+const Dt = (e) => !e || e === "zh" || e === "zh-cn" || e.slice(0, 3) === "zh-";
+function Vr(e, r) {
+  const n = V(r) || we;
+  if (Dt(n)) return e;
+  const a = [n], t = n.split("-")[0];
+  t !== n && a.push(t);
+  for (let o = 0; o < a.length; o++) {
+    const i = H.get(a[o]);
+    if (i && _e(i.messages, e)) {
       const s = i.messages[e];
       return s == null ? e : String(s);
     }
   }
-  if (St(r) || Ir(r), n.length === 1) {
-    for (const a of j.keys())
-      if (a.slice(0, r.length + 1) === r + "-") {
-        const i = j.get(a);
-        if (i && Ce(i.messages, e)) {
+  if (Ot(n) || Ur(n), a.length === 1) {
+    for (const o of H.keys())
+      if (o.slice(0, n.length + 1) === n + "-") {
+        const i = H.get(o);
+        if (i && _e(i.messages, e)) {
           const s = i.messages[e];
           return s == null ? e : String(s);
         }
@@ -239,439 +239,439 @@ function Br(e, t) {
   }
   return e;
 }
-function jr(e, t) {
-  return t ? e.replace(/\{([A-Za-z_$][\w$]*)\}/g, (r, n) => Ce(t, n) ? String(t[n]) : r) : e;
+function Xr(e, r) {
+  return r ? e.replace(/\{([A-Za-z_$][\w$]*)\}/g, (n, a) => _e(r, a) ? String(r[a]) : n) : e;
 }
-function _t() {
-  return ae || se(Ct) || se(vt) || he;
+function It() {
+  return ue || me(Nt) || me(kt) || we;
 }
-let ae = "";
-function se(e) {
-  const t = e && e._locale;
-  return t ? z(t) : "";
+let ue = "";
+function me(e) {
+  const r = e && e._locale;
+  return r ? V(r) : "";
 }
-function E(e, t, r) {
-  if (e && e.__ryT && (r = r || t, t = e.params, e = e.key), typeof e == "function")
-    if (r) {
-      const o = ae;
-      ae = z(r);
+function E(e, r, n) {
+  if (e && e.__ryT && (n = n || r, r = e.params, e = e.key), typeof e == "function")
+    if (n) {
+      const t = ue;
+      ue = V(n);
       try {
         e = e();
       } finally {
-        ae = o;
+        ue = t;
       }
     } else e = e();
   if (typeof e != "string" || !e) return e;
-  const n = Br(e, r || _t());
-  return t ? jr(n, t) : n;
+  const a = Vr(e, n || It());
+  return r ? Xr(a, r) : a;
 }
-function zr(e, t) {
-  return { __ryT: !0, key: e, params: t };
+function Wr(e, r) {
+  return { __ryT: !0, key: e, params: r };
 }
-function Lt(e) {
+function Bt(e) {
   return !!e && e.__ryT === !0;
 }
-function kt(e, t) {
-  return Lt(e) ? E(e.key, e.params, t || _t()) : e;
+function zt(e, r) {
+  return Bt(e) ? E(e.key, e.params, r || It()) : e;
 }
-function qr(e, t, r, n, o) {
-  let a = Ke.get(e);
-  a || (a = /* @__PURE__ */ new Map(), Ke.set(e, a));
-  const i = t + ":" + r, s = a.get(i);
-  s && R.delete(s);
-  const l = { el: e, kind: t, name: r, value: n, owner: o || Ct || vt || null };
-  a.set(i, l), R.add(l), ++We >= 300 && R.size > 600 && (R.forEach((c) => {
-    c.el.isConnected || R.delete(c);
-  }), We = 0);
+function Yr(e, r, n, a, t) {
+  let o = tt.get(e);
+  o || (o = /* @__PURE__ */ new Map(), tt.set(e, o));
+  const i = r + ":" + n, s = o.get(i);
+  s && D.delete(s);
+  const l = { el: e, kind: r, name: n, value: a, owner: t || Nt || kt || null };
+  o.set(i, l), D.add(l), ++rt >= 300 && D.size > 600 && (D.forEach((u) => {
+    u.el.isConnected || D.delete(u);
+  }), rt = 0);
 }
-function Fr(e, t, r, n) {
-  Lt(r) && qr(e, "prop", t, r, n);
+function Kr(e, r, n, a) {
+  Bt(n) && Yr(e, "prop", r, n, a);
 }
-function $r(e) {
-  const t = kt(e.value, se(e.owner) || he);
-  e.kind === "attr" ? e.el.setAttribute(e.name, t) : e.el[e.name] = t;
+function Jr(e) {
+  const r = zt(e.value, me(e.owner) || we);
+  e.kind === "attr" ? e.el.setAttribute(e.name, r) : e.el[e.name] = r;
 }
-function Hr(e) {
-  R.forEach((t) => {
-    if (!t.el.isConnected) {
-      R.delete(t);
+function Zr(e) {
+  D.forEach((r) => {
+    if (!r.el.isConnected) {
+      D.delete(r);
       return;
     }
-    if (e(t))
+    if (e(r))
       try {
-        $r(t);
+        Jr(r);
       } catch {
-        R.delete(t);
+        D.delete(r);
       }
   });
 }
-function _(e, t, r, n) {
+function M(e, r, n, a) {
   if (!e) return;
-  Fr(e, t, r, n);
-  const o = kt(r, n ? se(n) || he : void 0);
-  t === "innerHTML" ? e.innerHTML = o : e[t] = o;
+  Kr(e, r, n, a);
+  const t = zt(n, a ? me(a) || we : void 0);
+  r === "innerHTML" ? e.innerHTML = t : e[r] = t;
 }
-Tt();
-function Ur(e, t, r, n) {
-  let o = 0;
-  const a = () => {
-    if (o >= t.length)
+Pt();
+function Qr(e, r, n, a) {
+  let t = 0;
+  const o = () => {
+    if (t >= r.length)
       return;
-    const i = t[o++];
+    const i = r[t++];
     let s = !1;
     const l = () => {
-      s || (s = !0, a());
+      s || (s = !0, o());
     };
     try {
-      const c = i(e, r || {}, l);
-      c && typeof c.then == "function" && c.then(() => {
+      const u = i(e, n || {}, l);
+      u && typeof u.then == "function" && u.then(() => {
         s || l();
-      }, (d) => {
-        typeof console < "u" && console.error("[ry-editor] 渲染阶段异常", d), s || l();
+      }, (h) => {
+        typeof console < "u" && console.error("[ry-editor] 渲染阶段异常", h), s || l();
       });
-    } catch (c) {
-      typeof console < "u" && console.error("[ry-editor] 渲染阶段异常", c), s || l();
+    } catch (u) {
+      typeof console < "u" && console.error("[ry-editor] 渲染阶段异常", u), s || l();
     }
   };
-  a();
+  o();
 }
-let Vr = 0;
-function Gr() {
-  return "ry-h-" + ++Vr;
+let en = 0;
+function tn() {
+  return "ry-h-" + ++en;
 }
-function Xr(e) {
-  const t = e || {}, r = t.doc || document, n = t.mode === "front" ? "front" : "editor", o = typeof t.onPick == "function" ? t.onPick : null, a = [], i = (f, y) => {
-    let h;
-    if (n === "front") {
-      h = r.createElement("a");
-      const w = f && f.el && f.el.id != null ? f.el.id : "";
-      h.href = "#" + w, (!f || !f.text) && a.push(h);
+function rn(e) {
+  const r = e || {}, n = r.doc || document, a = r.mode === "front" ? "front" : "editor", t = typeof r.onPick == "function" ? r.onPick : null, o = [], i = (g, c) => {
+    let w;
+    if (a === "front") {
+      w = n.createElement("a");
+      const v = g && g.el && g.el.id != null ? g.el.id : "";
+      w.href = "#" + v, (!g || !g.text) && o.push(w);
     } else
-      h = r.createElement("span"), h.setAttribute("role", "link"), h.tabIndex = 0, _(h, "title", zr("跳到这个标题")), h.setAttribute("data-toc-index", String(y)), h.addEventListener("keydown", (w) => {
-        (w.key === "Enter" || w.key === " ") && (w.preventDefault(), w.stopPropagation(), h.click());
+      w = n.createElement("span"), w.setAttribute("role", "link"), w.tabIndex = 0, M(w, "title", Wr("跳到这个标题")), w.setAttribute("data-toc-index", String(c)), w.addEventListener("keydown", (v) => {
+        (v.key === "Enter" || v.key === " ") && (v.preventDefault(), v.stopPropagation(), w.click());
       });
-    return h.addEventListener("click", (w) => {
-      o && o(f, y, w, h);
-    }), h;
-  }, s = Tr(r, t.headings || [], i, t.tr), l = s.box, c = s.list, d = l.querySelector(".ry-toc-title");
-  return l.__ryEmptyTocItems = a, { box: l, list: c, titleEl: d, emptyItems: a, update: (f, y) => {
-    const h = y || {};
-    a.length = 0;
-    const w = h.tr || t.tr;
-    if (d) {
-      const m = w ? w("目录") : "目录";
-      d.textContent !== m && (d.textContent = m);
+    return w.addEventListener("click", (v) => {
+      t && t(g, c, v, w);
+    }), w;
+  }, s = Pr(n, r.headings || [], i, r.tr), l = s.box, u = s.list, h = l.querySelector(".ry-toc-title");
+  return l.__ryEmptyTocItems = o, { box: l, list: u, titleEl: h, emptyItems: o, update: (g, c) => {
+    const w = c || {};
+    o.length = 0;
+    const v = w.tr || r.tr;
+    if (h) {
+      const f = v ? v("目录") : "目录";
+      h.textContent !== f && (h.textContent = f);
     }
-    gt(c, f || [], i, w);
+    At(u, g || [], i, v);
   } };
 }
-function Yr(e, t, r) {
-  const n = t || {}, o = e && e.ownerDocument || document, a = e.querySelectorAll("p.ry-toc, .ry-toc");
-  for (let i = 0; i < a.length; i++) {
-    const s = a[i];
+function nn(e, r, n) {
+  const a = r || {}, t = e && e.ownerDocument || document, o = e.querySelectorAll("p.ry-toc, .ry-toc");
+  for (let i = 0; i < o.length; i++) {
+    const s = o[i];
     if (s.getAttribute("data-ry-rendered")) continue;
-    if (!vr(s)) {
+    if (!kr(s)) {
       s.classList.remove("ry-toc");
       continue;
     }
     s.setAttribute("data-ry-rendered", "1");
-    const l = e.querySelectorAll("h1,h2,h3,h4,h5,h6"), c = [];
-    for (let u = 0; u < l.length; u++) {
-      const f = l[u];
-      f.id || (f.id = Gr()), c.push({ level: parseInt(f.tagName.charAt(1), 10), text: Sr(f), el: f });
+    const l = e.querySelectorAll("h1,h2,h3,h4,h5,h6"), u = [];
+    for (let y = 0; y < l.length; y++) {
+      const g = l[y];
+      g.id || (g.id = tn()), u.push({ level: parseInt(g.tagName.charAt(1), 10), text: Or(g), el: g });
     }
-    const d = Xr({
-      doc: o,
+    const h = rn({
+      doc: t,
       mode: "front",
-      tr: n.tr,
-      headings: c,
-      onPick: function(u, f, y, h) {
-        const w = h.getAttribute("href") || "", m = (typeof document < "u" ? document : o).getElementById(w.slice(1));
-        m && n.revealTarget && n.revealTarget(m, e) && (y.preventDefault(), typeof window < "u" && (window.location.hash = w));
+      tr: a.tr,
+      headings: u,
+      onPick: function(y, g, c, w) {
+        const v = w.getAttribute("href") || "", f = (typeof document < "u" ? document : t).getElementById(v.slice(1));
+        f && a.revealTarget && a.revealTarget(f, e) && (c.preventDefault(), typeof window < "u" && (window.location.hash = v));
       }
     });
-    s.parentNode && s.parentNode.replaceChild(d.box, s);
+    s.parentNode && s.parentNode.replaceChild(h.box, s);
   }
-  typeof r == "function" && r();
+  typeof n == "function" && n();
 }
-function Mt(e, t) {
-  const r = t || {}, n = r.katex || (typeof window < "u" ? window.katex : null);
-  if (!n || typeof n.renderToString != "function") throw new Error("KaTeX 未就绪");
-  const o = {
-    displayMode: !!r.display,
-    throwOnError: typeof r.throwOnError == "boolean" ? r.throwOnError : !1,
-    maxSize: Xe.maxSize,
-    maxExpand: Xe.maxExpand
+function jt(e, r) {
+  const n = r || {}, a = n.katex || (typeof window < "u" ? window.katex : null);
+  if (!a || typeof a.renderToString != "function") throw new Error("KaTeX 未就绪");
+  const t = {
+    displayMode: !!n.display,
+    throwOnError: typeof n.throwOnError == "boolean" ? n.throwOnError : !1,
+    maxSize: Qe.maxSize,
+    maxExpand: Qe.maxExpand
   };
-  return r.output && (o.output = r.output), n.renderToString(String(e ?? ""), o);
+  return n.output && (t.output = n.output), a.renderToString(String(e ?? ""), t);
 }
-function Kr(e) {
-  const t = String(e ?? "").replace(/^\s+|\s+$/g, ""), r = t.match(/^\\([\[(])([\s\S]*?)\\[\])]$/), n = r ? r[2] : t.replace(/^\$+|\$+$/g, "");
-  return { text: t, match: r, latex: n, display: !!(r && r[1] === "[") };
+function an(e) {
+  const r = String(e ?? "").replace(/^\s+|\s+$/g, ""), n = r.match(/^\\([\[(])([\s\S]*?)\\[\])]$/), a = n ? n[2] : r.replace(/^\$+|\$+$/g, "");
+  return { text: r, match: n, latex: a, display: !!(n && n[1] === "[") };
 }
-function Wr(e, t) {
-  const r = [], n = e.indexOf("\\(");
-  if (n !== -1) {
-    const l = e.indexOf("\\)", n + 2);
-    l !== -1 && r.push({ start: n, raw: e.substring(n, l + 2), latex: e.substring(n + 2, l), display: !1 });
-  }
-  const o = e.indexOf("\\[");
-  if (o !== -1) {
-    const l = e.indexOf("\\]", o + 2);
-    l !== -1 && r.push({ start: o, raw: e.substring(o, l + 2), latex: e.substring(o + 2, l), display: !0 });
-  }
-  const a = e.indexOf("$$");
+function on(e, r) {
+  const n = [], a = e.indexOf("\\(");
   if (a !== -1) {
-    const l = e.indexOf("$$", a + 2);
-    l !== -1 && r.push({ start: a, raw: e.substring(a, l + 2), latex: e.substring(a + 2, l), display: !0 });
+    const l = e.indexOf("\\)", a + 2);
+    l !== -1 && n.push({ start: a, raw: e.substring(a, l + 2), latex: e.substring(a + 2, l), display: !1 });
   }
-  const i = typeof t == "function" ? t : bt;
+  const t = e.indexOf("\\[");
+  if (t !== -1) {
+    const l = e.indexOf("\\]", t + 2);
+    l !== -1 && n.push({ start: t, raw: e.substring(t, l + 2), latex: e.substring(t + 2, l), display: !0 });
+  }
+  const o = e.indexOf("$$");
+  if (o !== -1) {
+    const l = e.indexOf("$$", o + 2);
+    l !== -1 && n.push({ start: o, raw: e.substring(o, l + 2), latex: e.substring(o + 2, l), display: !0 });
+  }
+  const i = typeof r == "function" ? r : _t;
   let s = e.indexOf("$");
   for (; s !== -1; ) {
     const l = e.indexOf("$", s + 1);
     if (l === -1) break;
-    const c = e.substring(s + 1, l);
-    if (i(c, e.charAt(l + 1) || "")) {
-      r.push({ start: s, raw: e.substring(s, l + 1), latex: c, display: !1 });
+    const u = e.substring(s + 1, l);
+    if (i(u, e.charAt(l + 1) || "")) {
+      n.push({ start: s, raw: e.substring(s, l + 1), latex: u, display: !1 });
       break;
     }
     s = l;
   }
-  return r.length ? (r.sort((l, c) => l.start - c.start), r[0]) : null;
+  return n.length ? (n.sort((l, u) => l.start - u.start), n[0]) : null;
 }
-function Nt(e) {
-  const t = String(e || "").toLowerCase();
-  return /^[a-z0-9_-]{1,32}$/.test(t) ? "theme-" + t : "";
+function qt(e) {
+  const r = String(e || "").toLowerCase();
+  return /^[a-z0-9_-]{1,32}$/.test(r) ? "theme-" + r : "";
 }
-function Rt(e) {
-  const t = e || (typeof window < "u" ? window : null), r = t && t.RyCodeThemes;
-  return r && typeof r == "object" ? r : null;
+function Ft(e) {
+  const r = e || (typeof window < "u" ? window : null), n = r && r.RyCodeThemes;
+  return n && typeof n == "object" ? n : null;
 }
-function Jr(e, t) {
-  const r = Rt(t);
+function sn(e, r) {
+  const n = Ft(r);
   try {
-    return e && r && typeof r.palette == "function" ? r.palette(e) : null;
+    return e && n && typeof n.palette == "function" ? n.palette(e) : null;
   } catch {
     return null;
   }
 }
-function Ot(e, t) {
-  const r = Rt(t);
-  if (r && typeof r.normalize == "function")
+function $t(e, r) {
+  const n = Ft(r);
+  if (n && typeof n.normalize == "function")
     try {
-      return r.normalize(e);
+      return n.normalize(e);
     } catch {
     }
   return String(e || "");
 }
-function Pt(e, t) {
-  const r = Jr(e, t);
-  return !!(r && r.dark);
+function Gt(e, r) {
+  const n = sn(e, r);
+  return !!(n && n.dark);
 }
-function pe(e) {
+function Se(e) {
   return String(e).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
-function Zr(e, t) {
+function ln(e, r) {
   if (e.getAttribute("data-ry-rendered")) return null;
   e.setAttribute("data-ry-rendered", "1");
-  const r = t || {}, n = r.win || (typeof window < "u" ? window : null);
-  if (!(r.themes || n && n.RyCodeThemes)) return null;
-  const a = _r(e.className), i = a.theme, s = !i, l = Ot(i || (r.defaultTheme ? r.defaultTheme() : ""), n);
-  typeof r.injectThemeCss == "function" && r.injectThemeCss(l);
-  const c = e.textContent.replace(/\u00a0/g, " ").replace(/\n+$/, ""), d = (e.getAttribute("title") || "").replace(/^\s+|\s+$/g, ""), u = Ar.test(e.className || ""), f = c ? c.split(`
-`).length : 1, y = a.brush.toLowerCase(), h = r.hljs || n && n.hljs;
-  let w;
+  const n = r || {}, a = n.win || (typeof window < "u" ? window : null);
+  if (!(n.themes || a && a.RyCodeThemes)) return null;
+  const o = Ir(e.className), i = o.theme, s = !i, l = $t(i || (n.defaultTheme ? n.defaultTheme() : ""), a);
+  typeof n.injectThemeCss == "function" && n.injectThemeCss(l);
+  const u = e.textContent.replace(/\u00a0/g, " ").replace(/\n+$/, ""), h = (e.getAttribute("title") || "").replace(/^\s+|\s+$/g, ""), y = Dr.test(e.className || ""), g = u ? u.split(`
+`).length : 1, c = o.brush.toLowerCase(), w = n.hljs || a && a.hljs;
+  let v;
   try {
-    const M = kr(y, h);
-    w = h.highlight(c, { language: M, ignoreIllegals: !0 }).value;
+    const k = zr(c, w);
+    v = w.highlight(u, { language: k, ignoreIllegals: !0 }).value;
   } catch {
-    w = pe(c);
+    v = Se(u);
   }
-  const m = typeof r.tr == "function" ? r.tr : function(M) {
-    return M;
-  }, p = wt(y, r.langNames, m), b = e.ownerDocument || document, g = b.createElement("div");
-  g.className = "ry-code", Pt(l, n) && (g.className += " ry-code-dark"), u && (g.className += " ry-code-wrap"), f > 24 && (g.className += " ry-code-collapsed"), g.setAttribute("data-ry-theme", l), g.__ryCodeLang = y, s && typeof r.onAutoTheme == "function" && r.onAutoTheme(g);
-  const v = b.createElement("div");
-  v.className = "ry-code-head";
-  const C = b.createElement("span");
-  C.className = "ry-code-meta", C.innerHTML = '<span class="ry-code-lang">' + pe(p || "CODE") + "</span>" + (d ? '<span class="ry-code-title">' + pe(d) + "</span>" : "");
-  const T = b.createElement("span");
-  T.className = "ry-code-acts";
-  const L = b.createElement("button");
-  L.type = "button", L.className = "ry-code-wrapbtn" + (u ? " active" : ""), L.setAttribute("aria-pressed", u ? "true" : "false"), L.textContent = m("换行");
-  const k = b.createElement("button");
-  k.type = "button", k.className = "ry-code-copy", k.textContent = typeof r.copyText == "function" ? r.copyText() : m("复制"), k.__ryCode = c, T.appendChild(L), T.appendChild(k), v.appendChild(C), v.appendChild(T);
-  const U = b.createElement("pre");
-  if (U.className = "ry-code-hl " + Nt(l), U.innerHTML = "<code>" + w + "</code>", g.appendChild(v), g.appendChild(U), f > 24) {
-    const M = b.createElement("button");
-    M.type = "button", M.className = "ry-code-expand", M.setAttribute("data-lines", String(f)), M.setAttribute("aria-expanded", "false"), M.textContent = m("展开全部 (共 {lineCount} 行)", { lineCount: f }), g.appendChild(M);
+  const f = typeof n.tr == "function" ? n.tr : function(k) {
+    return k;
+  }, d = Lt(c, n.langNames, f), m = e.ownerDocument || document, p = m.createElement("div");
+  p.className = "ry-code", Gt(l, a) && (p.className += " ry-code-dark"), y && (p.className += " ry-code-wrap"), g > 24 && (p.className += " ry-code-collapsed"), p.setAttribute("data-ry-theme", l), p.__ryCodeLang = c, s && typeof n.onAutoTheme == "function" && n.onAutoTheme(p);
+  const b = m.createElement("div");
+  b.className = "ry-code-head";
+  const x = m.createElement("span");
+  x.className = "ry-code-meta", x.innerHTML = '<span class="ry-code-lang">' + Se(d || "CODE") + "</span>" + (h ? '<span class="ry-code-title">' + Se(h) + "</span>" : "");
+  const C = m.createElement("span");
+  C.className = "ry-code-acts";
+  const A = m.createElement("button");
+  A.type = "button", A.className = "ry-code-wrapbtn" + (y ? " active" : ""), A.setAttribute("aria-pressed", y ? "true" : "false"), A.textContent = f("换行");
+  const L = m.createElement("button");
+  L.type = "button", L.className = "ry-code-copy", L.textContent = typeof n.copyText == "function" ? n.copyText() : f("复制"), L.__ryCode = u, C.appendChild(A), C.appendChild(L), b.appendChild(x), b.appendChild(C);
+  const j = m.createElement("pre");
+  if (j.className = "ry-code-hl " + qt(l), j.innerHTML = "<code>" + v + "</code>", p.appendChild(b), p.appendChild(j), g > 24) {
+    const k = m.createElement("button");
+    k.type = "button", k.className = "ry-code-expand", k.setAttribute("data-lines", String(g)), k.setAttribute("aria-expanded", "false"), k.textContent = f("展开全部 (共 {lineCount} 行)", { lineCount: g }), p.appendChild(k);
   }
-  return e.parentNode && e.parentNode.replaceChild(g, e), g;
+  return e.parentNode && e.parentNode.replaceChild(p, e), p;
 }
-function Qr(e, t, r) {
-  const n = e.querySelectorAll("pre[class*='brush:']");
-  if (!n.length) {
-    typeof r == "function" && r();
+function cn(e, r, n) {
+  const a = e.querySelectorAll("pre[class*='brush:']");
+  if (!a.length) {
+    typeof n == "function" && n();
     return;
   }
-  t.ensureHljs(function(o) {
-    if (o) for (let a = 0; a < n.length; a++) Zr(n[a], t);
-    typeof r == "function" && r();
+  r.ensureHljs(function(t) {
+    if (t) for (let o = 0; o < a.length; o++) ln(a[o], r);
+    typeof n == "function" && n();
   });
 }
-const en = /^lry-(?:toc(?:-|$)|code(?:-|$)|math(?:-|$)|mermaid(?:-|$)|fold(?:-|$)|col(?:s)?(?:-|$)|status(?:-|$)|filecard(?:-|$)|task(?:-|$)|tabs?(?:-|$)|tabpane(?:-|$)|bookmark(?:-|$)|fn(?:-|$)|footnotes(?:-|$)|pagebreak(?:-|$)|card(?:-|$)|alert(?:-|$)|list-|highlight(?:-|$)|h-|rendered(?:-|$)|mmd-)/;
-function tn(e, t) {
-  return !e || e.indexOf("lry-") === -1 ? e : /^brush:/.test(e) ? e.replace(/lry-code-wrap/g, "ry-code-wrap") : e.indexOf("lry-") === 0 && (t || en.test(e)) ? "ry-" + e.slice(4) : e;
+const un = /^lry-(?:toc(?:-|$)|code(?:-|$)|math(?:-|$)|mermaid(?:-|$)|fold(?:-|$)|col(?:s)?(?:-|$)|status(?:-|$)|filecard(?:-|$)|task(?:-|$)|tabs?(?:-|$)|tabpane(?:-|$)|bookmark(?:-|$)|fn(?:-|$)|footnotes(?:-|$)|pagebreak(?:-|$)|card(?:-|$)|alert(?:-|$)|list-|highlight(?:-|$)|h-|rendered(?:-|$)|mmd-)/;
+function dn(e, r) {
+  return !e || e.indexOf("lry-") === -1 ? e : /^brush:/.test(e) ? e.replace(/lry-code-wrap/g, "ry-code-wrap") : e.indexOf("lry-") === 0 && (r || un.test(e)) ? "ry-" + e.slice(4) : e;
 }
-function rn(e, t) {
+function fn(e, r) {
   if (!e || typeof e.querySelectorAll != "function") return e;
-  const r = !!(t && t.broad), n = [];
-  t && t.includeRoot && e.nodeType === 1 && n.push(e);
-  const o = e.querySelectorAll("*");
-  for (let a = 0; a < o.length; a++) n.push(o[a]);
-  for (let a = 0; a < n.length; a++) {
-    const i = n[a];
+  const n = !!(r && r.broad), a = [];
+  r && r.includeRoot && e.nodeType === 1 && a.push(e);
+  const t = e.querySelectorAll("*");
+  for (let o = 0; o < t.length; o++) a.push(t[o]);
+  for (let o = 0; o < a.length; o++) {
+    const i = a[o];
     if (!i || i.nodeType !== 1) continue;
     const s = i.getAttribute ? i.getAttribute("class") : null;
     if (s && s.indexOf("lry-") !== -1) {
-      const c = s.split(/\s+/);
-      let d = !1;
-      for (let u = 0; u < c.length; u++) {
-        const f = tn(c[u], r);
-        f !== c[u] && (c[u] = f, d = !0);
+      const u = s.split(/\s+/);
+      let h = !1;
+      for (let y = 0; y < u.length; y++) {
+        const g = dn(u[y], n);
+        g !== u[y] && (u[y] = g, h = !0);
       }
-      d && i.setAttribute("class", c.join(" "));
+      h && i.setAttribute("class", u.join(" "));
     }
     if (!i.attributes) continue;
     const l = Array.from(i.attributes);
-    for (let c = 0; c < l.length; c++) {
-      const d = l[c].name, u = l[c].value;
-      d.indexOf("data-lry-") === 0 ? (i.setAttribute("data-ry-" + d.slice(9), u), i.removeAttribute(d)) : d === "style" && u.indexOf("--lrye-") !== -1 ? i.setAttribute("style", u.replace(/--lrye-/g, "--rye-")) : (d === "id" || d === "name" || d === "for") && u.indexOf("lry-") === 0 ? i.setAttribute(d, "ry-" + u.slice(4)) : (d === "href" || d === "xlink:href") && u.indexOf("#lry-") !== -1 && i.setAttribute(d, u.replace(/#lry-/g, "#ry-"));
+    for (let u = 0; u < l.length; u++) {
+      const h = l[u].name, y = l[u].value;
+      h.indexOf("data-lry-") === 0 ? (i.setAttribute("data-ry-" + h.slice(9), y), i.removeAttribute(h)) : h === "style" && y.indexOf("--lrye-") !== -1 ? i.setAttribute("style", y.replace(/--lrye-/g, "--rye-")) : (h === "id" || h === "name" || h === "for") && y.indexOf("lry-") === 0 ? i.setAttribute(h, "ry-" + y.slice(4)) : (h === "href" || h === "xlink:href") && y.indexOf("#lry-") !== -1 && i.setAttribute(h, y.replace(/#lry-/g, "#ry-"));
     }
     if (i.classList && i.classList.contains("ry-pagebreak") && typeof i.textContent == "string" && i.textContent.indexOf("_lry_content_page_") !== -1) {
-      const c = i.ownerDocument.createTreeWalker(
+      const u = i.ownerDocument.createTreeWalker(
         i,
         4
         /* SHOW_TEXT */
       );
-      for (let d = c.nextNode(); d; d = c.nextNode())
-        d.nodeValue.indexOf("_lry_content_page_") !== -1 && (d.nodeValue = d.nodeValue.replace(/_lry_content_page_/g, "_ry_content_page_"));
+      for (let h = u.nextNode(); h; h = u.nextNode())
+        h.nodeValue.indexOf("_lry_content_page_") !== -1 && (h.nodeValue = h.nodeValue.replace(/_lry_content_page_/g, "_ry_content_page_"));
     }
   }
   return e;
 }
-const Dt = "ry-fold", ce = "ry-fold-close", It = "ry-fold-head";
-function nn(e) {
+const Ht = "ry-fold", pe = "ry-fold-close", Ut = "ry-fold-head";
+function hn(e) {
   if (!e || e.getAttribute("data-ry-fold-bound")) return !1;
   e.setAttribute("data-ry-fold-bound", "1");
-  const t = e.querySelector(":scope > ." + It);
-  if (!t) return !1;
-  const r = () => {
-    t.setAttribute("aria-expanded", e.classList.contains(ce) ? "false" : "true");
-  };
-  t.setAttribute("role", "button"), t.setAttribute("tabindex", "0"), r();
+  const r = e.querySelector(":scope > ." + Ut);
+  if (!r) return !1;
   const n = () => {
-    e.classList.toggle(ce), r();
+    r.setAttribute("aria-expanded", e.classList.contains(pe) ? "false" : "true");
   };
-  return t.addEventListener("click", () => {
-    const o = typeof window < "u" && window.getSelection ? window.getSelection() : null;
-    o && String(o).length || n();
-  }), t.addEventListener("keydown", (o) => {
-    (o.key === "Enter" || o.key === " ") && (o.preventDefault(), n());
+  r.setAttribute("role", "button"), r.setAttribute("tabindex", "0"), n();
+  const a = () => {
+    e.classList.toggle(pe), n();
+  };
+  return r.addEventListener("click", () => {
+    const t = typeof window < "u" && window.getSelection ? window.getSelection() : null;
+    t && String(t).length || a();
+  }), r.addEventListener("keydown", (t) => {
+    (t.key === "Enter" || t.key === " ") && (t.preventDefault(), a());
   }), !0;
 }
-function on(e) {
-  e.querySelectorAll("div." + Dt + ":not([data-ry-fold-bound])").forEach(nn);
+function mn(e) {
+  e.querySelectorAll("div." + Ht + ":not([data-ry-fold-bound])").forEach(hn);
 }
-function an(e, t, r) {
-  on(e), typeof r == "function" && r();
+function pn(e, r, n) {
+  mn(e), typeof n == "function" && n();
 }
-const ln = "ry-tabs", Bt = "ry-tabs-nav", jt = "ry-tab", Je = "ry-tab-on", Ee = "ry-tabpane", zt = "ry-tabpane-on", sn = "ry-tabs-ready";
-function cn(e) {
+const yn = "ry-tabs", Vt = "ry-tabs-nav", Xt = "ry-tab", nt = "ry-tab-on", Me = "ry-tabpane", Wt = "ry-tabpane-on", gn = "ry-tabs-ready";
+function bn(e) {
   if (!e || e.getAttribute("data-ry-tabs-bound")) return !1;
   e.setAttribute("data-ry-tabs-bound", "1");
-  const t = e.querySelector(":scope > ." + Bt), r = e.querySelectorAll(":scope > ." + Ee);
-  if (!t || !r.length) return !1;
-  const n = t.querySelectorAll(":scope > ." + jt);
-  if (!n.length) return !1;
-  t.setAttribute("role", "tablist");
-  let o = 0;
-  for (let i = 0; i < n.length; i++)
-    if (n[i].classList.contains(Je)) {
-      o = i;
+  const r = e.querySelector(":scope > ." + Vt), n = e.querySelectorAll(":scope > ." + Me);
+  if (!r || !n.length) return !1;
+  const a = r.querySelectorAll(":scope > ." + Xt);
+  if (!a.length) return !1;
+  r.setAttribute("role", "tablist");
+  let t = 0;
+  for (let i = 0; i < a.length; i++)
+    if (a[i].classList.contains(nt)) {
+      t = i;
       break;
     }
-  o >= r.length && (o = 0);
-  const a = (i, s) => {
-    if (!(i < 0 || i >= n.length)) {
-      for (let l = 0; l < n.length; l++) {
-        const c = l === i;
-        n[l].classList.toggle(Je, c), n[l].setAttribute("aria-selected", c ? "true" : "false"), n[l].setAttribute("tabindex", c ? "0" : "-1");
+  t >= n.length && (t = 0);
+  const o = (i, s) => {
+    if (!(i < 0 || i >= a.length)) {
+      for (let l = 0; l < a.length; l++) {
+        const u = l === i;
+        a[l].classList.toggle(nt, u), a[l].setAttribute("aria-selected", u ? "true" : "false"), a[l].setAttribute("tabindex", u ? "0" : "-1");
       }
-      for (let l = 0; l < r.length; l++) r[l].classList.toggle(zt, l === i);
-      s && n[i].focus && n[i].focus();
+      for (let l = 0; l < n.length; l++) n[l].classList.toggle(Wt, l === i);
+      s && a[i].focus && a[i].focus();
     }
   };
-  for (let i = 0; i < n.length; i++)
+  for (let i = 0; i < a.length; i++)
     (function(s) {
-      n[s].setAttribute("role", "tab"), n[s].addEventListener("click", () => a(s, !1)), n[s].addEventListener("keydown", (l) => {
-        l.key === "ArrowRight" ? (l.preventDefault(), a((s + 1) % n.length, !0)) : l.key === "ArrowLeft" ? (l.preventDefault(), a((s - 1 + n.length) % n.length, !0)) : l.key === "Home" ? (l.preventDefault(), a(0, !0)) : l.key === "End" && (l.preventDefault(), a(n.length - 1, !0));
+      a[s].setAttribute("role", "tab"), a[s].addEventListener("click", () => o(s, !1)), a[s].addEventListener("keydown", (l) => {
+        l.key === "ArrowRight" ? (l.preventDefault(), o((s + 1) % a.length, !0)) : l.key === "ArrowLeft" ? (l.preventDefault(), o((s - 1 + a.length) % a.length, !0)) : l.key === "Home" ? (l.preventDefault(), o(0, !0)) : l.key === "End" && (l.preventDefault(), o(a.length - 1, !0));
       });
     })(i);
-  for (let i = 0; i < r.length; i++) r[i].setAttribute("role", "tabpanel");
-  return e.classList.add(sn), a(o, !1), !0;
+  for (let i = 0; i < n.length; i++) n[i].setAttribute("role", "tabpanel");
+  return e.classList.add(gn), o(t, !1), !0;
 }
-function un(e) {
-  e.querySelectorAll("div." + ln + ":not([data-ry-tabs-bound])").forEach(cn);
+function wn(e) {
+  e.querySelectorAll("div." + yn + ":not([data-ry-tabs-bound])").forEach(bn);
 }
-function dn(e, t, r) {
-  un(e), typeof r == "function" && r();
+function xn(e, r, n) {
+  wn(e), typeof n == "function" && n();
 }
-function fn(e, t) {
-  let r = !1;
-  for (let n = e; n && n !== t; n = n.parentNode)
-    if (n.nodeType === 1) {
-      if (n.classList.contains(Dt) && n.classList.contains(ce)) {
-        n.classList.remove(ce);
-        const o = n.querySelector(":scope > ." + It);
-        o && o.setAttribute("aria-expanded", "true"), r = !0;
-      } else if (n.classList.contains(Ee)) {
-        const o = n.parentNode, a = o ? o.querySelector(":scope > ." + Bt) : null;
-        if (a && !n.classList.contains(zt)) {
-          const i = a.querySelectorAll(":scope > ." + jt), s = Array.prototype.indexOf.call(o.querySelectorAll(":scope > ." + Ee), n);
-          s >= 0 && i[s] && (i[s].click(), r = !0);
+function vn(e, r) {
+  let n = !1;
+  for (let a = e; a && a !== r; a = a.parentNode)
+    if (a.nodeType === 1) {
+      if (a.classList.contains(Ht) && a.classList.contains(pe)) {
+        a.classList.remove(pe);
+        const t = a.querySelector(":scope > ." + Ut);
+        t && t.setAttribute("aria-expanded", "true"), n = !0;
+      } else if (a.classList.contains(Me)) {
+        const t = a.parentNode, o = t ? t.querySelector(":scope > ." + Vt) : null;
+        if (o && !a.classList.contains(Wt)) {
+          const i = o.querySelectorAll(":scope > ." + Xt), s = Array.prototype.indexOf.call(t.querySelectorAll(":scope > ." + Me), a);
+          s >= 0 && i[s] && (i[s].click(), n = !0);
         }
       }
     }
-  return r;
+  return n;
 }
-let hn = 0;
-function mn(e) {
+let Sn = 0;
+function Cn(e) {
   try {
-    return e.__ryFnPrefix || (e.__ryFnPrefix = "ry-fn-" + ++hn + "-"), e.__ryFnPrefix;
+    return e.__ryFnPrefix || (e.__ryFnPrefix = "ry-fn-" + ++Sn + "-"), e.__ryFnPrefix;
   } catch {
     return "ry-fn-";
   }
 }
-function yn(e) {
-  const t = mn(e), r = e.querySelectorAll("sup.ry-fn:not([data-ry-rendered])");
-  for (let o = 0; o < r.length; o++) {
-    if (r[o].setAttribute("data-ry-rendered", "1"), r[o].querySelector("a.ry-fn-link")) continue;
-    const a = (r[o].textContent || "").replace(/[\s\[\]]/g, "");
-    if (!a) continue;
+function En(e) {
+  const r = Cn(e), n = e.querySelectorAll("sup.ry-fn:not([data-ry-rendered])");
+  for (let t = 0; t < n.length; t++) {
+    if (n[t].setAttribute("data-ry-rendered", "1"), n[t].querySelector("a.ry-fn-link")) continue;
+    const o = (n[t].textContent || "").replace(/[\s\[\]]/g, "");
+    if (!o) continue;
     const i = e.ownerDocument.createElement("a");
-    i.href = "#" + t + encodeURIComponent(a), i.className = "ry-fn-link", i.textContent = a, r[o].innerHTML = "[" + i.outerHTML + "]";
+    i.href = "#" + r + encodeURIComponent(o), i.className = "ry-fn-link", i.textContent = o, n[t].innerHTML = "[" + i.outerHTML + "]";
   }
-  const n = e.querySelectorAll("p.ry-fn-def");
-  for (let o = 0; o < n.length; o++) {
-    const a = n[o].querySelector("sup.ry-fn-label");
-    a && !n[o].id && (n[o].id = t + encodeURIComponent((a.textContent || "").replace(/[\s\[\]]/g, "")));
+  const a = e.querySelectorAll("p.ry-fn-def");
+  for (let t = 0; t < a.length; t++) {
+    const o = a[t].querySelector("sup.ry-fn-label");
+    o && !a[t].id && (a[t].id = r + encodeURIComponent((o.textContent || "").replace(/[\s\[\]]/g, "")));
   }
 }
-function pn(e, t, r) {
-  yn(e), typeof r == "function" && r();
+function Tn(e, r, n) {
+  En(e), typeof n == "function" && n();
 }
-const Ze = {
+const at = {
   startOnLoad: !1,
   securityLevel: "strict",
   theme: "base",
@@ -709,8 +709,8 @@ const Ze = {
   class: { useMaxWidth: !0 },
   mindmap: { useMaxWidth: !0 }
 };
-Object.assign({}, Ze, {
-  themeVariables: Object.assign({}, Ze.themeVariables, {
+Object.assign({}, at, {
+  themeVariables: Object.assign({}, at.themeVariables, {
     background: "#1e222d",
     primaryColor: "#2a303d",
     primaryTextColor: "#e2e6ee",
@@ -731,137 +731,156 @@ Object.assign({}, Ze, {
     titleColor: "#e8ebf2"
   })
 });
-let ge = Promise.resolve(), gn = 0;
-function wn(e) {
+let Ce = Promise.resolve(), An = 0;
+function Ln(e) {
   return e === "dark" ? "dark" : "light";
 }
-function qt(e, t, r) {
-  const n = e || (typeof window < "u" ? window : null);
-  if (!n || !n.mermaid || typeof n.mermaid.initialize != "function") return !1;
-  const o = wn(t), a = r || {};
-  if (!a.force && n.__ryMermaidTheme === o) return !1;
-  const i = a.layout || n.RyDiagramLayout || null;
+function Yt(e, r, n) {
+  const a = e || (typeof window < "u" ? window : null);
+  if (!a || !a.mermaid || typeof a.mermaid.initialize != "function") return !1;
+  const t = Ln(r), o = n || {};
+  if (!o.force && a.__ryMermaidTheme === t) return !1;
+  const i = o.layout || a.RyDiagramLayout || null;
   let s = null;
-  return a.layoutReady && i ? s = typeof i.mermaidInitFor == "function" ? i.mermaidInitFor(o) : i.MERMAID_INIT : a.layoutInitKept || (s = { startOnLoad: !1, theme: o === "dark" ? "dark" : "default", securityLevel: "strict" }), s ? (n.mermaid.initialize(s), n.__ryMermaidTheme = o, !0) : !1;
+  return o.layoutReady && i ? s = typeof i.mermaidInitFor == "function" ? i.mermaidInitFor(t) : i.MERMAID_INIT : o.layoutInitKept || (s = { startOnLoad: !1, theme: t === "dark" ? "dark" : "default", securityLevel: "strict" }), s ? (a.mermaid.initialize(s), a.__ryMermaidTheme = t, !0) : !1;
 }
-function Qe(e, t) {
-  const r = e || (typeof window < "u" ? window : null), n = r && (r.document || (typeof document < "u" ? document : null));
-  n && [t, "d" + t].forEach((o) => {
-    const a = n.getElementById(o);
-    a && a.parentNode && a.parentNode.removeChild(a);
+function ot(e, r) {
+  const n = e || (typeof window < "u" ? window : null), a = n && (n.document || (typeof document < "u" ? document : null));
+  a && [r, "d" + r].forEach((t) => {
+    const o = a.getElementById(t);
+    o && o.parentNode && o.parentNode.removeChild(o);
   });
 }
-function Ft(e, t, r) {
-  const n = e || (typeof window < "u" ? window : null), o = r || {}, a = o.theme === "dark" ? "dark" : "light", i = o.idPrefix || "rydg", s = o.timeoutMs === void 0 ? 3e4 : o.timeoutMs, l = () => {
-    const c = i + ++gn;
-    qt(n, a, o);
-    let d = 0;
-    const u = new Promise((y, h) => {
-      s > 0 && (d = setTimeout(() => h(new Error(o.timeoutMessage || "mermaid render timeout")), s));
-    }), f = Promise.resolve().then(() => n.mermaid.render(c, t)).then((y) => {
-      if (!y || !y.svg) throw new Error(o.emptyMessage || "mermaid render result is empty");
-      return { svgText: y.svg, renderId: c };
+function Kt(e, r, n) {
+  const a = e || (typeof window < "u" ? window : null), t = n || {}, o = t.theme === "dark" ? "dark" : "light", i = t.idPrefix || "rydg", s = t.timeoutMs === void 0 ? 3e4 : t.timeoutMs, l = () => {
+    const u = i + ++An;
+    Yt(a, o, t);
+    let h = 0;
+    const y = new Promise((c, w) => {
+      s > 0 && (h = setTimeout(() => w(new Error(t.timeoutMessage || "mermaid render timeout")), s));
+    }), g = Promise.resolve().then(() => a.mermaid.render(u, r)).then((c) => {
+      if (!c || !c.svg) throw new Error(t.emptyMessage || "mermaid render result is empty");
+      return { svgText: c.svg, renderId: u };
     });
-    return Promise.race([f, u]).then((y) => (d && clearTimeout(d), Qe(n, c), y), (y) => {
-      throw d && clearTimeout(d), Qe(n, c), y;
+    return Promise.race([g, y]).then((c) => (h && clearTimeout(h), ot(a, u), c), (c) => {
+      throw h && clearTimeout(h), ot(a, u), c;
     });
   };
-  return ge = ge.then(l, l), ge;
+  return Ce = Ce.then(l, l), Ce;
 }
-function bn(e, t, r) {
-  const n = r || (typeof window < "u" ? window.RyDiagramLayout : null), o = e.querySelector("svg");
-  if (!n || !o) return !1;
-  const a = n.layoutKind(t);
-  if (!a) return !1;
+function _n(e, r, n) {
+  const a = n || (typeof window < "u" ? window.RyDiagramLayout : null), t = e.querySelector("svg");
+  if (!a || !t) return !1;
+  const o = a.layoutKind(r);
+  if (!o) return !1;
   try {
-    n.applyLayout(o, n.buildScene(o, a), n.parseLayout(t));
+    a.applyLayout(t, a.buildScene(t, o), a.parseLayout(r));
   } catch {
   }
   return !0;
 }
-function xn(e) {
-  const t = typeof document < "u" ? document : null;
-  if (!t) return null;
-  const r = t.createElement("template");
-  return r.innerHTML = e, r.content.firstElementChild;
+function Mn(e) {
+  const r = typeof document < "u" ? document : null;
+  if (!r) return null;
+  const n = r.createElement("template");
+  return n.innerHTML = e, n.content.firstElementChild;
 }
-const vn = /^(?:graph|flowchart)\b|^mindmap\b|^classDiagram\b/m, et = /^(?:direction\s+\w+|linkStyle\b|classDef\b|style\b|click\s)/i;
-function tt(e) {
-  const t = String(e || "");
-  if (!t.trim()) return !0;
-  const r = (o) => o.split(/\r?\n/).map((a) => a.trim()).filter((a) => a && !/^%%/.test(a)), n = typeof window < "u" ? window.RyDiagramLayout : null;
-  if (!n)
-    return !/%% ry-layout v\d/.test(t) && vn.test(t) && r(t).slice(1).every((o) => et.test(o));
+const kn = /^(?:graph|flowchart)\b|^mindmap\b|^classDiagram\b/m, it = /^(?:direction\s+\w+|linkStyle\b|classDef\b|style\b|click\s)/i;
+function st(e) {
+  const r = String(e || "");
+  if (!r.trim()) return !0;
+  const n = (t) => t.split(/\r?\n/).map((o) => o.trim()).filter((o) => o && !/^%%/.test(o)), a = typeof window < "u" ? window.RyDiagramLayout : null;
+  if (!a)
+    return !/%% ry-layout v\d/.test(r) && kn.test(r) && n(r).slice(1).every((t) => it.test(t));
   try {
-    if (!n.layoutKind(t)) return !1;
-    const o = n.parseLayout(t);
-    return o && o.items && o.items.length ? !1 : r(n.stripLayout(t)).slice(1).every((a) => et.test(a));
+    if (!a.layoutKind(r)) return !1;
+    const t = a.parseLayout(r);
+    return t && t.items && t.items.length ? !1 : n(a.stripLayout(r)).slice(1).every((o) => it.test(o));
   } catch {
     return !1;
   }
 }
-function Cn(e, t, r) {
-  const n = t || {}, o = e.querySelectorAll("pre.ry-mermaid:not([data-ry-rendered])");
-  if (!o.length) {
-    typeof r == "function" && r();
+function Nn(e, r, n) {
+  const a = r || {}, t = e.querySelectorAll("pre.ry-mermaid:not([data-ry-rendered])");
+  if (!t.length) {
+    typeof n == "function" && n();
     return;
   }
-  let a = o.length;
+  let o = t.length;
   const i = () => {
-    if (!(--a > 0))
+    if (!(--o > 0))
       try {
-        typeof r == "function" && r();
+        typeof n == "function" && n();
       } catch (l) {
         setTimeout(() => {
           throw l;
         }, 0);
       }
   };
-  if (Array.from(o).filter((l) => tt(l.textContent || "")).length === o.length) {
-    o.forEach((l) => {
+  if (Array.from(t).filter((l) => st(l.textContent || "")).length === t.length) {
+    t.forEach((l) => {
       l.setAttribute("data-ry-rendered", "1"), l.setAttribute("data-ry-blank", "1"), l.style.display = "none";
-    }), typeof r == "function" && r();
+    }), typeof n == "function" && n();
     return;
   }
-  n.ensureMermaid(function(l) {
+  a.ensureMermaid(function(l) {
     if (l) {
-      typeof r == "function" && r();
+      typeof n == "function" && n();
       return;
     }
-    typeof n.onReady == "function" && n.onReady();
-    const c = e && e.ownerDocument || document;
-    o.forEach((d) => {
-      if (d.getAttribute("data-ry-rendered")) {
+    typeof a.onReady == "function" && a.onReady();
+    const u = e && e.ownerDocument || document;
+    t.forEach((h) => {
+      if (h.getAttribute("data-ry-rendered")) {
         i();
         return;
       }
-      if (!d.parentNode) {
+      if (!h.parentNode) {
         i();
         return;
       }
-      d.setAttribute("data-ry-rendered", "1");
-      const u = d.textContent || "";
-      if (tt(u)) {
-        d.setAttribute("data-ry-blank", "1"), d.style.display = "none", i();
+      h.setAttribute("data-ry-rendered", "1");
+      const y = h.textContent || "";
+      if (st(y)) {
+        h.setAttribute("data-ry-blank", "1"), h.style.display = "none", i();
         return;
       }
-      const f = c.createElement("div");
-      f.className = "ry-mermaid-box", d.parentNode.insertBefore(f, d), d.style.display = "none", Promise.resolve(n.draw(f, u)).then(i, i);
+      const g = u.createElement("div");
+      g.className = "ry-mermaid-box", h.parentNode.insertBefore(g, h), h.style.display = "none", Promise.resolve(a.draw(g, y)).then(i, i);
     });
   });
 }
-const $t = 1, Se = [
+const Jt = 2, de = [
   { id: "line", label: "折线图", group: "趋势", hint: "观察连续变化" },
+  { id: "step", label: "阶梯图", group: "趋势", hint: "观察阶段跳变" },
   { id: "area", label: "面积图", group: "趋势", hint: "强调累计与体量" },
+  { id: "themeRiver", label: "主题河流图", group: "趋势", hint: "观察多系列结构演变" },
   { id: "bar", label: "柱状图", group: "对比", hint: "比较分类数值" },
   { id: "hbar", label: "条形图", group: "对比", hint: "适合排行与长名称" },
-  { id: "scatter", label: "散点图", group: "分析", hint: "发现分布与离群点" },
+  { id: "stackedBar", label: "堆叠柱状图", group: "对比", hint: "比较部分与总量" },
+  { id: "combo", label: "柱线组合图", group: "对比", hint: "同时比较规模与趋势" },
+  { id: "waterfall", label: "瀑布图", group: "对比", hint: "展示增减变化过程" },
+  { id: "bullet", label: "子弹图", group: "对比", hint: "对比实际值与目标值" },
   { id: "pie", label: "饼图", group: "占比", hint: "展示整体构成" },
   { id: "donut", label: "环形图", group: "占比", hint: "突出核心指标" },
+  { id: "rose", label: "玫瑰图", group: "占比", hint: "用半径强化差异" },
+  { id: "percentBar", label: "百分比堆叠图", group: "占比", hint: "比较各分类内部构成" },
+  { id: "treemap", label: "矩形树图", group: "占比", hint: "在面积中比较层级构成" },
+  { id: "sunburst", label: "旭日图", group: "占比", hint: "展示多层占比关系" },
+  { id: "histogram", label: "直方图", group: "统计分布", hint: "观察数值分布区间" },
+  { id: "boxplot", label: "箱线图", group: "统计分布", hint: "比较中位数与离散程度" },
+  { id: "scatter", label: "散点图", group: "统计分布", hint: "发现分布与离群点" },
+  { id: "bubble", label: "气泡图", group: "统计分布", hint: "用面积表示数值权重" },
+  { id: "heatmap", label: "热力图", group: "统计分布", hint: "用颜色观察矩阵密度" },
+  { id: "pareto", label: "帕累托图", group: "统计分布", hint: "找出主要影响因素" },
+  { id: "candlestick", label: "K 线图", group: "统计分布", hint: "展示开高低收数据" },
+  { id: "parallel", label: "平行坐标图", group: "分析", hint: "比较多维样本" },
   { id: "radar", label: "雷达图", group: "分析", hint: "多维度能力评估" },
   { id: "funnel", label: "漏斗图", group: "转化", hint: "展示环节转化" },
+  { id: "sankey", label: "桑基图", group: "流向", hint: "展示流量分配与转化" },
+  { id: "graph", label: "关系网络图", group: "关系", hint: "展示节点之间的连接" },
   { id: "gauge", label: "仪表盘", group: "监控", hint: "展示单一进度值" }
-], En = Se.map((e) => e.id), Sn = new Set(En), Ht = [
+], Rn = de.map((e) => e.id), On = new Set(Rn), Zt = [
   { id: "blue", label: "经典蓝", colors: ["#2f6fed", "#35a7ff", "#5b8ff9", "#61d9c8", "#f6bd16", "#7262fd"] },
   { id: "teal", label: "青绿", colors: ["#0f9d8a", "#37c6a6", "#56b8e6", "#8bc34a", "#f0b429", "#486581"] },
   { id: "orange", label: "暖橙", colors: ["#f97316", "#fb923c", "#f59e0b", "#ef4444", "#e879f9", "#64748b"] },
@@ -869,13 +888,13 @@ const $t = 1, Se = [
   { id: "rose", label: "玫瑰", colors: ["#e54876", "#f07199", "#f59fb8", "#b05ad8", "#7c83fd", "#56c7c2"] },
   { id: "slate", label: "商务灰蓝", colors: ["#334e7d", "#5e7fa8", "#8da9c4", "#b6c4d5", "#c99b55", "#5f9f91"] },
   { id: "rainbow", label: "缤纷", colors: ["#5470c6", "#91cc75", "#fac858", "#ee6666", "#73c0de", "#3ba272", "#fc8452", "#9a60b4"] }
-], Ut = new Map(Ht.map((e) => [e.id, e])), Tn = /* @__PURE__ */ new Set(["line", "area", "bar", "hbar", "scatter", "pie", "donut"]);
-function Vt(e) {
-  const t = D(e);
-  return !!t && Tn.has(t.type);
+], Qt = new Map(Zt.map((e) => [e.id, e])), Pn = /* @__PURE__ */ new Set(["radar", "funnel", "gauge"]);
+function er(e) {
+  const r = z(e);
+  return !!r && !Pn.has(r.type);
 }
-const me = Object.freeze({
-  v: $t,
+const xe = Object.freeze({
+  v: Jt,
   type: "bar",
   title: "月度数据对比",
   subtitle: "单位：万元",
@@ -883,6 +902,7 @@ const me = Object.freeze({
   height: 360,
   categories: ["一月", "二月", "三月", "四月", "五月", "六月"],
   series: [{ name: "本期", values: [32, 48, 41, 63, 72, 58] }],
+  links: [],
   showLegend: !0,
   showLabels: !0,
   showGrid: !0,
@@ -892,242 +912,258 @@ const me = Object.freeze({
   min: 0,
   max: 100,
   preset: "monthly-compare"
-}), An = 40, _n = 8, rt = 120, nt = 48, Ln = 12, q = 1e12;
-function ot(e) {
+}), Dn = 40, In = 8, Bn = 80, lt = 120, ke = 48, zn = 12, F = 1e12;
+function Ne(e) {
   return !!e && typeof e == "object" && !Array.isArray(e);
 }
-function F(e, t) {
-  return String(e ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, t);
+function $(e, r) {
+  return String(e ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, r);
 }
-function ee(e, t, r, n) {
-  let o = e;
-  return typeof o == "string" && (o = o.replace(/,/g, "").trim()), o = o === "" || o == null ? NaN : Number(o), Number.isFinite(o) || (o = t), Math.max(r, Math.min(n, o));
+function Z(e, r, n, a) {
+  let t = e;
+  return typeof t == "string" && (t = t.replace(/,/g, "").trim()), t = t === "" || t == null ? NaN : Number(t), Number.isFinite(t) || (t = r), Math.max(n, Math.min(a, t));
 }
-function V(e, t) {
-  return typeof e == "boolean" ? e : t;
+function Y(e, r) {
+  return typeof e == "boolean" ? e : r;
 }
-function Te(e) {
+function Re(e) {
   try {
     return JSON.parse(JSON.stringify(e));
   } catch {
     return null;
   }
 }
-function Ae(e) {
-  return Se.find((t) => t.id === e) || Se[2];
+function ct(e, r) {
+  if (typeof e == "string") return r.indexOf($(e, ke));
+  const n = Number(e);
+  return Number.isInteger(n) && n >= 0 && n < r.length ? n : -1;
 }
-function Gt(e) {
-  return Ut.get(e) || Ht[0];
+function jn(e, r) {
+  if (!Array.isArray(e)) return [];
+  const n = [];
+  return e.slice(0, Bn).forEach((a) => {
+    if (!Ne(a)) return;
+    const t = ct(a.source, r), o = ct(a.target, r);
+    t < 0 || o < 0 || t === o || n.push({ source: t, target: o, value: Z(a.value, 1, 0, F) });
+  }), n;
 }
-function D(e) {
-  let t = e;
-  if (typeof t == "string") {
-    if (t.length > 2e5) return null;
+function Oe(e) {
+  return de.find((r) => r.id === e) || de.find((r) => r.id === "bar") || de[0];
+}
+function tr(e) {
+  return Qt.get(e) || Zt[0];
+}
+function z(e) {
+  let r = e;
+  if (typeof r == "string") {
+    if (r.length > 2e5) return null;
     try {
-      t = JSON.parse(t);
+      r = JSON.parse(r);
     } catch {
       return null;
     }
   }
-  if (!ot(t) || !("type" in t) && !("categories" in t) && !("series" in t)) return null;
-  const r = me, n = Sn.has(String(t.type || "")) ? String(t.type) : r.type, o = Ut.has(String(t.theme || "")) ? String(t.theme) : r.theme;
-  let i = (Array.isArray(t.categories) ? t.categories.slice(0, An) : r.categories.slice()).map((f, y) => F(f, nt) || "分类 " + (y + 1));
+  if (!Ne(r) || !("type" in r) && !("categories" in r) && !("series" in r)) return null;
+  const n = xe, a = On.has(String(r.type || "")) ? String(r.type) : n.type, t = Qt.has(String(r.theme || "")) ? String(r.theme) : n.theme;
+  let i = (Array.isArray(r.categories) ? r.categories.slice(0, Dn) : n.categories.slice()).map((y, g) => $(y, ke) || "分类 " + (g + 1));
   i.length || (i = ["分类 1"]);
-  let l = (Array.isArray(t.series) ? t.series.slice(0, _n) : r.series).map((f, y) => {
-    const h = ot(f) ? f : {}, w = Array.isArray(h.values) ? h.values : Array.isArray(h.data) ? h.data : [], m = i.map((p, b) => ee(w[b], 0, -q, q));
-    return { name: F(h.name, nt) || "系列 " + (y + 1), values: m };
+  let l = (Array.isArray(r.series) ? r.series.slice(0, In) : n.series).map((y, g) => {
+    const c = Ne(y) ? y : {}, w = Array.isArray(c.values) ? c.values : Array.isArray(c.data) ? c.data : [], v = i.map((f, d) => Z(w[d], 0, -F, F));
+    return { name: $(c.name, ke) || "系列 " + (g + 1), values: v };
   });
   l.length || (l = [{ name: "系列 1", values: i.map(() => 0) }]);
-  let c = ee(t.min, r.min, -q, q), d = ee(t.max, r.max, -q, q);
-  d <= c && (c = 0, d = 100);
-  const u = Math.round(ee(t.height, r.height, 240, 640));
-  return {
-    v: $t,
-    type: n,
-    title: F(t.title, rt),
-    subtitle: F(t.subtitle, rt),
-    theme: o,
-    height: u,
+  let u = Z(r.min, n.min, -F, F), h = Z(r.max, n.max, -F, F);
+  return h <= u && (u = 0, h = 100), {
+    v: Jt,
+    type: a,
+    title: $(r.title, lt),
+    subtitle: $(r.subtitle, lt),
+    theme: t,
+    height: Math.round(Z(r.height, n.height, 240, 640)),
     categories: i,
     series: l,
-    showLegend: V(t.showLegend, !0),
-    showLabels: V(t.showLabels, !0),
-    showGrid: V(t.showGrid, !0),
-    smooth: V(t.smooth, !0),
-    stack: V(t.stack, !1),
-    unit: F(t.unit, Ln),
-    min: c,
-    max: d,
-    preset: F(t.preset, 48)
+    links: jn(r.links, i),
+    showLegend: Y(r.showLegend, !0),
+    showLabels: Y(r.showLabels, !0),
+    showGrid: Y(r.showGrid, !0),
+    smooth: Y(r.smooth, !0),
+    stack: Y(r.stack, !1),
+    unit: $(r.unit, zn),
+    min: u,
+    max: h,
+    preset: $(r.preset, 48)
   };
 }
-function kn(e) {
-  return D(e);
+function qn(e) {
+  return z(e);
 }
-function Mn(e) {
-  const t = D(e);
-  return Te(t || me);
+function Fn(e) {
+  const r = z(e);
+  return Re(r || xe);
 }
-function Nn(e, t) {
-  const r = typeof t == "function" ? t : E, n = D(e) || Te(me);
-  return {
-    headers: [r("分类")].concat(n.series.map((o) => o.name)),
-    rows: n.categories.map((o, a) => [o].concat(n.series.map((i) => i.values[a])))
+function $n(e, r) {
+  const n = typeof r == "function" ? r : E, a = z(e) || Re(xe);
+  return (a.type === "sankey" || a.type === "graph") && a.links.length ? {
+    headers: [n("起点"), n("终点"), n("流量")],
+    rows: a.links.map((t) => [a.categories[t.source] || "", a.categories[t.target] || "", t.value])
+  } : {
+    headers: [n("分类")].concat(a.series.map((t) => t.name)),
+    rows: a.categories.map((t, o) => [t].concat(a.series.map((i) => i.values[o])))
   };
 }
-function ye(e, t) {
-  const r = typeof t == "function" ? t : E, n = D(e);
-  if (!n) return r("图表");
-  const o = { title: n.title || r("未命名图表"), type: r(Ae(n.type).label) }, a = n.series.map((i) => i.name).slice(0, 3).join("、");
-  return a ? r("{title}，{type}，数据系列：{series}", Object.assign({ series: a }, o)) : r("{title}，{type}", o);
+function ve(e, r) {
+  const n = typeof r == "function" ? r : E, a = z(e);
+  if (!a) return n("图表");
+  const t = { title: a.title || n("未命名图表"), type: n(Oe(a.type).label) }, o = a.series.map((i) => i.name).slice(0, 3).join("、");
+  return o ? n("{title}，{type}，数据系列：{series}", Object.assign({ series: o }, t)) : n("{title}，{type}", t);
 }
-function Xt(e) {
+function rr(e) {
   return e && typeof e.tr == "function" ? e.tr : E;
 }
-function Yt(e) {
+function nr(e) {
   for (; e.firstChild; ) e.removeChild(e.firstChild);
 }
-function _e(e, t, r, n) {
-  const o = Nn(t, n), a = e.createElement("div");
-  a.className = "ry-chart-fallback";
+function Pe(e, r, n, a) {
+  const t = $n(r, a), o = e.createElement("div");
+  o.className = "ry-chart-fallback";
   const i = e.createElement("div");
   i.className = "ry-chart-fallback-head";
   const s = e.createElement("strong");
-  if (s.textContent = t.title || (n ? n(Ae(t.type).label) : Ae(t.type).label), i.appendChild(s), r) {
-    const f = e.createElement("span");
-    f.className = "ry-chart-fallback-note", f.textContent = r, i.appendChild(f);
+  if (s.textContent = r.title || (a ? a(Oe(r.type).label) : Oe(r.type).label), i.appendChild(s), n) {
+    const g = e.createElement("span");
+    g.className = "ry-chart-fallback-note", g.textContent = n, i.appendChild(g);
   }
-  a.appendChild(i);
-  const l = e.createElement("table"), c = e.createElement("thead"), d = e.createElement("tr");
-  o.headers.forEach(function(f) {
-    const y = e.createElement("th");
-    y.textContent = f, d.appendChild(y);
-  }), c.appendChild(d), l.appendChild(c);
-  const u = e.createElement("tbody");
-  return o.rows.forEach(function(f) {
-    const y = e.createElement("tr");
-    f.forEach(function(h) {
-      const w = e.createElement("td");
-      w.textContent = String(h), y.appendChild(w);
-    }), u.appendChild(y);
-  }), l.appendChild(u), a.appendChild(l), a;
+  o.appendChild(i);
+  const l = e.createElement("table"), u = e.createElement("thead"), h = e.createElement("tr");
+  t.headers.forEach(function(g) {
+    const c = e.createElement("th");
+    c.textContent = g, h.appendChild(c);
+  }), u.appendChild(h), l.appendChild(u);
+  const y = e.createElement("tbody");
+  return t.rows.forEach(function(g) {
+    const c = e.createElement("tr");
+    g.forEach(function(w) {
+      const v = e.createElement("td");
+      v.textContent = String(w), c.appendChild(v);
+    }), y.appendChild(c);
+  }), l.appendChild(y), o.appendChild(l), o;
 }
-function Rn(e) {
+function Gn(e) {
   return typeof e.theme == "function" ? e.theme() : "light";
 }
-function Kt(e, t, r, n) {
-  let o = null;
+function ar(e, r, n, a) {
+  let t = null;
   try {
-    o = n.draw(t, r, { theme: Rn(n), tr: n.tr });
+    t = a.draw(r, n, { theme: Gn(a), tr: a.tr });
   } catch {
-    o = null;
+    t = null;
   }
-  if (!o) return null;
-  e.__ryChart = { chart: o, spec: r };
-  const a = e.ownerDocument && e.ownerDocument.defaultView || window, i = function() {
+  if (!t) return null;
+  e.__ryChart = { chart: t, spec: n };
+  const o = e.ownerDocument && e.ownerDocument.defaultView || window, i = function() {
     try {
-      o.resize();
+      t.resize();
     } catch {
     }
   };
-  return typeof a.ResizeObserver == "function" ? (e.__ryChartObserver = new a.ResizeObserver(i), e.__ryChartObserver.observe(t)) : (a.addEventListener("resize", i), e.__ryChartResize = i), o;
+  return typeof o.ResizeObserver == "function" ? (e.__ryChartObserver = new o.ResizeObserver(i), e.__ryChartObserver.observe(r)) : (o.addEventListener("resize", i), e.__ryChartResize = i), t;
 }
-function Re(e) {
-  const t = e.__ryChart;
-  if (t) {
+function ze(e) {
+  const r = e.__ryChart;
+  if (r) {
     e.__ryChart = null;
     try {
       e.__ryChartObserver && e.__ryChartObserver.disconnect();
     } catch {
     }
     if (e.__ryChartResize) {
-      const r = e.ownerDocument && e.ownerDocument.defaultView || window;
+      const n = e.ownerDocument && e.ownerDocument.defaultView || window;
       try {
-        r.removeEventListener("resize", e.__ryChartResize);
+        n.removeEventListener("resize", e.__ryChartResize);
       } catch {
       }
     }
     e.__ryChartObserver = null, e.__ryChartResize = null;
     try {
-      t.chart && typeof t.chart.dispose == "function" && t.chart.dispose();
+      r.chart && typeof r.chart.dispose == "function" && r.chart.dispose();
     } catch {
     }
   }
 }
-function On(e, t) {
-  const r = Xt(t), n = e.__ryChart;
-  if (!n) return !1;
-  Re(e);
-  const o = e.querySelector(".ry-chart-canvas");
-  if (!o) return !1;
-  if (o.setAttribute("aria-label", ye(n.spec, t.tr)), Kt(e, o, n.spec, t)) return !0;
-  const a = e.ownerDocument, i = !t.usesECharts || t.usesECharts(n.spec);
-  return Yt(e), e.classList.add("ry-chart-box-fallback"), e.appendChild(_e(a, n.spec, r(i ? "图表引擎未加载，当前显示数据表" : "图表绘制失败，当前显示数据表"), t.tr)), !1;
+function Hn(e, r) {
+  const n = rr(r), a = e.__ryChart;
+  if (!a) return !1;
+  ze(e);
+  const t = e.querySelector(".ry-chart-canvas");
+  if (!t) return !1;
+  if (t.setAttribute("aria-label", ve(a.spec, r.tr)), ar(e, t, a.spec, r)) return !0;
+  const o = e.ownerDocument, i = !r.usesECharts || r.usesECharts(a.spec);
+  return nr(e), e.classList.add("ry-chart-box-fallback"), e.appendChild(Pe(o, a.spec, n(i ? "图表引擎未加载，当前显示数据表" : "图表绘制失败，当前显示数据表"), r.tr)), !1;
 }
-function Pn(e, t, r) {
-  const n = t || {}, o = Xt(n), a = Array.from(e.querySelectorAll("pre.ry-chart:not([data-ry-rendered])"));
-  if (!a.length) {
-    typeof r == "function" && r();
+function Un(e, r, n) {
+  const a = r || {}, t = rr(a), o = Array.from(e.querySelectorAll("pre.ry-chart:not([data-ry-rendered])"));
+  if (!o.length) {
+    typeof n == "function" && n();
     return;
   }
-  let i = a.length;
+  let i = o.length;
   const s = function() {
     if (!(--i > 0))
       try {
-        typeof r == "function" && r();
-      } catch (h) {
+        typeof n == "function" && n();
+      } catch (w) {
         setTimeout(function() {
-          throw h;
+          throw w;
         }, 0);
       }
-  }, l = e && e.ownerDocument || document, c = function(h, w) {
-    h.setAttribute("data-ry-rendered", "1"), h.style.display = "none", w && h.parentNode && h.parentNode.insertBefore(w, h);
-  }, d = function(h, w, m) {
-    const p = l.createElement("div");
-    p.className = "ry-chart-box ry-chart-box-fallback", p.__ryChartNote = m, p.appendChild(_e(l, w, o(m), n.tr)), c(h, p);
-  }, u = a.map(function(h) {
-    return { pre: h, spec: kn(h.textContent || "") };
-  }), f = u.some(function(h) {
-    return h.spec && (!n.usesECharts || n.usesECharts(h.spec));
-  }), y = function(h) {
-    u.forEach(function(w) {
-      const m = w.pre;
-      if (m.getAttribute("data-ry-rendered") || !m.parentNode) {
+  }, l = e && e.ownerDocument || document, u = function(w, v) {
+    w.setAttribute("data-ry-rendered", "1"), w.style.display = "none", v && w.parentNode && w.parentNode.insertBefore(v, w);
+  }, h = function(w, v, f) {
+    const d = l.createElement("div");
+    d.className = "ry-chart-box ry-chart-box-fallback", d.__ryChartNote = f, d.appendChild(Pe(l, v, t(f), a.tr)), u(w, d);
+  }, y = o.map(function(w) {
+    return { pre: w, spec: qn(w.textContent || "") };
+  }), g = y.some(function(w) {
+    return w.spec && (!a.usesECharts || a.usesECharts(w.spec));
+  }), c = function(w) {
+    y.forEach(function(v) {
+      const f = v.pre;
+      if (f.getAttribute("data-ry-rendered") || !f.parentNode) {
         s();
         return;
       }
-      const p = w.spec;
-      if (!p) {
-        const C = l.createElement("div");
-        C.className = "ry-chart-box ry-chart-box-error", C.setAttribute("data-ry-note", "图表的保存数据无效，无法显示。"), C.textContent = o("图表的保存数据无效，无法显示。"), c(m, C), s();
+      const d = v.spec;
+      if (!d) {
+        const x = l.createElement("div");
+        x.className = "ry-chart-box ry-chart-box-error", x.setAttribute("data-ry-note", "图表的保存数据无效，无法显示。"), x.textContent = t("图表的保存数据无效，无法显示。"), u(f, x), s();
         return;
       }
-      const b = !n.usesECharts || n.usesECharts(p);
-      if (h && b) {
-        d(m, p, "图表引擎未加载，当前显示数据表"), s();
+      const m = !a.usesECharts || a.usesECharts(d);
+      if (w && m) {
+        h(f, d, "图表引擎未加载，当前显示数据表"), s();
         return;
       }
-      const g = l.createElement("div");
-      g.className = "ry-chart-box", g.setAttribute("data-ry-chart-type", p.type);
-      const v = l.createElement("div");
-      v.className = "ry-chart-canvas", v.style.height = Math.max(180, Math.min(640, p.height)) + "px", v.setAttribute("role", "img"), v.setAttribute("aria-label", ye(p, n.tr)), g.appendChild(v), c(m, g), typeof n.onMount == "function" && n.onMount(g), Kt(g, v, p, n) || (Re(g), Yt(g), g.classList.add("ry-chart-box-fallback"), g.__ryChartNote = "图表绘制失败，当前显示数据表", g.appendChild(_e(l, p, o(g.__ryChartNote), n.tr))), s();
+      const p = l.createElement("div");
+      p.className = "ry-chart-box", p.setAttribute("data-ry-chart-type", d.type);
+      const b = l.createElement("div");
+      b.className = "ry-chart-canvas", b.style.height = Math.max(180, Math.min(640, d.height)) + "px", b.setAttribute("role", "img"), b.setAttribute("aria-label", ve(d, a.tr)), p.appendChild(b), u(f, p), typeof a.onMount == "function" && a.onMount(p), ar(p, b, d, a) || (ze(p), nr(p), p.classList.add("ry-chart-box-fallback"), p.__ryChartNote = "图表绘制失败，当前显示数据表", p.appendChild(Pe(l, d, t(p.__ryChartNote), a.tr))), s();
     });
   };
-  f ? n.ensureECharts(y) : y(null);
+  g ? a.ensureECharts(c) : c(null);
 }
-const Wt = 1, Le = [
+const or = 1, De = [
   { id: "mermaid", label: "Mermaid", hint: "流程图 / 时序图 / 状态图 / 甘特图" },
   { id: "plantuml", label: "PlantUML", hint: "UML 时序 / 类 / 组件 / 活动图" },
   { id: "flowchart", label: "Flowchart", hint: "flowchart.js 文本流程语法" },
   { id: "graphviz", label: "Graphviz", hint: "DOT 语法,本地 WASM 渲染" }
-], Dn = Le.map((e) => e.id), In = new Set(Dn), Jt = "RY_TD_PLANTUML_UNCONFIGURED", Zt = "RY_TD_ABORTED", Bn = [
+], Vn = De.map((e) => e.id), Xn = new Set(Vn), ir = "RY_TD_PLANTUML_UNCONFIGURED", sr = "RY_TD_ABORTED", Wn = [
   { id: "dot", label: "dot · 有向分层" },
   { id: "neato", label: "neato · 力导向" },
   { id: "fdp", label: "fdp · 力导向(较大)" },
   { id: "circo", label: "circo · 环状" },
   { id: "twopi", label: "twopi · 放射状" }
-], jn = new Set(Bn.map((e) => e.id)), zn = Object.freeze({
-  v: Wt,
+], Yn = new Set(Wn.map((e) => e.id)), Kn = Object.freeze({
+  v: or,
   lang: "mermaid",
   source: `graph TD
   A[开始] --> B[处理]
@@ -1136,386 +1172,680 @@ const Wt = 1, Le = [
   height: 420,
   title: ""
 });
-function qn(e) {
+function Jn(e) {
   return String(e ?? "").replace(/\r\n?/g, `
 `).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").slice(0, 6e4).trim();
 }
-function Fn(e, t) {
-  return String(e ?? "").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, t);
+function Zn(e, r) {
+  return String(e ?? "").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, r);
 }
-function Oe(e) {
-  return Le.find((t) => t.id === e) || Le[0];
+function je(e) {
+  return De.find((r) => r.id === e) || De[0];
 }
-function Pe(e) {
-  let t = e;
-  if (typeof t == "string") {
-    if (t.length > 12e4) return null;
+function qe(e) {
+  let r = e;
+  if (typeof r == "string") {
+    if (r.length > 12e4) return null;
     try {
-      t = JSON.parse(t);
+      r = JSON.parse(r);
     } catch {
       return null;
     }
   }
-  if (!t || typeof t != "object" || Array.isArray(t) || !("lang" in t) && !("source" in t)) return null;
-  const r = In.has(String(t.lang || "")) ? String(t.lang) : "mermaid", n = jn.has(String(t.engine || "")) ? String(t.engine) : "dot", o = Math.round(Number(t.height) || zn.height);
+  if (!r || typeof r != "object" || Array.isArray(r) || !("lang" in r) && !("source" in r)) return null;
+  const n = Xn.has(String(r.lang || "")) ? String(r.lang) : "mermaid", a = Yn.has(String(r.engine || "")) ? String(r.engine) : "dot", t = Math.round(Number(r.height) || Kn.height);
   return {
-    v: Wt,
-    lang: r,
-    source: qn(t.source),
-    engine: n,
-    height: Math.max(240, Math.min(800, o)),
-    title: Fn(t.title, 100)
+    v: or,
+    lang: n,
+    source: Jn(r.source),
+    engine: a,
+    height: Math.max(240, Math.min(800, t)),
+    title: Zn(r.title, 100)
   };
 }
-function $n(e) {
-  return Pe(e);
+function Qn(e) {
+  return qe(e);
 }
-function De(e) {
-  const t = Pe(e);
-  return t ? (t.title || Oe(t.lang).label) + " 文本绘图" : "文本绘图";
+function Fe(e) {
+  const r = qe(e);
+  return r ? (r.title || je(r.lang).label) + " 文本绘图" : "文本绘图";
 }
-function Hn(e) {
+function ea(e) {
   return e && typeof e.tr == "function" ? e.tr : E;
 }
-function Un(e, t) {
-  return e ? t ? t(e.key, e.params) : E(e.key, e.params) : "";
+function ta(e, r) {
+  return e ? r ? r(e.key, e.params) : E(e.key, e.params) : "";
 }
-function Qt(e, t, r) {
-  e.__ryTdNote = t;
-  const n = e.querySelector(".ry-text-diagram-fallback-head span");
-  n && (n.textContent = Un(t, r));
+function lr(e, r, n) {
+  e.__ryTdNote = r;
+  const a = e.querySelector(".ry-text-diagram-fallback-head span");
+  a && (a.textContent = ta(r, n));
 }
-function Vn(e, t, r, n) {
+function ra(e, r, n, a) {
+  const t = e.createElement("div");
+  t.className = "ry-text-diagram-box ry-text-diagram-fallback", t.setAttribute("data-ry-td-lang", r.lang);
   const o = e.createElement("div");
-  o.className = "ry-text-diagram-box ry-text-diagram-fallback", o.setAttribute("data-ry-td-lang", t.lang);
-  const a = e.createElement("div");
-  a.className = "ry-text-diagram-fallback-head";
-  const i = e.createElement("strong"), s = Oe(t.lang).label;
-  i.textContent = t.title || (n ? n(s) : s), t.title || o.setAttribute("data-ry-td-format", t.lang);
+  o.className = "ry-text-diagram-fallback-head";
+  const i = e.createElement("strong"), s = je(r.lang).label;
+  i.textContent = r.title || (a ? a(s) : s), r.title || t.setAttribute("data-ry-td-format", r.lang);
   const l = e.createElement("span");
-  a.appendChild(i), a.appendChild(l), o.appendChild(a);
-  const c = e.createElement("pre");
-  return c.textContent = t.source, o.appendChild(c), Qt(o, r, n), o;
+  o.appendChild(i), o.appendChild(l), t.appendChild(o);
+  const u = e.createElement("pre");
+  return u.textContent = r.source, t.appendChild(u), lr(t, n, a), t;
 }
-function Gn(e, t) {
-  const r = e && e.code;
-  return r === Zt ? null : r === Jt ? { key: "未配置 PlantUML 渲染服务，显示源码", params: null } : { key: "渲染失败：{message}", params: { message: e && e.message || t("未知错误") } };
+function na(e, r) {
+  const n = e && e.code;
+  return n === sr ? null : n === ir ? { key: "未配置 PlantUML 渲染服务，显示源码", params: null } : { key: "渲染失败：{message}", params: { message: e && e.message || r("未知错误") } };
 }
-function Xn(e, t) {
-  const r = e.createElement("div");
-  r.className = "ry-text-diagram-box", r.setAttribute("data-ry-td-lang", t.lang);
+function aa(e, r) {
   const n = e.createElement("div");
-  return n.className = "ry-text-diagram-host", n.style.minHeight = Math.max(180, Math.min(800, t.height)) + "px", n.setAttribute("role", "img"), n.setAttribute("aria-label", De(t)), r.appendChild(n), r;
+  n.className = "ry-text-diagram-box", n.setAttribute("data-ry-td-lang", r.lang);
+  const a = e.createElement("div");
+  return a.className = "ry-text-diagram-host", a.style.minHeight = Math.max(180, Math.min(800, r.height)) + "px", a.setAttribute("role", "img"), a.setAttribute("aria-label", Fe(r)), n.appendChild(a), n;
 }
-function er(e, t, r, n) {
+function cr(e, r, n, a) {
   return Promise.resolve().then(function() {
-    return n.render(t, r, { theme: typeof n.theme == "function" ? n.theme() : "light", plantumlServer: n.plantumlServer });
-  }).then(function(o) {
-    return e.__ryTextDiagram = { ctl: o || null, spec: r }, e.__ryTdError = null, !0;
-  }, function(o) {
-    return e.__ryTdError = o, !1;
+    return a.render(r, n, { theme: typeof a.theme == "function" ? a.theme() : "light", plantumlServer: a.plantumlServer });
+  }).then(function(t) {
+    return e.__ryTextDiagram = { ctl: t || null, spec: n }, e.__ryTdError = null, !0;
+  }, function(t) {
+    return e.__ryTdError = t, !1;
   });
 }
-function Yn(e, t, r) {
-  const n = t || {}, o = Hn(n), a = Array.from(e.querySelectorAll("pre.ry-text-diagram:not([data-ry-rendered])"));
-  if (!a.length) {
-    typeof r == "function" && r();
+function oa(e, r, n) {
+  const a = r || {}, t = ea(a), o = Array.from(e.querySelectorAll("pre.ry-text-diagram:not([data-ry-rendered])"));
+  if (!o.length) {
+    typeof n == "function" && n();
     return;
   }
-  let i = a.length;
+  let i = o.length;
   const s = function() {
     if (!(--i > 0))
       try {
-        typeof r == "function" && r();
-      } catch (c) {
+        typeof n == "function" && n();
+      } catch (u) {
         setTimeout(function() {
-          throw c;
+          throw u;
         }, 0);
       }
   }, l = e.ownerDocument || document;
-  a.forEach(function(c) {
-    if (c.setAttribute("data-ry-rendered", "1"), c.style.display = "none", !c.parentNode) {
+  o.forEach(function(u) {
+    if (u.setAttribute("data-ry-rendered", "1"), u.style.display = "none", !u.parentNode) {
       s();
       return;
     }
-    const d = $n(c.textContent || "");
-    if (!d) {
-      const f = l.createElement("div");
-      f.className = "ry-text-diagram-box ry-text-diagram-error", f.setAttribute("data-ry-note", "文本绘图的保存数据无效，无法显示。"), f.textContent = o("文本绘图的保存数据无效，无法显示。"), c.parentNode.insertBefore(f, c), s();
+    const h = Qn(u.textContent || "");
+    if (!h) {
+      const g = l.createElement("div");
+      g.className = "ry-text-diagram-box ry-text-diagram-error", g.setAttribute("data-ry-note", "文本绘图的保存数据无效，无法显示。"), g.textContent = t("文本绘图的保存数据无效，无法显示。"), u.parentNode.insertBefore(g, u), s();
       return;
     }
-    const u = Xn(l, d);
-    c.parentNode.insertBefore(u, c), typeof n.onMount == "function" && n.onMount(u), er(u, u.firstChild, d, n).then(function(f) {
-      if (!f) {
-        const y = Gn(u.__ryTdError, o);
-        if (!y) {
-          u.remove(), s();
+    const y = aa(l, h);
+    u.parentNode.insertBefore(y, u), typeof a.onMount == "function" && a.onMount(y), cr(y, y.firstChild, h, a).then(function(g) {
+      if (!g) {
+        const c = na(y.__ryTdError, t);
+        if (!c) {
+          y.remove(), s();
           return;
         }
-        const h = Vn(l, d, y, n.tr);
-        u.replaceWith(h);
+        const w = ra(l, h, c, a.tr);
+        y.replaceWith(w);
       }
       s();
     });
   });
 }
-function Kn(e, t) {
-  const r = t || {}, n = e.__ryTextDiagram;
-  if (!n) return Promise.resolve(!1);
-  const o = e.querySelector(".ry-text-diagram-host");
-  if (!o) return Promise.resolve(!1);
-  const a = o.cloneNode(!1);
-  return a.textContent = "", a.setAttribute("aria-label", De(n.spec)), er(e, a, n.spec, r).then(function(i) {
+function ia(e, r) {
+  const n = r || {}, a = e.__ryTextDiagram;
+  if (!a) return Promise.resolve(!1);
+  const t = e.querySelector(".ry-text-diagram-host");
+  if (!t) return Promise.resolve(!1);
+  const o = t.cloneNode(!1);
+  return o.textContent = "", o.setAttribute("aria-label", Fe(a.spec)), cr(e, o, a.spec, n).then(function(i) {
     if (!i)
-      return e.__ryTextDiagram = n, e.__ryTdError = null, !1;
+      return e.__ryTextDiagram = a, e.__ryTdError = null, !1;
     try {
-      n.ctl && typeof n.ctl.dispose == "function" && n.ctl.dispose();
+      a.ctl && typeof a.ctl.dispose == "function" && a.ctl.dispose();
     } catch {
     }
-    return e.replaceChild(a, o), !0;
+    return e.replaceChild(o, t), !0;
   });
 }
-function Wn(e) {
-  const t = e.__ryTextDiagram;
-  if (t) {
+function sa(e) {
+  const r = e.__ryTextDiagram;
+  if (r) {
     e.__ryTextDiagram = null;
     try {
-      t.ctl && typeof t.ctl.dispose == "function" && t.ctl.dispose();
+      r.ctl && typeof r.ctl.dispose == "function" && r.ctl.dispose();
     } catch {
     }
   }
 }
-function Jn(e, t) {
+function la(e, r) {
   if (!e.__ryTdNote) return;
-  const r = e.querySelector(".ry-text-diagram-fallback-head strong"), n = e.getAttribute("data-ry-td-format");
-  r && n && (r.textContent = t(Oe(n).label)), Qt(e, e.__ryTdNote, t);
+  const n = e.querySelector(".ry-text-diagram-fallback-head strong"), a = e.getAttribute("data-ry-td-format");
+  n && a && (n.textContent = r(je(a).label)), lr(e, e.__ryTdNote, r);
 }
-function ke(e) {
-  const t = e || "";
-  return function(r) {
-    const n = r && typeof r == "object" ? r.value : r;
-    return String(n ?? "") + t;
+function U(e) {
+  const r = e || "";
+  return function(n) {
+    const a = n && typeof n == "object" ? n.value : n;
+    return String(a ?? "") + r;
   };
 }
-function Zn(e) {
+function ut(e) {
+  return String(e ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function ca(e) {
   return {
     text: e ? "#dbe3ee" : "#273142",
     muted: e ? "#98a4b5" : "#6b7482",
     grid: e ? "rgba(219,227,238,.14)" : "rgba(39,49,66,.12)",
     tipBg: e ? "#1f2937" : "#ffffff",
-    tipBorder: e ? "#435066" : "#dce3ee"
+    tipBorder: e ? "#435066" : "#dce3ee",
+    surface: e ? "#17202d" : "#ffffff"
   };
 }
-function Qn(e, t, r) {
-  const n = e.stack ? "total" : void 0, o = ke(e.unit);
-  return e.series.map((a, i) => {
-    const s = t[i % t.length];
-    if (e.type === "line" || e.type === "area") {
-      const l = {
-        name: a.name,
-        type: "line",
-        data: a.values,
-        smooth: e.smooth ? 0.35 : !1,
-        showSymbol: e.categories.length <= 20,
-        symbol: "circle",
-        symbolSize: 7,
-        lineStyle: { width: 2.5 },
-        itemStyle: { color: s },
-        label: { show: e.showLabels, position: "top", color: r.text, formatter: o }
-      };
-      return e.type === "area" && (l.areaStyle = { color: s, opacity: 0.16 }), l;
-    }
-    return e.type === "scatter" ? {
-      name: a.name,
-      type: "scatter",
-      data: a.values,
-      symbolSize: function(l) {
-        const c = Math.abs(Number(l) || 0);
-        return Math.max(9, Math.min(24, 8 + Math.sqrt(c) * 1.2));
-      },
-      itemStyle: { color: s, opacity: 0.82 },
-      label: { show: e.showLabels, position: "top", color: r.text, formatter: o }
-    } : {
-      name: a.name,
-      type: "bar",
-      data: a.values,
-      stack: n,
-      barMaxWidth: 46,
-      itemStyle: { color: s },
-      label: { show: e.showLabels, position: e.type === "hbar" ? "right" : "top", color: r.text, formatter: o }
-    };
+function N(e, r, n) {
+  const a = n || {};
+  return {
+    type: "category",
+    data: a.data || e.categories,
+    boundaryGap: a.boundaryGap !== !1,
+    inverse: !!a.inverse,
+    axisLine: { lineStyle: { color: r.grid } },
+    axisTick: { show: !1 },
+    axisLabel: {
+      color: r.muted,
+      interval: "auto",
+      rotate: a.rotate ? 28 : 0,
+      formatter: function(t) {
+        return String(t).length > 10 ? String(t).slice(0, 9) + "…" : t;
+      }
+    },
+    splitLine: { show: !1 }
+  };
+}
+function R(e, r, n) {
+  const a = n || {};
+  return {
+    type: "value",
+    min: a.min,
+    max: a.max,
+    axisLine: { show: !1 },
+    axisTick: { show: !1 },
+    axisLabel: { color: r.muted, formatter: a.formatter || U(e.unit) },
+    splitLine: { show: e.showGrid, lineStyle: { color: r.grid, type: "dashed" } }
+  };
+}
+function O(e, r, n, a) {
+  return {
+    left: 18,
+    right: n ?? 22,
+    top: (e.title ? 28 : 0) + (e.subtitle ? 20 : 0) + 28,
+    bottom: r ? a ?? 44 : 22,
+    containLabel: !0
+  };
+}
+function dt(e) {
+  if (e.links.length) return e.links;
+  const r = [], n = e.series[0] ? e.series[0].values : [];
+  for (let a = 0; a < e.categories.length - 1; a++)
+    r.push({ source: a, target: a + 1, value: Math.max(1, Math.abs(Number(n[a]) || 0), Math.abs(Number(n[a + 1]) || 0)) });
+  return r;
+}
+function ft(e) {
+  const r = /* @__PURE__ */ new Set();
+  return e.map((n) => {
+    const a = String(n);
+    let t = a, o = 1;
+    for (; r.has(t); ) t = a + " #" + ++o;
+    return r.add(t), t;
   });
 }
-function eo(e, t) {
-  const r = D(e) || Mn(me), n = !!(t && t.theme === "dark"), o = Gt(r.theme).colors, a = Zn(n), i = ke(r.unit), s = r.series.map((m) => m.name), l = r.type === "pie" || r.type === "donut" || r.type === "funnel", c = r.subtitle ? 10 : 14, d = r.showLegend && (l || r.series.length > 1), u = {
+function ht(e, r, n, a, t, o) {
+  const i = o || {}, s = a[n % a.length], l = {
+    name: r.name,
+    type: "line",
+    data: r.values,
+    smooth: e.type !== "step" && e.smooth ? 0.35 : !1,
+    showSymbol: e.categories.length <= 20,
+    symbol: "circle",
+    symbolSize: i.symbolSize || 7,
+    lineStyle: { width: 2.5 },
+    itemStyle: { color: s },
+    label: { show: e.showLabels, position: "top", color: t.text, formatter: U(e.unit) }
+  };
+  return e.type === "step" && (l.step = "middle"), e.type === "area" && (l.areaStyle = { color: s, opacity: 0.16 }), e.stack && (l.stack = "total"), l;
+}
+function ua(e, r, n, a, t, o) {
+  const i = a[n % a.length];
+  let s = 1;
+  return e.series.forEach((l) => l.values.forEach((u) => {
+    s = Math.max(s, Math.abs(Number(u) || 0));
+  })), {
+    name: r.name,
+    type: "scatter",
+    data: r.values,
+    symbolSize: o ? function(l) {
+      const u = Math.abs(Number(l) || 0);
+      return Math.max(10, Math.min(44, 8 + Math.sqrt(u / s) * 34));
+    } : 10,
+    itemStyle: { color: i, opacity: 0.82 },
+    label: { show: e.showLabels, position: "top", color: t.text, formatter: U(e.unit) }
+  };
+}
+function oe(e, r, n, a, t, o) {
+  const i = o || {}, s = a[n % a.length];
+  return {
+    name: r.name,
+    type: "bar",
+    data: i.data || r.values,
+    stack: i.stack,
+    barMaxWidth: 46,
+    barCategoryGap: i.barCategoryGap,
+    barGap: i.barGap,
+    itemStyle: { color: s },
+    label: { show: e.showLabels, position: i.horizontal ? "right" : "top", color: t.text, formatter: i.formatter || U(e.unit) }
+  };
+}
+function da(e, r) {
+  const n = r || {}, a = typeof n.tr == "function" ? n.tr : E, t = z(e) || Fn(xe), o = n.theme === "dark", i = tr(t.theme).colors, s = ca(o), l = U(t.unit), u = t.series.map((f) => f.name), h = t.type === "pie" || t.type === "donut" || t.type === "rose" || t.type === "funnel", y = ["pie", "donut", "rose", "funnel", "radar", "gauge", "treemap", "sunburst", "heatmap", "parallel", "sankey", "graph"].indexOf(t.type) >= 0, g = t.showLegend && (h || u.length > 1), c = {
     animationDuration: 480,
     backgroundColor: "transparent",
-    color: o,
+    color: i,
     title: {
-      show: !!(r.title || r.subtitle),
-      text: r.title,
-      subtext: r.subtitle,
+      show: !!(t.title || t.subtitle),
+      text: t.title,
+      subtext: t.subtitle,
       left: "center",
-      top: c,
+      top: t.subtitle ? 10 : 14,
       itemGap: 6,
-      textStyle: { color: a.text, fontSize: 17, fontWeight: 600 },
-      subtextStyle: { color: a.muted, fontSize: 12 }
+      textStyle: { color: s.text, fontSize: 17, fontWeight: 600 },
+      subtextStyle: { color: s.muted, fontSize: 12 }
     },
     tooltip: {
       show: !0,
-      trigger: r.type === "pie" || r.type === "donut" || r.type === "funnel" || r.type === "radar" || r.type === "gauge" ? "item" : "axis",
+      trigger: y ? "item" : "axis",
       confine: !0,
-      backgroundColor: a.tipBg,
-      borderColor: a.tipBorder,
+      backgroundColor: s.tipBg,
+      borderColor: s.tipBorder,
       borderWidth: 1,
-      textStyle: { color: a.text, fontSize: 12 },
-      valueFormatter: void 0
+      textStyle: { color: s.text, fontSize: 12 }
     },
     legend: {
-      show: d,
-      data: l ? r.categories : s,
+      show: g,
+      data: h ? t.categories : u,
       bottom: 2,
-      textStyle: { color: a.muted },
+      textStyle: { color: s.muted },
       itemWidth: 12,
       itemHeight: 8
     }
   };
-  if (r.type === "pie" || r.type === "donut")
-    return u.series = [{
-      name: r.series[0].name,
+  if (t.type === "pie" || t.type === "donut" || t.type === "rose") {
+    const f = t.type === "rose";
+    return c.series = [{
+      name: t.series[0].name,
       type: "pie",
-      radius: r.type === "donut" ? ["42%", "68%"] : "68%",
-      center: ["50%", r.title || r.subtitle ? "56%" : "50%"],
-      roseType: !1,
+      radius: t.type === "donut" ? ["42%", "68%"] : f ? ["14%", "72%"] : "68%",
+      center: ["50%", t.title || t.subtitle ? "56%" : "50%"],
+      roseType: f ? "radius" : !1,
       avoidLabelOverlap: !0,
-      itemStyle: { borderColor: n ? "#17202d" : "#ffffff", borderWidth: 2 },
+      itemStyle: { borderColor: s.surface, borderWidth: 2 },
       label: {
-        show: r.showLabels,
-        color: a.text,
-        formatter: function(m) {
-          return (m && m.name ? m.name + `
-` : "") + (m && m.percent != null ? m.percent + "%" : "");
+        show: t.showLabels,
+        color: s.text,
+        formatter: function(d) {
+          return (d && d.name ? d.name + `
+` : "") + (d && d.percent != null ? d.percent + "%" : "");
         }
       },
-      labelLine: { show: r.showLabels, lineStyle: { color: a.grid } },
-      data: r.categories.map((m, p) => ({ name: m, value: Math.max(0, r.series[0].values[p] || 0) }))
-    }], u;
-  if (r.type === "funnel")
-    return r.showLegend || (u.legend.show = !1), u.series = [{
-      name: r.series[0].name,
+      labelLine: { show: t.showLabels, lineStyle: { color: s.grid } },
+      data: t.categories.map((d, m) => ({ name: d, value: Math.max(0, t.series[0].values[m] || 0) }))
+    }], c;
+  }
+  if (t.type === "funnel")
+    return t.showLegend || (c.legend.show = !1), c.series = [{
+      name: t.series[0].name,
       type: "funnel",
       left: "12%",
       right: "12%",
-      top: r.title || r.subtitle ? 78 : 24,
-      bottom: u.legend.show ? 48 : 18,
+      top: t.title || t.subtitle ? 78 : 24,
+      bottom: c.legend.show ? 48 : 18,
       minSize: "22%",
       maxSize: "92%",
       sort: "descending",
       gap: 3,
-      label: { show: !0, position: "inside", color: "#ffffff", formatter: ke(r.unit) },
+      label: { show: !0, position: "inside", color: "#ffffff", formatter: l },
       labelLine: { length: 12, lineStyle: { width: 1, type: "solid" } },
-      itemStyle: { borderColor: n ? "#17202d" : "#ffffff", borderWidth: 2 },
-      data: r.categories.map((m, p) => ({ name: m, value: Math.max(0, r.series[0].values[p] || 0) }))
-    }], u;
-  if (r.type === "radar") {
-    const m = r.categories.map((p, b) => {
-      let g = 0;
-      return r.series.forEach((v) => {
-        g = Math.max(g, Math.abs(Number(v.values[b]) || 0));
-      }), { name: p, max: Math.max(1, Math.ceil(g * 1.2)) };
+      itemStyle: { borderColor: s.surface, borderWidth: 2 },
+      data: t.categories.map((f, d) => ({ name: f, value: Math.max(0, t.series[0].values[d] || 0) }))
+    }], c;
+  if (t.type === "radar") {
+    const f = t.categories.map((d, m) => {
+      let p = 0;
+      return t.series.forEach((b) => {
+        p = Math.max(p, Math.abs(Number(b.values[m]) || 0));
+      }), { name: d, max: Math.max(1, Math.ceil(p * 1.2)) };
     });
-    return u.radar = {
-      indicator: m,
-      center: ["50%", r.title || r.subtitle ? "55%" : "50%"],
+    return c.radar = {
+      indicator: f,
+      center: ["50%", t.title || t.subtitle ? "55%" : "50%"],
       radius: "64%",
       splitNumber: 4,
-      axisName: void 0,
-      name: { textStyle: { color: a.muted, fontSize: 12 } },
-      axisLine: { lineStyle: { color: a.grid } },
-      splitLine: { lineStyle: { color: a.grid } },
+      name: { textStyle: { color: s.muted, fontSize: 12 } },
+      axisLine: { lineStyle: { color: s.grid } },
+      splitLine: { lineStyle: { color: s.grid } },
       splitArea: { show: !1 }
-    }, u.series = [{
+    }, c.series = [{
       type: "radar",
       symbol: "circle",
       symbolSize: 6,
       lineStyle: { width: 2 },
       areaStyle: { opacity: 0.14 },
-      label: { show: r.showLabels, color: a.text, formatter: i },
-      data: r.series.map((p, b) => ({ name: p.name, value: p.values, itemStyle: { color: o[b % o.length] } }))
-    }], u;
+      label: { show: t.showLabels, color: s.text, formatter: l },
+      data: t.series.map((d, m) => ({ name: d.name, value: d.values, itemStyle: { color: i[m % i.length] } }))
+    }], c;
   }
-  if (r.type === "gauge") {
-    u.legend.show = !1, u.tooltip.formatter = "{b}: {c}" + r.unit;
-    const m = r.series[0].values[0] || 0, p = o[0];
-    return u.series = [{
-      name: r.series[0].name,
+  if (t.type === "gauge") {
+    c.legend.show = !1, c.tooltip.formatter = "{b}: {c}" + t.unit;
+    const f = t.series[0].values[0] || 0, d = i[0];
+    return c.series = [{
+      name: t.series[0].name,
       type: "gauge",
-      min: r.min,
-      max: r.max,
+      min: t.min,
+      max: t.max,
       startAngle: 215,
       endAngle: -35,
       radius: "78%",
-      center: ["50%", r.title || r.subtitle ? "58%" : "54%"],
-      axisLine: { lineStyle: { width: 15, color: [[0.2, n ? "#344257" : "#e6ebf2"], [0.8, p], [1, "#f59e0b"]] } },
-      axisTick: { length: 6, lineStyle: { color: a.muted } },
-      splitLine: { length: 12, lineStyle: { color: a.muted } },
-      axisLabel: { color: a.muted, distance: 20 },
+      center: ["50%", t.title || t.subtitle ? "58%" : "54%"],
+      axisLine: { lineStyle: { width: 15, color: [[0.2, o ? "#344257" : "#e6ebf2"], [0.8, d], [1, "#f59e0b"]] } },
+      axisTick: { length: 6, lineStyle: { color: s.muted } },
+      splitLine: { length: 12, lineStyle: { color: s.muted } },
+      axisLabel: { color: s.muted, distance: 20 },
       pointer: { width: 5, length: "62%" },
-      itemStyle: { color: p },
-      detail: { formatter: "{value}" + r.unit, color: a.text, fontSize: 24, fontWeight: 600, offsetCenter: [0, "38%"] },
+      itemStyle: { color: d },
+      detail: { formatter: "{value}" + t.unit, color: s.text, fontSize: 24, fontWeight: 600, offsetCenter: [0, "38%"] },
       title: { show: !1 },
-      data: [{ value: m, name: r.series[0].name }]
-    }], u;
+      data: [{ value: f, name: t.series[0].name }]
+    }], c;
   }
-  const f = r.type === "hbar", y = r.type === "line" || r.type === "area" || r.type === "scatter", h = {
-    type: "category",
-    data: r.categories,
-    boundaryGap: !y,
-    inverse: f,
-    axisLine: { lineStyle: { color: a.grid } },
-    axisTick: { show: !1 },
-    axisLabel: {
-      color: a.muted,
-      interval: "auto",
-      rotate: !f && r.categories.length > 8 ? 28 : 0,
-      formatter: function(m) {
-        return String(m).length > 10 ? String(m).slice(0, 9) + "…" : m;
+  if (t.type === "treemap")
+    return c.legend.show = !1, c.series = [{
+      name: t.series[0].name,
+      type: "treemap",
+      left: 16,
+      right: 16,
+      top: (t.title ? 38 : 12) + (t.subtitle ? 22 : 0),
+      bottom: 12,
+      roam: !1,
+      nodeClick: !1,
+      breadcrumb: { show: !1 },
+      label: {
+        show: t.showLabels,
+        color: "#ffffff",
+        formatter: function(f) {
+          return f.name + `
+` + (Number(f.value) || 0) + t.unit;
+        }
+      },
+      itemStyle: { borderColor: s.surface, borderWidth: 2, gapWidth: 2 },
+      data: t.categories.map((f, d) => ({ name: f, value: Math.max(0, t.series[0].values[d] || 0) }))
+    }], c;
+  if (t.type === "sunburst") {
+    c.legend.show = !1;
+    const f = t.categories.map((m, p) => ({ name: m, value: Math.max(0, t.series[0].values[p] || 0) })), d = f.reduce((m, p) => m + p.value, 0) || 1;
+    return c.series = [{
+      name: t.series[0].name,
+      type: "sunburst",
+      radius: ["10%", "82%"],
+      center: ["50%", t.title || t.subtitle ? "56%" : "50%"],
+      nodeClick: !1,
+      sort: "descending",
+      data: [{ name: t.series[0].name, value: d, children: f }],
+      levels: [
+        { r0: "10%", r1: "36%", itemStyle: { borderColor: s.surface, borderWidth: 2 }, label: { show: t.showLabels, color: "#ffffff" } },
+        { r0: "38%", r1: "82%", itemStyle: { borderColor: s.surface, borderWidth: 2 }, label: { show: t.showLabels, color: "#ffffff", formatter: function(m) {
+          return m.name;
+        } } }
+      ]
+    }], c;
+  }
+  if (t.type === "heatmap") {
+    c.legend.show = !1;
+    const f = t.series.flatMap((m) => m.values.map((p) => Math.abs(Number(p) || 0))), d = Math.max(1, Math.max.apply(null, f.length ? f : [100]));
+    return c.grid = O(t, !1, 18, 46), c.xAxis = N(t, s, { boundaryGap: !0 }), c.yAxis = {
+      type: "category",
+      data: u,
+      inverse: !0,
+      axisLine: { lineStyle: { color: s.grid } },
+      axisTick: { show: !1 },
+      axisLabel: { color: s.muted },
+      splitLine: { show: !1 }
+    }, c.visualMap = {
+      min: 0,
+      max: d,
+      orient: "horizontal",
+      left: "center",
+      bottom: 4,
+      calculable: !1,
+      itemWidth: 12,
+      itemHeight: 90,
+      textStyle: { color: s.muted },
+      inRange: { color: [o ? "#26384d" : "#e8f1ff"].concat(i.slice(0, 4)) }
+    }, c.series = [{
+      name: t.series[0].name,
+      type: "heatmap",
+      data: t.series.flatMap((m, p) => m.values.map((b, x) => [x, p, Number(b) || 0])),
+      label: { show: t.showLabels, color: s.text, formatter: function(m) {
+        return String(m.value[2]) + t.unit;
+      } },
+      itemStyle: { borderColor: s.surface, borderWidth: 2 }
+    }], c;
+  }
+  if (t.type === "parallel")
+    return c.legend.show = g, c.parallelAxis = t.categories.map((f, d) => ({ dim: d, name: f, nameTextStyle: { color: s.muted }, axisLine: { lineStyle: { color: s.grid } }, axisLabel: { color: s.muted } })), c.parallel = {
+      left: 42,
+      right: 42,
+      top: (t.title ? 38 : 16) + (t.subtitle ? 22 : 0),
+      bottom: c.legend.show ? 42 : 20
+    }, c.series = t.series.map((f, d) => ({
+      name: f.name,
+      type: "parallel",
+      lineStyle: { width: 2.5, opacity: 0.72, color: i[d % i.length] },
+      data: [f.values],
+      label: { show: t.showLabels, color: s.text }
+    })), c;
+  if (t.type === "themeRiver")
+    return c.legend.show = t.showLegend && u.length > 1, c.singleAxis = {
+      type: "value",
+      min: 0,
+      max: Math.max(0, t.categories.length - 1),
+      interval: 1,
+      left: 42,
+      right: 24,
+      top: (t.title ? 42 : 18) + (t.subtitle ? 22 : 0),
+      axisLabel: { color: s.muted, formatter: function(f) {
+        return t.categories[Math.round(f)] || "";
+      } },
+      axisLine: { lineStyle: { color: s.grid } },
+      splitLine: { show: t.showGrid, lineStyle: { color: s.grid } }
+    }, c.series = [{
+      name: t.series[0].name,
+      type: "themeRiver",
+      top: (t.title ? 64 : 34) + (t.subtitle ? 22 : 0),
+      bottom: c.legend.show ? 48 : 24,
+      label: { show: t.showLabels, color: s.text },
+      emphasis: { itemStyle: { shadowBlur: 8, shadowColor: "rgba(0,0,0,.2)" } },
+      data: t.series.flatMap((f) => f.values.map((d, m) => [m, Number(d) || 0, f.name]))
+    }], c;
+  if (t.type === "sankey") {
+    c.legend.show = !1;
+    const f = ft(t.categories), d = dt(t);
+    return c.series = [{
+      name: t.series[0].name,
+      type: "sankey",
+      left: 18,
+      right: 96,
+      top: (t.title ? 46 : 18) + (t.subtitle ? 22 : 0),
+      bottom: 18,
+      nodeWidth: 14,
+      nodeGap: 12,
+      layoutIterations: 32,
+      orient: "horizontal",
+      label: { show: t.showLabels, color: s.text, fontSize: 12 },
+      lineStyle: { color: "gradient", opacity: 0.34, curveness: 0.5 },
+      emphasis: { focus: "adjacency" },
+      data: f.map((m) => ({ name: m })),
+      links: d.map((m) => ({ source: f[m.source], target: f[m.target], value: Math.max(0, m.value) })).filter((m) => m.source && m.target && m.source !== m.target)
+    }], c;
+  }
+  if (t.type === "graph") {
+    c.legend.show = !1;
+    const f = ft(t.categories), d = dt(t), m = t.categories.map((b, x) => Math.abs(Number(t.series[0] && t.series[0].values[x]) || 0));
+    d.forEach((b) => {
+      m[b.source] += b.value, m[b.target] += b.value;
+    });
+    const p = Math.max(1, Math.max.apply(null, m));
+    return c.series = [{
+      name: t.series[0].name,
+      type: "graph",
+      layout: "force",
+      roam: !1,
+      draggable: !1,
+      focusNodeAdjacency: !0,
+      force: { repulsion: 190, edgeLength: [54, 120], gravity: 0.08 },
+      label: { show: t.showLabels, position: "right", color: s.text, formatter: "{b}" },
+      lineStyle: { color: "source", opacity: 0.42, curveness: 0.12 },
+      emphasis: { focus: "adjacency" },
+      data: f.map((b, x) => ({
+        name: b,
+        symbolSize: Math.round(13 + Math.sqrt(m[x] / p) * 31),
+        itemStyle: { color: i[x % i.length] }
+      })),
+      links: d.map((b) => ({
+        source: f[b.source],
+        target: f[b.target],
+        value: b.value,
+        lineStyle: { width: Math.max(1, Math.min(6, Math.sqrt(Math.max(0, b.value)) / 2)) }
+      })).filter((b) => b.source && b.target && b.source !== b.target)
+    }], c;
+  }
+  if (t.type === "boxplot")
+    return c.legend.show = t.showLegend, c.legend.data = [a("四分位区间")], c.grid = O(t, c.legend.show, 22, 22), c.xAxis = N(t, s, { boundaryGap: !0, rotate: t.categories.length > 8 }), c.yAxis = R(t, s), c.series = [{
+      name: a("四分位区间"),
+      type: "boxplot",
+      data: t.categories.map((f, d) => [0, 1, 2, 3, 4].map((p) => Number(t.series[p] ? t.series[p].values[d] : 0) || 0).sort((p, b) => p - b)),
+      itemStyle: { color: i[0], borderColor: i[0], opacity: 0.72 },
+      label: { show: t.showLabels, color: s.text, formatter: function(f) {
+        return String(f.value && f.value[2] != null ? f.value[2] : f.value);
+      } }
+    }], c;
+  if (t.type === "candlestick")
+    return c.legend.show = t.showLegend, c.legend.data = [a("开高低收")], c.grid = O(t, c.legend.show, 22, 22), c.xAxis = N(t, s, { boundaryGap: !0, rotate: t.categories.length > 8 }), c.yAxis = R(t, s), c.series = [{
+      name: a("开高低收"),
+      type: "candlestick",
+      data: t.categories.map((f, d) => {
+        const m = Number(t.series[0].values[d]) || 0, p = Number(t.series[1].values[d]) || 0, b = Math.min(Number(t.series[2].values[d]) || 0, m, p), x = Math.max(Number(t.series[3].values[d]) || 0, m, p);
+        return [m, p, b, x];
+      }),
+      itemStyle: { color: "#22a06b", color0: "#e5484d", borderColor: "#22a06b", borderColor0: "#e5484d" },
+      label: { show: t.showLabels, color: s.text }
+    }], c;
+  if (t.type === "waterfall") {
+    const f = t.series[0].values.map((x) => Number(x) || 0), d = [], m = [], p = [];
+    let b = 0;
+    return f.forEach((x) => {
+      x >= 0 ? (p.push(b), d.push(x), m.push(null), b += x) : (b += x, p.push(b), d.push(null), m.push(-x));
+    }), c.legend.show = t.showLegend, c.legend.data = [a("增长"), a("下降")], c.grid = O(t, c.legend.show, 22, 22), c.xAxis = N(t, s, { boundaryGap: !0, rotate: t.categories.length > 8 }), c.yAxis = R(t, s), c.tooltip.formatter = function(x) {
+      const C = Array.isArray(x) ? x[0] : x, A = t.categories.indexOf(C && C.axisValue), L = A >= 0 ? f[A] : 0;
+      return ut(C && C.axisValue || "") + "<br/>" + (L > 0 ? "+" : "") + L + ut(t.unit);
+    }, c.series = [
+      { name: "__base", type: "bar", stack: "waterfall", data: p, silent: !0, itemStyle: { color: "transparent" }, tooltip: { show: !1 }, emphasis: { disabled: !0 } },
+      {
+        name: a("增长"),
+        type: "bar",
+        stack: "waterfall",
+        data: d,
+        barMaxWidth: 46,
+        itemStyle: { color: i[0] },
+        label: { show: t.showLabels, position: "top", color: s.text, formatter: function(x) {
+          const C = f[x.dataIndex] || 0;
+          return C > 0 ? "+" + C + t.unit : "";
+        } }
+      },
+      {
+        name: a("下降"),
+        type: "bar",
+        stack: "waterfall",
+        data: m,
+        barMaxWidth: 46,
+        itemStyle: { color: i[3] || "#e5484d" },
+        label: { show: t.showLabels, position: "bottom", color: s.text, formatter: function(x) {
+          const C = f[x.dataIndex] || 0;
+          return C < 0 ? String(C) + t.unit : "";
+        } }
       }
-    },
-    splitLine: { show: !1 }
-  }, w = {
-    type: "value",
-    axisLine: { show: !1 },
-    axisTick: { show: !1 },
-    axisLabel: { color: a.muted, formatter: i },
-    splitLine: { show: r.showGrid, lineStyle: { color: a.grid, type: "dashed" } }
-  };
-  return u.grid = {
-    left: 18,
-    right: f ? 38 : 22,
-    top: (r.title ? 28 : 0) + (r.subtitle ? 20 : 0) + 28,
-    bottom: u.legend.show ? 44 : 22,
-    containLabel: !0
-  }, u.xAxis = f ? w : h, u.yAxis = f ? h : w, u.series = Qn(r, o, a), u;
+    ], c;
+  }
+  if (t.type === "pareto") {
+    const f = t.series[0].values.map((b, x) => ({ v: Math.max(0, Number(b) || 0), i: x }));
+    f.sort((b, x) => x.v - b.v);
+    const d = f.reduce((b, x) => b + x.v, 0) || 1;
+    let m = 0;
+    const p = f.map((b) => (m += b.v, Math.round(m / d * 1e4) / 100));
+    return c.legend.show = t.showLegend, c.legend.data = [t.series[0].name, a("累计占比")], c.grid = O(t, c.legend.show, 50, 22), c.xAxis = N(t, s, { data: f.map((b) => t.categories[b.i]), boundaryGap: !0, rotate: !0 }), c.yAxis = [R(t, s), { type: "value", min: 0, max: 100, axisLine: { show: !1 }, axisTick: { show: !1 }, axisLabel: { color: s.muted, formatter: "{value}%" }, splitLine: { show: !1 } }], c.series = [
+      oe(t, { name: t.series[0].name, values: f.map((b) => b.v) }, 0, i, s, {}),
+      { name: a("累计占比"), type: "line", yAxisIndex: 1, data: p, smooth: !1, symbol: "circle", symbolSize: 7, lineStyle: { width: 2.5, color: i[1] }, itemStyle: { color: i[1] }, label: { show: t.showLabels, position: "top", color: s.text, formatter: "{c}%" } }
+    ], c;
+  }
+  if (t.type === "bullet") {
+    const f = t.series[0], d = t.series[1] || { name: a("目标"), values: f.values.map((m) => (Number(m) || 0) * 1.2) };
+    return c.legend.show = t.showLegend, c.legend.data = [f.name, d.name], c.grid = O(t, c.legend.show, 34, 22), c.xAxis = R(t, s), c.yAxis = N(t, s, { inverse: !0, boundaryGap: !0 }), c.series = [
+      { name: f.name, type: "bar", data: f.values, barMaxWidth: 26, itemStyle: { color: i[0], borderRadius: 3 }, label: { show: t.showLabels, position: "right", color: s.text, formatter: l } },
+      { name: d.name, type: "scatter", data: d.values.map((m, p) => [Number(m) || 0, p]), symbol: "rect", symbolSize: [5, 24], z: 5, itemStyle: { color: i[3] || "#e5484d" }, label: { show: !1 } }
+    ], c;
+  }
+  if (t.type === "stackedBar" || t.type === "percentBar" || t.type === "histogram") {
+    const d = t.type === "histogram" ? t.series.slice(0, 1) : t.series, m = t.type === "percentBar", p = { type: t.type, series: d, showLabels: t.showLabels, stack: t.type !== "histogram", unit: m ? "%" : t.unit };
+    return m && (p.series = d.map((b) => ({
+      name: b.name,
+      values: b.values.map((x, C) => {
+        const A = d.reduce((L, j) => L + Math.max(0, Number(j.values[C]) || 0), 0);
+        return A > 0 ? Math.round(Math.max(0, Number(x) || 0) / A * 1e4) / 100 : 0;
+      })
+    }))), c.legend.show = t.showLegend && d.length > 1, c.grid = O(t, c.legend.show, 22, 22), c.xAxis = N(t, s, { boundaryGap: !0, rotate: t.categories.length > 8 }), c.yAxis = R(t, s, m ? { max: 100 } : {}), c.series = p.series.map((b, x) => oe(p, b, x, i, s, {
+      stack: p.stack ? "total" : void 0,
+      barCategoryGap: t.type === "histogram" ? "0%" : void 0,
+      barGap: t.type === "histogram" ? "0%" : void 0,
+      formatter: U(m ? "%" : t.unit)
+    })), c;
+  }
+  if (t.type === "combo")
+    return c.legend.show = t.showLegend, c.grid = O(t, c.legend.show, 22, 22), c.xAxis = N(t, s, { boundaryGap: !0, rotate: t.categories.length > 8 }), c.yAxis = R(t, s), c.series = t.series.map((f, d) => d === 0 ? oe(t, f, d, i, s, {}) : ht(t, f, d, i, s, {})), c;
+  if (t.type === "scatter" || t.type === "bubble")
+    return c.legend.show = t.showLegend && t.series.length > 1, c.grid = O(t, c.legend.show, 30, 22), c.xAxis = N(t, s, { boundaryGap: !1 }), c.yAxis = R(t, s), c.series = t.series.map((f, d) => ua(t, f, d, i, s, t.type === "bubble")), c;
+  const w = t.type === "hbar", v = t.type === "line" || t.type === "step" || t.type === "area";
+  return c.legend.show = t.showLegend && (t.series.length > 1 || t.type === "area"), c.grid = O(t, c.legend.show, w ? 38 : 22, 22), c.xAxis = w ? R(t, s) : N(t, s, { boundaryGap: !v, inverse: !1, rotate: !w && t.categories.length > 8 }), c.yAxis = w ? N(t, s, { inverse: !0, boundaryGap: !0 }) : R(t, s), c.series = t.series.map((f, d) => v ? ht(t, f, d, i, s, {}) : oe(t, f, d, i, s, { horizontal: w, stack: t.stack ? "total" : void 0 })), c;
 }
-const W = 24, we = 17, $ = 12, to = 12, ie = 13, ro = 30, G = '"PingFang SC","Microsoft YaHei",sans-serif';
-function O(e) {
+const te = 24, Ee = 17, X = 12, fa = 12, fe = 13, ha = 30, K = '"PingFang SC","Microsoft YaHei",sans-serif';
+function I(e) {
   return String(e ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
-function x(e) {
-  const t = Math.round(Number(e) * 100) / 100;
-  return Number.isFinite(t) ? String(t) : "0";
+function S(e) {
+  const r = Math.round(Number(e) * 100) / 100;
+  return Number.isFinite(r) ? String(r) : "0";
 }
-function Ie(e, t) {
-  let r = 0;
-  for (const n of String(e ?? "")) r += /[\u2e80-\uffff]/.test(n) ? t : t * 0.56;
-  return r;
+function $e(e, r) {
+  let n = 0;
+  for (const a of String(e ?? "")) n += /[\u2e80-\uffff]/.test(a) ? r : r * 0.56;
+  return n;
 }
-function Me(e, t, r) {
-  const n = Ie(e, t);
-  return n <= r ? t : Math.max(12, Math.floor(t * r / n));
+function Ie(e, r, n) {
+  const a = $e(e, r);
+  return a <= n ? r : Math.max(12, Math.floor(r * n / a));
 }
-function no(e) {
+function ma(e) {
   return {
     text: e ? "#dbe3ee" : "#273142",
     muted: e ? "#98a4b5" : "#6b7482",
@@ -1523,95 +1853,99 @@ function no(e) {
     surface: e ? "#1b2432" : "#ffffff"
   };
 }
-function Be(e, t, r, n) {
-  let o = 14;
-  return e.title && (n.push('<text x="' + r / 2 + '" y="' + (o + we) + '" text-anchor="middle" class="ry-chart-svg-title" font-size="' + Me(e.title, we, r - 32) + '" fill="' + t.text + '">' + O(e.title) + "</text>"), o += we + 9), e.subtitle && (n.push('<text x="' + r / 2 + '" y="' + (o + $) + '" text-anchor="middle" class="ry-chart-svg-sub" font-size="' + Me(e.subtitle, $, r - 32) + '" fill="' + t.muted + '">' + O(e.subtitle) + "</text>"), o += $ + 9), o + 8;
+function Ge(e, r, n, a) {
+  let t = 14;
+  return e.title && (a.push('<text x="' + n / 2 + '" y="' + (t + Ee) + '" text-anchor="middle" class="ry-chart-svg-title" font-size="' + Ie(e.title, Ee, n - 32) + '" fill="' + r.text + '">' + I(e.title) + "</text>"), t += Ee + 9), e.subtitle && (a.push('<text x="' + n / 2 + '" y="' + (t + X) + '" text-anchor="middle" class="ry-chart-svg-sub" font-size="' + Ie(e.subtitle, X, n - 32) + '" fill="' + r.muted + '">' + I(e.subtitle) + "</text>"), t += X + 9), t + 8;
 }
-function oo(e, t, r, n, o, a) {
-  const i = e.slice(0, 4).map((c, d) => ({ name: c, color: t[d % t.length], w: 17 + Ie(c, $) + 18 })), s = Math.min(n - 2 * W, i.reduce((c, d) => c + d.w, 0));
-  let l = n / 2 - s / 2;
-  i.forEach((c) => {
-    l + c.w - 18 > n - W + 1 || (a.push('<rect x="' + x(l) + '" y="' + o + '" width="12" height="8" rx="2" fill="' + c.color + '"/><text x="' + x(l + 17) + '" y="' + (o + 8) + '" class="ry-chart-svg-sub" fill="' + r.muted + '">' + O(c.name) + "</text>"), l += c.w);
+function pa(e, r, n, a, t, o) {
+  const i = e.slice(0, 4).map((u, h) => ({ name: u, color: r[h % r.length], w: 17 + $e(u, X) + 18 })), s = Math.min(a - 2 * te, i.reduce((u, h) => u + h.w, 0));
+  let l = a / 2 - s / 2;
+  i.forEach((u) => {
+    l + u.w - 18 > a - te + 1 || (o.push('<rect x="' + S(l) + '" y="' + t + '" width="12" height="8" rx="2" fill="' + u.color + '"/><text x="' + S(l + 17) + '" y="' + (t + 8) + '" class="ry-chart-svg-sub" fill="' + n.muted + '">' + I(u.name) + "</text>"), l += u.w);
   });
 }
-function ao(e, t, r, n, o, a) {
-  const i = Be(e, t, n, a), s = !!e.showLegend, l = o - (s ? 36 : 14), c = Math.max(3, e.categories.length), d = n / 2, u = (i + l) / 2, f = (l - i) / 2 / 1.3, y = (n / 2 - W - 56) / 1.22, h = Math.max(36, Math.min(f, y)), w = (b, g) => {
-    const v = -Math.PI / 2 + b * Math.PI * 2 / c;
-    return [d + Math.cos(v) * h * g, u + Math.sin(v) * h * g];
+function ya(e, r, n, a, t, o) {
+  const i = Ge(e, r, a, o), s = !!e.showLegend, l = t - (s ? 36 : 14), u = Math.max(3, e.categories.length), h = a / 2, y = (i + l) / 2, g = (l - i) / 2 / 1.3, c = (a / 2 - te - 56) / 1.22, w = Math.max(36, Math.min(g, c)), v = (m, p) => {
+    const b = -Math.PI / 2 + m * Math.PI * 2 / u;
+    return [h + Math.cos(b) * w * p, y + Math.sin(b) * w * p];
   };
-  for (let b = 1; b <= 4; b++) {
-    const g = e.categories.map((v, C) => w(C, b / 4).map(x).join(",")).join(" ");
-    a.push('<polygon points="' + g + '" fill="none" stroke="' + t.grid + '" stroke-width="1"/>');
+  for (let m = 1; m <= 4; m++) {
+    const p = e.categories.map((b, x) => v(x, m / 4).map(S).join(",")).join(" ");
+    o.push('<polygon points="' + p + '" fill="none" stroke="' + r.grid + '" stroke-width="1"/>');
   }
-  e.categories.forEach((b, g) => {
-    const v = w(g, 1), C = w(g, 1.22);
-    a.push('<line x1="' + d + '" y1="' + u + '" x2="' + x(v[0]) + '" y2="' + x(v[1]) + '" stroke="' + t.grid + '"/>');
-    const T = Math.abs(C[0] - d) < 8 ? "middle" : C[0] > d ? "start" : "end";
-    a.push('<text x="' + x(C[0]) + '" y="' + x(C[1] + 4) + '" text-anchor="' + T + '" class="ry-chart-svg-label" fill="' + t.muted + '">' + O(b) + "</text>");
+  e.categories.forEach((m, p) => {
+    const b = v(p, 1), x = v(p, 1.22);
+    o.push('<line x1="' + h + '" y1="' + y + '" x2="' + S(b[0]) + '" y2="' + S(b[1]) + '" stroke="' + r.grid + '"/>');
+    const C = Math.abs(x[0] - h) < 8 ? "middle" : x[0] > h ? "start" : "end";
+    o.push('<text x="' + S(x[0]) + '" y="' + S(x[1] + 4) + '" text-anchor="' + C + '" class="ry-chart-svg-label" fill="' + r.muted + '">' + I(m) + "</text>");
   });
-  let m = 1;
-  e.series.forEach((b) => b.values.forEach((g) => {
-    m = Math.max(m, Math.abs(g));
+  let f = 1;
+  e.series.forEach((m) => m.values.forEach((p) => {
+    f = Math.max(f, Math.abs(p));
   }));
-  const p = e.series.slice(0, 4);
-  p.forEach((b, g) => {
-    const v = r[g % r.length], C = b.values.map((T, L) => w(L, Math.abs(T) / m).map(x).join(",")).join(" ");
-    a.push('<polygon points="' + C + '" fill="' + v + '" fill-opacity=".16" stroke="' + v + '" stroke-width="2.5" stroke-linejoin="round"/>'), b.values.forEach((T, L) => {
-      const k = w(L, Math.abs(T) / m);
-      a.push('<circle cx="' + x(k[0]) + '" cy="' + x(k[1]) + '" r="3.2" fill="' + v + '"/>');
+  const d = e.series.slice(0, 4);
+  d.forEach((m, p) => {
+    const b = n[p % n.length], x = m.values.map((C, A) => v(A, Math.abs(C) / f).map(S).join(",")).join(" ");
+    o.push('<polygon points="' + x + '" fill="' + b + '" fill-opacity=".16" stroke="' + b + '" stroke-width="2.5" stroke-linejoin="round"/>'), m.values.forEach((C, A) => {
+      const L = v(A, Math.abs(C) / f);
+      o.push('<circle cx="' + S(L[0]) + '" cy="' + S(L[1]) + '" r="3.2" fill="' + b + '"/>');
     });
-  }), s && oo(p.map((b) => b.name), r, t, n, o - 28, a);
+  }), s && pa(d.map((m) => m.name), n, r, a, t - 28, o);
 }
-function io(e, t, r, n, o, a) {
-  const i = Be(e, t, n, a), s = e.categories.slice(0, 8), l = s.map((m, p) => Math.max(0, e.series[0].values[p] || 0)), c = Math.max.apply(null, l.concat([1])), d = i, u = o - 14, f = Math.max(1, (u - d) / s.length), y = Math.min(n - 2 * W, 560), h = y * 0.38, w = Math.min(6, Math.max(2, f * 0.14));
-  s.forEach((m, p) => {
-    const b = h + (y - h) * l[p] / c, g = p + 1 < l.length ? l[p + 1] : l[p] * 0.72, v = h + (y - h) * g / c, C = d + p * f, T = C + f - w, L = n / 2 - b / 2, k = n / 2 + b / 2, U = n / 2 + v / 2, M = n / 2 - v / 2;
-    a.push('<path d="M' + x(L) + " " + x(C) + " L" + x(k) + " " + x(C) + " L" + x(U) + " " + x(T) + " L" + x(M) + " " + x(T) + ' Z" fill="' + r[p % r.length] + '"/>');
-    const Ue = m + "  " + x(l[p]) + e.unit;
-    T - C >= ie + 3 && Ie(Ue, ie) <= v - 12 && a.push('<text x="' + n / 2 + '" y="' + x((C + T) / 2 + ie * 0.36) + '" text-anchor="middle" class="ry-chart-svg-inner">' + O(Ue) + "</text>");
+function ga(e, r, n, a, t, o) {
+  const i = Ge(e, r, a, o), s = e.categories.slice(0, 8), l = s.map((f, d) => Math.max(0, e.series[0].values[d] || 0)), u = Math.max.apply(null, l.concat([1])), h = i, y = t - 14, g = Math.max(1, (y - h) / s.length), c = Math.min(a - 2 * te, 560), w = c * 0.38, v = Math.min(6, Math.max(2, g * 0.14));
+  s.forEach((f, d) => {
+    const m = w + (c - w) * l[d] / u, p = d + 1 < l.length ? l[d + 1] : l[d] * 0.72, b = w + (c - w) * p / u, x = h + d * g, C = x + g - v, A = a / 2 - m / 2, L = a / 2 + m / 2, j = a / 2 + b / 2, k = a / 2 - b / 2;
+    o.push('<path d="M' + S(A) + " " + S(x) + " L" + S(L) + " " + S(x) + " L" + S(j) + " " + S(C) + " L" + S(k) + " " + S(C) + ' Z" fill="' + n[d % n.length] + '"/>');
+    const Ke = f + "  " + S(l[d]) + e.unit;
+    C - x >= fe + 3 && $e(Ke, fe) <= b - 12 && o.push('<text x="' + a / 2 + '" y="' + S((x + C) / 2 + fe * 0.36) + '" text-anchor="middle" class="ry-chart-svg-inner">' + I(Ke) + "</text>");
   });
 }
-function lo(e, t, r, n, o, a) {
-  const i = Be(e, t, n, a), s = n / 2, l = Math.max(48, Math.min(n / 2 - W - 14, (o - i - 40) / 1.71)), c = i + l + 6, d = Math.max(10, Math.min(20, l * 0.16)), u = 2 * Math.PI * l, f = u * 0.75, y = Math.max(e.min, Math.min(e.max, e.series[0].values[0] || 0)), h = (y - e.min) / Math.max(1e-9, e.max - e.min), w = r[0], m = 'transform="rotate(135 ' + s + " " + c + ')"';
-  a.push('<circle cx="' + s + '" cy="' + c + '" r="' + l + '" fill="none" stroke="' + t.grid + '" stroke-width="' + d + '" stroke-linecap="round" stroke-dasharray="' + x(f) + " " + x(u - f) + '" ' + m + "/>"), h > 2e-3 && a.push('<circle cx="' + s + '" cy="' + c + '" r="' + l + '" fill="none" stroke="' + w + '" stroke-width="' + d + '" stroke-linecap="round" stroke-dasharray="' + x(Math.max(d, f * h)) + " " + x(u - Math.max(d, f * h)) + '" ' + m + "/>");
-  const p = (135 + h * 270) * Math.PI / 180, b = s + Math.cos(p) * (l - d * 1.5), g = c + Math.sin(p) * (l - d * 1.5);
-  a.push('<line x1="' + s + '" y1="' + c + '" x2="' + x(b) + '" y2="' + x(g) + '" stroke="' + t.text + '" stroke-width="4" stroke-linecap="round"/><circle cx="' + s + '" cy="' + c + '" r="6" fill="' + t.text + '"/>');
-  const v = x(y) + e.unit, C = Me(v, ro, 2 * l * 0.7), T = 'stroke="' + t.surface + '" stroke-width="5" stroke-linejoin="round" paint-order="stroke"';
-  a.push('<text x="' + s + '" y="' + x(c + C * 0.55) + '" text-anchor="middle" class="ry-chart-svg-value" font-size="' + C + '" fill="' + t.text + '" ' + T + ">" + O(v) + "</text>");
-  const L = e.series[0].name;
-  a.push('<text x="' + s + '" y="' + x(c + C * 0.55 + $ + 8) + '" text-anchor="middle" class="ry-chart-svg-sub" fill="' + t.muted + '" ' + T + ">" + O(L) + "</text>");
-  const k = c + l * 0.707 + 20;
-  a.push('<text x="' + x(s - l * 0.707) + '" y="' + x(k) + '" text-anchor="middle" class="ry-chart-svg-sub" fill="' + t.muted + '">' + x(e.min) + "</text>"), a.push('<text x="' + x(s + l * 0.707) + '" y="' + x(k) + '" text-anchor="middle" class="ry-chart-svg-sub" fill="' + t.muted + '">' + x(e.max) + "</text>");
+function ba(e, r, n, a, t, o) {
+  const i = Ge(e, r, a, o), s = a / 2, l = Math.max(48, Math.min(a / 2 - te - 14, (t - i - 40) / 1.71)), u = i + l + 6, h = Math.max(10, Math.min(20, l * 0.16)), y = 2 * Math.PI * l, g = y * 0.75, c = Math.max(e.min, Math.min(e.max, e.series[0].values[0] || 0)), w = (c - e.min) / Math.max(1e-9, e.max - e.min), v = n[0], f = 'transform="rotate(135 ' + s + " " + u + ')"';
+  o.push('<circle cx="' + s + '" cy="' + u + '" r="' + l + '" fill="none" stroke="' + r.grid + '" stroke-width="' + h + '" stroke-linecap="round" stroke-dasharray="' + S(g) + " " + S(y - g) + '" ' + f + "/>"), w > 2e-3 && o.push('<circle cx="' + s + '" cy="' + u + '" r="' + l + '" fill="none" stroke="' + v + '" stroke-width="' + h + '" stroke-linecap="round" stroke-dasharray="' + S(Math.max(h, g * w)) + " " + S(y - Math.max(h, g * w)) + '" ' + f + "/>");
+  const d = (135 + w * 270) * Math.PI / 180, m = s + Math.cos(d) * (l - h * 1.5), p = u + Math.sin(d) * (l - h * 1.5);
+  o.push('<line x1="' + s + '" y1="' + u + '" x2="' + S(m) + '" y2="' + S(p) + '" stroke="' + r.text + '" stroke-width="4" stroke-linecap="round"/><circle cx="' + s + '" cy="' + u + '" r="6" fill="' + r.text + '"/>');
+  const b = S(c) + e.unit, x = Ie(b, ha, 2 * l * 0.7), C = 'stroke="' + r.surface + '" stroke-width="5" stroke-linejoin="round" paint-order="stroke"';
+  o.push('<text x="' + s + '" y="' + S(u + x * 0.55) + '" text-anchor="middle" class="ry-chart-svg-value" font-size="' + x + '" fill="' + r.text + '" ' + C + ">" + I(b) + "</text>");
+  const A = e.series[0].name;
+  o.push('<text x="' + s + '" y="' + S(u + x * 0.55 + X + 8) + '" text-anchor="middle" class="ry-chart-svg-sub" fill="' + r.muted + '" ' + C + ">" + I(A) + "</text>");
+  const L = u + l * 0.707 + 20;
+  o.push('<text x="' + S(s - l * 0.707) + '" y="' + S(L) + '" text-anchor="middle" class="ry-chart-svg-sub" fill="' + r.muted + '">' + S(e.min) + "</text>"), o.push('<text x="' + S(s + l * 0.707) + '" y="' + S(L) + '" text-anchor="middle" class="ry-chart-svg-sub" fill="' + r.muted + '">' + S(e.max) + "</text>");
 }
-function at(e, t) {
-  const r = D(e);
-  if (!r) return "";
-  const n = t || {}, o = !!n.dark || n.theme === "dark", a = Math.round(Math.max(240, Math.min(2400, Number(n.width) || 720))), i = Math.round(Math.max(180, Math.min(1200, Number(n.height) || r.height || 380))), s = no(o), l = Gt(r.theme).colors, c = [];
-  return r.type === "radar" ? ao(r, s, l, a, i, c) : r.type === "funnel" ? io(r, s, l, a, i, c) : lo(r, s, l, a, i, c), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + a + " " + i + '" width="100%" height="100%" role="img" aria-label="' + O(ye(r, n.tr)) + '" class="ry-chart-svg" preserveAspectRatio="xMidYMid meet"><style>.ry-chart-svg-title{font-family:' + G + ";font-weight:600}.ry-chart-svg-sub{font:" + $ + "px " + G + "}.ry-chart-svg-label{font:" + to + "px " + G + "}.ry-chart-svg-inner{font:600 " + ie + "px " + G + ";fill:#fff}.ry-chart-svg-value{font-family:" + G + ";font-weight:600}</style>" + c.join("") + "</svg>";
+function mt(e, r) {
+  const n = z(e);
+  if (!n) return "";
+  const a = r || {}, t = !!a.dark || a.theme === "dark", o = Math.round(Math.max(240, Math.min(2400, Number(a.width) || 720))), i = Math.round(Math.max(180, Math.min(1200, Number(a.height) || n.height || 380))), s = ma(t), l = tr(n.theme).colors, u = [];
+  if (n.type === "radar") ya(n, s, l, o, i, u);
+  else if (n.type === "funnel") ga(n, s, l, o, i, u);
+  else if (n.type === "gauge") ba(n, s, l, o, i, u);
+  else return "";
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + o + " " + i + '" width="100%" height="100%" role="img" aria-label="' + I(ve(n, a.tr)) + '" class="ry-chart-svg" preserveAspectRatio="xMidYMid meet"><style>.ry-chart-svg-title{font-family:' + K + ";font-weight:600}.ry-chart-svg-sub{font:" + X + "px " + K + "}.ry-chart-svg-label{font:" + fa + "px " + K + "}.ry-chart-svg-inner{font:600 " + fe + "px " + K + ";fill:#fff}.ry-chart-svg-value{font-family:" + K + ";font-weight:600}</style>" + u.join("") + "</svg>";
 }
-function it(e, t) {
-  let r = 0;
+function pt(e, r) {
+  let n = 0;
   try {
-    r = e ? e.clientWidth : 0;
+    n = e ? e.clientWidth : 0;
   } catch {
-    r = 0;
+    n = 0;
   }
-  return r > 0 ? r : t;
+  return n > 0 ? n : r;
 }
-function so(e, t, r) {
-  const n = D(t), o = r || {};
-  if (!e || !n) throw new Error("SVG 图表数据无效");
-  let a = it(e, 720), i = at(n, { theme: o.theme, width: a, height: n.height, tr: o.tr });
+function wa(e, r, n) {
+  const a = z(r), t = n || {};
+  if (!e || !a) throw new Error("SVG 图表数据无效");
+  let o = pt(e, 720), i = mt(a, { theme: t.theme, width: o, height: a.height, tr: t.tr });
   const s = () => {
-    e.textContent = "", e.innerHTML = i, e.setAttribute("role", "img"), e.setAttribute("aria-label", ye(n, o.tr));
+    e.textContent = "", e.innerHTML = i, e.setAttribute("role", "img"), e.setAttribute("aria-label", ve(a, t.tr));
   };
   return s(), {
     rySvgChart: !0,
-    spec: n,
+    spec: a,
     /* 容器宽度变了(拖动分栏、转屏、窗口缩放)就按新宽度重画 */
     resize() {
-      const l = it(e, a);
-      Math.abs(l - a) < 3 || (a = l, i = at(n, { theme: o.theme, width: a, height: n.height, tr: o.tr }), s());
+      const l = pt(e, o);
+      Math.abs(l - o) < 3 || (o = l, i = mt(a, { theme: t.theme, width: o, height: a.height, tr: t.tr }), s());
     },
     dispose() {
       e.textContent = "";
@@ -1623,54 +1957,54 @@ function so(e, t, r) {
       return i;
     },
     getBox() {
-      return { width: a, height: Math.round(Math.max(180, Math.min(1200, n.height || 380))) };
+      return { width: o, height: Math.round(Math.max(180, Math.min(1200, a.height || 380))) };
     }
   };
 }
-const co = "https://kroki.io/plantuml/svg";
-let uo = !1;
-function tr(e) {
+const xa = "https://kroki.io/plantuml/svg";
+let va = !1;
+function ur(e) {
   return String(e ?? "").trim().replace(/\/+$/, "");
 }
-function fo(e) {
-  const t = e && e.window;
-  return tr(e && e.plantumlServer || t && t.RY_TEXT_DIAGRAM_PLANTUML_SERVER || "");
+function Sa(e) {
+  const r = e && e.window;
+  return ur(e && e.plantumlServer || r && r.RY_TEXT_DIAGRAM_PLANTUML_SERVER || "");
 }
-function ho(e) {
-  const t = fo(e);
-  return t || (e && e.allowPublic && uo ? co : "");
+function Ca(e) {
+  const r = Sa(e);
+  return r || (e && e.allowPublic && va ? xa : "");
 }
-function mo() {
+function Ea() {
   const e = new Error(E("没有配置 PlantUML 渲染服务，源码不会发往外部"));
-  return e.code = Jt, e;
+  return e.code = ir, e;
 }
-function yo(e) {
-  return !e || !e.querySelectorAll || (e.querySelectorAll("script,foreignObject,iframe,object,embed").forEach((r) => r.remove()), [e].concat(Array.from(e.querySelectorAll("*"))).forEach((r) => {
-    Array.from(r.attributes || []).forEach((n) => {
-      const o = String(n.name || "").toLowerCase(), a = String(n.value || "").trim();
-      (/^on/i.test(o) || (o === "href" || o === "xlink:href") && /^(?:javascript|vbscript|data:text\/html)/i.test(a.replace(/[\s\u0000-\u001f]+/g, ""))) && r.removeAttribute(n.name);
+function Ta(e) {
+  return !e || !e.querySelectorAll || (e.querySelectorAll("script,foreignObject,iframe,object,embed").forEach((n) => n.remove()), [e].concat(Array.from(e.querySelectorAll("*"))).forEach((n) => {
+    Array.from(n.attributes || []).forEach((a) => {
+      const t = String(a.name || "").toLowerCase(), o = String(a.value || "").trim();
+      (/^on/i.test(t) || (t === "href" || t === "xlink:href") && /^(?:javascript|vbscript|data:text\/html)/i.test(o.replace(/[\s\u0000-\u001f]+/g, ""))) && n.removeAttribute(a.name);
     });
   })), e;
 }
-function po(e, t) {
-  const r = e.pako;
-  if (!r || typeof r.deflate != "function") throw new Error(E("PlantUML 编码器尚未加载"));
-  const n = r.deflate(t, { level: 9 });
-  let o = "";
-  for (let a = 0; a < n.length; a++) o += String.fromCharCode(n[a]);
-  return e.btoa(o).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function Aa(e, r) {
+  const n = e.pako;
+  if (!n || typeof n.deflate != "function") throw new Error(E("PlantUML 编码器尚未加载"));
+  const a = n.deflate(r, { level: 9 });
+  let t = "";
+  for (let o = 0; o < a.length; o++) t += String.fromCharCode(a[o]);
+  return e.btoa(t).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-function go(e, t, r) {
-  const n = tr(r);
-  if (!/^(?:https?:\/\/[^\s]+|\/[^\s]*)$/i.test(n)) throw new Error(E("PlantUML 渲染服务地址无效，需以 http(s):// 或 / 开头"));
-  return n + "/" + po(e, t);
+function La(e, r, n) {
+  const a = ur(n);
+  if (!/^(?:https?:\/\/[^\s]+|\/[^\s]*)$/i.test(a)) throw new Error(E("PlantUML 渲染服务地址无效，需以 http(s):// 或 / 开头"));
+  return a + "/" + Aa(e, r);
 }
-function wo(e) {
+function _a(e) {
   if (!e || !e.getAttribute) return e;
-  const t = String(e.getAttribute("viewBox") || "").split(/[\s,]+/).map(Number), r = t.length === 4 && t[2] > 0 ? Math.ceil(t[2]) : 0;
-  return r && /%$/.test(String(e.getAttribute("width") || "")) && e.setAttribute("width", String(r)), e.style.maxWidth = "100%", e.style.height = "auto", e;
+  const r = String(e.getAttribute("viewBox") || "").split(/[\s,]+/).map(Number), n = r.length === 4 && r[2] > 0 ? Math.ceil(r[2]) : 0;
+  return n && /%$/.test(String(e.getAttribute("width") || "")) && e.setAttribute("width", String(n)), e.style.maxWidth = "100%", e.style.height = "auto", e;
 }
-function bo(e) {
+function Ma(e) {
   return {
     "line-width": 1.7,
     "line-length": 42,
@@ -1686,45 +2020,45 @@ function bo(e) {
     scale: 1
   };
 }
-function xo(e, t, r) {
-  return new Promise((n, o) => {
-    let a = !1;
-    const i = (c) => {
-      a || (a = !0, e.clearTimeout(l), t.onload = null, t.onerror = null, r && r.removeEventListener && r.removeEventListener("abort", s), c ? o(c) : n());
-    }, s = () => i(Object.assign(new Error(E("已取消")), { code: Zt })), l = e.setTimeout(() => i(new Error(E("PlantUML 渲染超时"))), 25e3);
-    if (r) {
-      if (r.aborted) {
+function ka(e, r, n) {
+  return new Promise((a, t) => {
+    let o = !1;
+    const i = (u) => {
+      o || (o = !0, e.clearTimeout(l), r.onload = null, r.onerror = null, n && n.removeEventListener && n.removeEventListener("abort", s), u ? t(u) : a());
+    }, s = () => i(Object.assign(new Error(E("已取消")), { code: sr })), l = e.setTimeout(() => i(new Error(E("PlantUML 渲染超时"))), 25e3);
+    if (n) {
+      if (n.aborted) {
         s();
         return;
       }
-      r.addEventListener && r.addEventListener("abort", s);
+      n.addEventListener && n.addEventListener("abort", s);
     }
-    t.onload = () => i(null), t.onerror = () => i(new Error(E("PlantUML 渲染服务不可用")));
+    r.onload = () => i(null), r.onerror = () => i(new Error(E("PlantUML 渲染服务不可用")));
   });
 }
-async function vo(e, t, r) {
-  const n = Pe(t), o = r || {}, a = o.window || e && e.ownerDocument && e.ownerDocument.defaultView || (typeof window < "u" ? window : null);
-  if (!n || !e || !a) throw new Error(E("文本绘图数据无效"));
-  if (e.textContent = "", e.setAttribute("role", "img"), e.setAttribute("aria-label", De(n)), !n.source.trim())
-    return e.appendChild(e.ownerDocument.createTextNode(E("请输入绘图源码"))), { type: n.lang, resize() {
+async function Na(e, r, n) {
+  const a = qe(r), t = n || {}, o = t.window || e && e.ownerDocument && e.ownerDocument.defaultView || (typeof window < "u" ? window : null);
+  if (!a || !e || !o) throw new Error(E("文本绘图数据无效"));
+  if (e.textContent = "", e.setAttribute("role", "img"), e.setAttribute("aria-label", Fe(a)), !a.source.trim())
+    return e.appendChild(e.ownerDocument.createTextNode(E("请输入绘图源码"))), { type: a.lang, resize() {
     }, dispose() {
       e.textContent = "";
     } };
-  if (n.lang === "mermaid") {
-    if (typeof o.renderMermaid != "function") throw new Error(E("Mermaid 渲染器尚未接入"));
-    const i = await o.renderMermaid(e, n.source, { theme: o.theme === "dark" ? "dark" : "light" }), s = e.querySelector && e.querySelector("svg");
-    return s && (wo(s), s.setAttribute("aria-hidden", "true")), Object.assign({ type: n.lang, resize() {
+  if (a.lang === "mermaid") {
+    if (typeof t.renderMermaid != "function") throw new Error(E("Mermaid 渲染器尚未接入"));
+    const i = await t.renderMermaid(e, a.source, { theme: t.theme === "dark" ? "dark" : "light" }), s = e.querySelector && e.querySelector("svg");
+    return s && (_a(s), s.setAttribute("aria-hidden", "true")), Object.assign({ type: a.lang, resize() {
     } }, i || {}, { dispose() {
       e.textContent = "", i && typeof i.dispose == "function" && i.dispose();
     } });
   }
-  if (n.lang === "flowchart") {
-    if (typeof o.ensureRaphael == "function" && await o.ensureRaphael(), typeof o.ensureFlowchart == "function" && await o.ensureFlowchart(), !a.Raphael || !a.flowchart || typeof a.flowchart.parse != "function") throw new Error(E("Flowchart 引擎尚未加载"));
+  if (a.lang === "flowchart") {
+    if (typeof t.ensureRaphael == "function" && await t.ensureRaphael(), typeof t.ensureFlowchart == "function" && await t.ensureFlowchart(), !o.Raphael || !o.flowchart || typeof o.flowchart.parse != "function") throw new Error(E("Flowchart 引擎尚未加载"));
     e.textContent = "";
-    const i = a.flowchart.parse(n.source);
-    i.drawSVG(e, bo(o.theme === "dark"));
+    const i = o.flowchart.parse(a.source);
+    i.drawSVG(e, Ma(t.theme === "dark"));
     const s = e.querySelector("svg");
-    return s && (s.style.maxWidth = "100%", s.style.height = "auto", s.setAttribute("aria-hidden", "true")), { type: n.lang, chart: i, resize() {
+    return s && (s.style.maxWidth = "100%", s.style.height = "auto", s.setAttribute("aria-hidden", "true")), { type: a.lang, chart: i, resize() {
     }, dispose() {
       try {
         i && typeof i.clean == "function" && i.clean();
@@ -1733,36 +2067,36 @@ async function vo(e, t, r) {
       e.textContent = "";
     } };
   }
-  if (n.lang === "graphviz") {
-    if (typeof o.ensureViz == "function" && await o.ensureViz(), !a.Viz || typeof a.Viz.instance != "function") throw new Error(E("Graphviz 引擎尚未加载"));
-    const i = await a.Viz.instance(), s = yo(i.renderSVGElement(n.source, { engine: n.engine || "dot" }));
+  if (a.lang === "graphviz") {
+    if (typeof t.ensureViz == "function" && await t.ensureViz(), !o.Viz || typeof o.Viz.instance != "function") throw new Error(E("Graphviz 引擎尚未加载"));
+    const i = await o.Viz.instance(), s = Ta(i.renderSVGElement(a.source, { engine: a.engine || "dot" }));
     if (!s) throw new Error(E("Graphviz 没有返回图形"));
-    return e.textContent = "", s.style.maxWidth = "100%", s.style.height = "auto", s.setAttribute("aria-hidden", "true"), s.setAttribute("data-ry-td-invert", "1"), e.appendChild(e.ownerDocument.importNode(s, !0)), { type: n.lang, resize() {
+    return e.textContent = "", s.style.maxWidth = "100%", s.style.height = "auto", s.setAttribute("aria-hidden", "true"), s.setAttribute("data-ry-td-invert", "1"), e.appendChild(e.ownerDocument.importNode(s, !0)), { type: a.lang, resize() {
     }, dispose() {
       e.textContent = "";
     } };
   }
-  if (n.lang === "plantuml") {
-    if (typeof o.renderPlantUml == "function") return o.renderPlantUml(e, n, o);
-    const i = ho(o);
-    if (!i) throw mo();
-    typeof o.ensurePako == "function" && await o.ensurePako();
-    const s = go(a, n.source, i), l = a.document.createElement("img");
-    l.className = "ry-text-diagram-image", l.alt = n.title || E("PlantUML 图"), l.referrerPolicy = "no-referrer", l.setAttribute("data-ry-td-invert", "1"), e.appendChild(l), l.src = s;
+  if (a.lang === "plantuml") {
+    if (typeof t.renderPlantUml == "function") return t.renderPlantUml(e, a, t);
+    const i = Ca(t);
+    if (!i) throw Ea();
+    typeof t.ensurePako == "function" && await t.ensurePako();
+    const s = La(o, a.source, i), l = o.document.createElement("img");
+    l.className = "ry-text-diagram-image", l.alt = a.title || E("PlantUML 图"), l.referrerPolicy = "no-referrer", l.setAttribute("data-ry-td-invert", "1"), e.appendChild(l), l.src = s;
     try {
-      await xo(a, l, o.signal);
-    } catch (c) {
-      throw l.parentNode && l.remove(), c;
+      await ka(o, l, t.signal);
+    } catch (u) {
+      throw l.parentNode && l.remove(), u;
     }
-    return { type: n.lang, url: s, resize() {
+    return { type: a.lang, url: s, resize() {
     }, dispose() {
       l.src = "", l.remove(), e.textContent = "";
     } };
   }
   throw new Error(E("不支持的文本绘图格式"));
 }
-const Co = Pr(xt);
-var A = {
+const Ra = Gr(Mt);
+var _ = {
   base: "",
   defaultTheme: "github",
   katex: !0,
@@ -1772,10 +2106,10 @@ var A = {
   lang: ""
 };
 if (window.RyContentRenderOptions)
-  for (var be in window.RyContentRenderOptions)
-    Object.prototype.hasOwnProperty.call(window.RyContentRenderOptions, be) && (A[be] = window.RyContentRenderOptions[be]);
-Tt();
-var lt = {
+  for (var Te in window.RyContentRenderOptions)
+    Object.prototype.hasOwnProperty.call(window.RyContentRenderOptions, Te) && (_[Te] = window.RyContentRenderOptions[Te]);
+Pt();
+var yt = {
   复制: "Copy",
   已复制: "Copied",
   复制失败: "Failed to copy",
@@ -1789,708 +2123,708 @@ var lt = {
   文本: "Text",
   纯文本: "Plain text",
   '<div class="ry-mermaid-fallback">🖼 画板源码:<pre>{src}</pre></div>': '<div class="ry-mermaid-fallback">🖼 Diagram source:<pre>{src}</pre></div>'
-}, J = A.lang || "", je = !!(window.RyContentRenderOptions && Object.prototype.hasOwnProperty.call(window.RyContentRenderOptions, "theme")), Y = je ? ze(A.theme) : "";
-function ze(e) {
+}, re = _.lang || "", He = !!(window.RyContentRenderOptions && Object.prototype.hasOwnProperty.call(window.RyContentRenderOptions, "theme")), Q = He ? Ue(_.theme) : "";
+function Ue(e) {
   return e = String(e ?? "").toLowerCase(), /^(light|dark|auto)$/.test(e) ? e : "light";
 }
-function qe() {
+function Ve() {
   var e = document.documentElement && document.documentElement.getAttribute("data-ry-theme");
-  return ze(Y || e);
+  return Ue(Q || e);
 }
-var te = null;
-function Q() {
-  var e = qe();
+var ie = null;
+function ae() {
+  var e = Ve();
   if (e === "dark") return !0;
   if (e !== "auto") return !1;
   try {
-    return te === null && (te = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : !1), !!(te && te.matches);
+    return ie === null && (ie = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : !1), !!(ie && ie.matches);
   } catch {
     return !1;
   }
 }
-var Eo = !!(window.RyContentRenderOptions && Object.prototype.hasOwnProperty.call(window.RyContentRenderOptions, "defaultTheme"));
-function rr() {
-  return Eo ? A.defaultTheme : Q() ? "one-dark" : "github";
+var Oa = !!(window.RyContentRenderOptions && Object.prototype.hasOwnProperty.call(window.RyContentRenderOptions, "defaultTheme"));
+function dr() {
+  return Oa ? _.defaultTheme : ae() ? "one-dark" : "github";
 }
-function nr() {
+function fr() {
   return document.documentElement && document.documentElement.getAttribute("lang") || "";
 }
-function or() {
-  return J || nr() || void 0;
+function hr() {
+  return re || fr() || void 0;
 }
-function So() {
+function Pa() {
   var e = typeof window < "u" && window.RyEditor && window.RyEditor.getLocale ? window.RyEditor.getLocale() : "";
-  return /^en(?:-|$)/i.test(String(J || nr() || e || "zh-CN"));
+  return /^en(?:-|$)/i.test(String(re || fr() || e || "zh-CN"));
 }
-function S(e, t) {
-  var r = E(e, void 0, or());
-  return r === e && lt[e] && So() && (r = lt[e]), t && (r = r.replace(/\{(\w+)\}/g, function(n, o) {
-    return t[o] !== void 0 ? String(t[o]) : n;
-  })), r;
+function T(e, r) {
+  var n = E(e, void 0, hr());
+  return n === e && yt[e] && Pa() && (n = yt[e]), r && (n = n.replace(/\{(\w+)\}/g, function(a, t) {
+    return r[t] !== void 0 ? String(r[t]) : a;
+  })), n;
 }
-function ue() {
-  return S(A.copyText);
+function ye() {
+  return T(_.copyText);
 }
-function Fe() {
-  return S(A.copiedText);
+function Xe() {
+  return T(_.copiedText);
 }
-function To() {
-  for (var e = document.getElementsByTagName("script"), t = e.length - 1; t >= 0; t--) {
-    var r = e[t].src || "";
-    if (/\/dist\/ry-renderer\.js|\/js\/ry-content-render\.js/.test(r)) return r;
+function Da() {
+  for (var e = document.getElementsByTagName("script"), r = e.length - 1; r >= 0; r--) {
+    var n = e[r].src || "";
+    if (/\/dist\/ry-renderer\.js|\/js\/ry-content-render\.js/.test(n)) return n;
   }
   return "";
 }
-function ar() {
-  var e = function(a) {
-    return String(a || "").replace(/\/?$/, "/");
+function mr() {
+  var e = function(o) {
+    return String(o || "").replace(/\/?$/, "/");
   };
   if (window.RY_EDITOR_BASE) return e(window.RY_EDITOR_BASE);
-  if (A.base) return e(A.base) + "plugin/ry-editor/";
-  for (var t = document.getElementsByTagName("script"), r = t.length - 1; r >= 0; r--) {
-    var n = t[r].src || "", o = n.match(/^(.*\/)dist\/ry-renderer\.js/);
-    if (o) return o[1];
-    if (o = n.match(/^(.*\/)js\/ry-content-render\.js/), o) return e(o[1]) + "plugin/ry-editor/";
+  if (_.base) return e(_.base) + "plugin/ry-editor/";
+  for (var r = document.getElementsByTagName("script"), n = r.length - 1; n >= 0; n--) {
+    var a = r[n].src || "", t = a.match(/^(.*\/)dist\/ry-renderer\.js/);
+    if (t) return t[1];
+    if (t = a.match(/^(.*\/)js\/ry-content-render\.js/), t) return e(t[1]) + "plugin/ry-editor/";
   }
   return "/rybase/resources/plugin/ry-editor/";
 }
-var Z = null;
-function N(e) {
-  return Z + e;
+var ne = null;
+function P(e) {
+  return ne + e;
 }
-var Ao = (function() {
-  var e = /[?&]v=([^&#]+)/.exec(To());
-  return e ? decodeURIComponent(e[1]) : xt;
-})(), ir = function(e) {
-  return e.indexOf("?") === -1 ? e + "?v=" + Ao : e;
-}, H = {}, I = {};
-function P(e, t) {
-  var r = ir(e);
-  if (H[r]) {
-    t && t();
+var Ia = (function() {
+  var e = /[?&]v=([^&#]+)/.exec(Da());
+  return e ? decodeURIComponent(e[1]) : Mt;
+})(), pr = function(e) {
+  return e.indexOf("?") === -1 ? e + "?v=" + Ia : e;
+}, W = {}, q = {};
+function B(e, r) {
+  var n = pr(e);
+  if (W[n]) {
+    r && r();
     return;
   }
-  if (I[r]) {
-    t && I[r].push(t);
+  if (q[n]) {
+    r && q[n].push(r);
     return;
   }
-  I[r] = t ? [t] : [];
-  var n = document.createElement("script");
-  n.src = r, n.onload = function() {
-    H[r] = !0;
-    var o = I[r] || [];
-    delete I[r];
-    for (var a = 0; a < o.length; a++)
+  q[n] = r ? [r] : [];
+  var a = document.createElement("script");
+  a.src = n, a.onload = function() {
+    W[n] = !0;
+    var t = q[n] || [];
+    delete q[n];
+    for (var o = 0; o < t.length; o++)
       try {
-        o[a]();
+        t[o]();
       } catch {
       }
-  }, n.onerror = function() {
-    delete H[r];
-    var o = I[r] || [];
-    delete I[r], n.parentNode && n.parentNode.removeChild(n);
-    for (var a = 0; a < o.length; a++)
+  }, a.onerror = function() {
+    delete W[n];
+    var t = q[n] || [];
+    delete q[n], a.parentNode && a.parentNode.removeChild(a);
+    for (var o = 0; o < t.length; o++)
       try {
-        o[a]();
+        t[o]();
       } catch {
       }
-  }, (document.head || document.getElementsByTagName("head")[0]).appendChild(n);
+  }, (document.head || document.getElementsByTagName("head")[0]).appendChild(a);
 }
-function _o(e) {
-  var t = ir(e);
-  if (H[t] || document.querySelector('link[data-ry="' + e + '"]')) {
-    H[t] = !0;
+function Ba(e) {
+  var r = pr(e);
+  if (W[r] || document.querySelector('link[data-ry="' + e + '"]')) {
+    W[r] = !0;
     return;
   }
-  var r = document.createElement("link");
-  r.rel = "stylesheet", r.href = t, r.setAttribute("data-ry", e), (document.head || document.getElementsByTagName("head")[0]).appendChild(r), H[t] = !0;
+  var n = document.createElement("link");
+  n.rel = "stylesheet", n.href = r, n.setAttribute("data-ry", e), (document.head || document.getElementsByTagName("head")[0]).appendChild(n), W[r] = !0;
 }
-var xe = [];
-function Lo(e) {
+var Ae = [];
+function za(e) {
   if (window.hljs && window.RyCodeThemes) {
     e(!0);
     return;
   }
-  if (xe.push(e), !(xe.length > 1)) {
-    var t = function() {
-      for (var r = !!(window.hljs && window.RyCodeThemes), n = xe.splice(0), o = 0; o < n.length; o++)
-        n[o](r);
+  if (Ae.push(e), !(Ae.length > 1)) {
+    var r = function() {
+      for (var n = !!(window.hljs && window.RyCodeThemes), a = Ae.splice(0), t = 0; t < a.length; t++)
+        a[t](n);
     };
-    P(N("third-party/highlight/ry-code-themes.js"), function() {
-      P(N("third-party/highlight/highlight.min.js"), t);
+    B(P("third-party/highlight/ry-code-themes.js"), function() {
+      B(P("third-party/highlight/highlight.min.js"), r);
     });
   }
 }
-var ve = [], re = 0;
-function ko(e) {
-  if (!A.katex) {
+var Le = [], se = 0;
+function ja(e) {
+  if (!_.katex) {
     e(!1);
     return;
   }
-  var t = !!(window.katex && window.katex.renderToString), r = !!(t && window.katex.macros && typeof window.katex.macros["\\ce"] < "u");
-  if (re === 2 || r) {
-    re = 2, e(!0);
+  var r = !!(window.katex && window.katex.renderToString), n = !!(r && window.katex.macros && typeof window.katex.macros["\\ce"] < "u");
+  if (se === 2 || n) {
+    se = 2, e(!0);
     return;
   }
-  if (ve.push(e), !(ve.length > 1)) {
-    var n = function(a) {
-      re = a ? 2 : 0;
-      for (var i = ve.splice(0), s = 0; s < i.length; s++)
-        i[s](a);
+  if (Le.push(e), !(Le.length > 1)) {
+    var a = function(o) {
+      se = o ? 2 : 0;
+      for (var i = Le.splice(0), s = 0; s < i.length; s++)
+        i[s](o);
     };
-    re = 1;
-    var o = function(a) {
-      if (!a) {
-        n(!1);
+    se = 1;
+    var t = function(o) {
+      if (!o) {
+        a(!1);
         return;
       }
-      P(N("third-party/katex/contrib/mhchem.min.js"), function() {
-        n(!0);
+      B(P("third-party/katex/contrib/mhchem.min.js"), function() {
+        a(!0);
       });
     };
-    if (t) {
-      o(!0);
+    if (r) {
+      t(!0);
       return;
     }
-    _o(N("third-party/katex/katex.min.css")), P(N("third-party/katex/katex.min.js"), function() {
-      o(!!(window.katex && window.katex.renderToString));
+    Ba(P("third-party/katex/katex.min.css")), B(P("third-party/katex/katex.min.js"), function() {
+      t(!!(window.katex && window.katex.renderToString));
     });
   }
 }
-var st = {};
-function lr(e) {
-  if (!(st[e] || !window.RyCodeThemes)) {
-    st[e] = 1;
-    var t = document.createElement("style");
-    t.setAttribute("data-ry-theme", e), t.textContent = window.RyCodeThemes.css(e), (document.head || document.getElementsByTagName("head")[0]).appendChild(t);
+var gt = {};
+function yr(e) {
+  if (!(gt[e] || !window.RyCodeThemes)) {
+    gt[e] = 1;
+    var r = document.createElement("style");
+    r.setAttribute("data-ry-theme", e), r.textContent = window.RyCodeThemes.css(e), (document.head || document.getElementsByTagName("head")[0]).appendChild(r);
   }
 }
-var le = [];
-function Mo() {
+var he = [];
+function qa() {
   if (window.RyCodeThemes) {
-    var e = Ot(rr());
-    lr(e), le = le.filter(function(t) {
-      return t.isConnected;
-    }), le.forEach(function(t) {
-      if (t.getAttribute("data-ry-theme") !== e) {
-        var r = t.querySelector("pre.ry-code-hl");
-        r && (r.className = "ry-code-hl " + Nt(e)), t.setAttribute("data-ry-theme", e), t.classList.toggle("ry-code-dark", Pt(e));
+    var e = $t(dr());
+    yr(e), he = he.filter(function(r) {
+      return r.isConnected;
+    }), he.forEach(function(r) {
+      if (r.getAttribute("data-ry-theme") !== e) {
+        var n = r.querySelector("pre.ry-code-hl");
+        n && (n.className = "ry-code-hl " + qt(e)), r.setAttribute("data-ry-theme", e), r.classList.toggle("ry-code-dark", Gt(e));
       }
     });
   }
 }
-function No(e, t) {
-  var r = e.querySelectorAll(".ry-math"), n = r.length > 0, o = !1;
-  if (!n)
-    for (var a = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, {
+function Fa(e, r) {
+  var n = e.querySelectorAll(".ry-math"), a = n.length > 0, t = !1;
+  if (!a)
+    for (var o = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, {
       acceptNode: function(i) {
         if (!i.nodeValue || i.nodeValue.indexOf("\\(") === -1 && i.nodeValue.indexOf("\\[") === -1 && i.nodeValue.indexOf("$") === -1)
           return NodeFilter.FILTER_REJECT;
         for (var s = i.parentNode; s && s !== e; ) {
           if (s.nodeType === 1) {
-            var l = (s.tagName || "").toUpperCase(), c = He(s);
-            if (l === "PRE" || l === "CODE" || l === "SCRIPT" || l === "STYLE" || l === "SVG" || l === "TEXTAREA" || l === "BUTTON" || c.indexOf("ry-code") !== -1 || c.indexOf("ry-mermaid-box") !== -1 || c.indexOf("ry-toc") !== -1)
+            var l = (s.tagName || "").toUpperCase(), u = Ye(s);
+            if (l === "PRE" || l === "CODE" || l === "SCRIPT" || l === "STYLE" || l === "SVG" || l === "TEXTAREA" || l === "BUTTON" || u.indexOf("ry-code") !== -1 || u.indexOf("ry-mermaid-box") !== -1 || u.indexOf("ry-toc") !== -1)
               return NodeFilter.FILTER_REJECT;
           }
           s = s.parentNode;
         }
         return NodeFilter.FILTER_ACCEPT;
       }
-    }); a.nextNode(); ) {
-      o = !0;
+    }); o.nextNode(); ) {
+      t = !0;
       break;
     }
-  if (!n && !o) {
-    t();
+  if (!a && !t) {
+    r();
     return;
   }
-  ko(function(i) {
+  ja(function(i) {
     if (!i) {
-      t();
+      r();
       return;
     }
     for (var s = e.querySelectorAll(".ry-math:not([data-ry-rendered])"), l = 0; l < s.length; l++)
-      Ro(s[l]);
-    Oo(e), t();
+      $a(s[l]);
+    Ga(e), r();
   });
 }
-var sr = Nr;
-function Ro(e) {
+var gr = qr;
+function $a(e) {
   e.setAttribute("data-ry-rendered", "1");
-  var t = Kr(e.textContent), r = t.latex, n = /ry-math-block/.test(e.className || "") || t.display;
-  if (!(r.length > sr))
+  var r = an(e.textContent), n = r.latex, a = /ry-math-block/.test(e.className || "") || r.display;
+  if (!(n.length > gr))
     try {
-      e.innerHTML = Mt(r, { display: n, katex: window.katex });
+      e.innerHTML = jt(n, { display: a, katex: window.katex });
     } catch {
-      e.textContent = t.text;
+      e.textContent = r.text;
     }
 }
-function Oo(e) {
-  for (var t = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, {
-    acceptNode: function(n) {
-      if (!n.nodeValue)
+function Ga(e) {
+  for (var r = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, {
+    acceptNode: function(a) {
+      if (!a.nodeValue)
         return NodeFilter.FILTER_REJECT;
-      var o = n.nodeValue;
-      if (o.indexOf("\\(") === -1 && o.indexOf("\\[") === -1 && o.indexOf("$") === -1)
+      var t = a.nodeValue;
+      if (t.indexOf("\\(") === -1 && t.indexOf("\\[") === -1 && t.indexOf("$") === -1)
         return NodeFilter.FILTER_REJECT;
-      for (var a = n.parentNode; a && a !== e; ) {
-        if (a.nodeType === 1) {
-          var i = (a.tagName || "").toUpperCase();
+      for (var o = a.parentNode; o && o !== e; ) {
+        if (o.nodeType === 1) {
+          var i = (o.tagName || "").toUpperCase();
           if (i === "PRE" || i === "CODE" || i === "SCRIPT" || i === "STYLE" || i === "SVG" || i === "TEXTAREA" || i === "BUTTON")
             return NodeFilter.FILTER_REJECT;
-          var s = He(a);
+          var s = Ye(o);
           if (s.indexOf("katex") !== -1 || s.indexOf("ry-math") !== -1 || s.indexOf("ry-mermaid-box") !== -1 || s.indexOf("ry-code") !== -1 || s.indexOf("ry-toc") !== -1)
             return NodeFilter.FILTER_REJECT;
         }
-        a = a.parentNode;
+        o = o.parentNode;
       }
       return NodeFilter.FILTER_ACCEPT;
     }
-  }), r = []; t.nextNode(); )
-    r.push(t.currentNode);
-  r.forEach(function(n) {
-    var o = n.nodeValue;
-    if (!(o.indexOf("\\(") === -1 && o.indexOf("\\[") === -1 && o.indexOf("$") === -1)) {
-      for (var a = !1, i = n.parentNode; i && i !== e; i = i.parentNode)
+  }), n = []; r.nextNode(); )
+    n.push(r.currentNode);
+  n.forEach(function(a) {
+    var t = a.nodeValue;
+    if (!(t.indexOf("\\(") === -1 && t.indexOf("\\[") === -1 && t.indexOf("$") === -1)) {
+      for (var o = !1, i = a.parentNode; i && i !== e; i = i.parentNode)
         if (i.nodeType === 1 && i.tagName && i.tagName.toUpperCase() === "P") {
-          a = !0;
+          o = !0;
           break;
         }
-      for (var s = document.createDocumentFragment(), l = o, c = !1, d = window.UE && window.UE._mdPipeline && window.UE._mdPipeline.looksLikeInlineMath || bt; l; ) {
-        var u = Wr(l, d);
-        if (!u)
+      for (var s = document.createDocumentFragment(), l = t, u = !1, h = window.UE && window.UE._mdPipeline && window.UE._mdPipeline.looksLikeInlineMath || _t; l; ) {
+        var y = on(l, h);
+        if (!y)
           break;
-        u.start > 0 && s.appendChild(document.createTextNode(l.substring(0, u.start)));
-        var f = document.createElement(u.display && !a ? "p" : "span");
-        f.className = u.display ? "ry-math ry-math-block" : "ry-math", f.setAttribute("data-ry-rendered", "1");
+        y.start > 0 && s.appendChild(document.createTextNode(l.substring(0, y.start)));
+        var g = document.createElement(y.display && !o ? "p" : "span");
+        g.className = y.display ? "ry-math ry-math-block" : "ry-math", g.setAttribute("data-ry-rendered", "1");
         try {
-          if (u.latex.length > sr) throw new Error("too long");
-          f.innerHTML = Mt(u.latex, { display: u.display, katex: window.katex });
+          if (y.latex.length > gr) throw new Error("too long");
+          g.innerHTML = jt(y.latex, { display: y.display, katex: window.katex });
         } catch {
-          f.textContent = u.raw;
+          g.textContent = y.raw;
         }
-        s.appendChild(f), l = l.substring(u.start + u.raw.length), c = !0;
+        s.appendChild(g), l = l.substring(y.start + y.raw.length), u = !0;
       }
-      c && (l && s.appendChild(document.createTextNode(l)), n.parentNode && n.parentNode.replaceChild(s, n));
+      u && (l && s.appendChild(document.createTextNode(l)), a.parentNode && a.parentNode.replaceChild(s, a));
     }
   });
 }
-var K = null, de = !1, $e = !1, fe = !1;
-function ct(e) {
-  qt(window, Q() ? "dark" : "light", {
+var ee = null, ge = !1, We = !1, be = !1;
+function bt(e) {
+  Yt(window, ae() ? "dark" : "light", {
     force: !!e,
-    layoutReady: de,
-    layoutInitKept: fe,
+    layoutReady: ge,
+    layoutInitKept: be,
     layout: window.RyDiagramLayout || null
   });
 }
-function cr(e) {
+function br(e) {
   if (window.mermaid && window.RyDiagramLayout) {
-    de = !0, $e = !0, ct(!1), e();
+    ge = !0, We = !0, bt(!1), e();
     return;
   }
-  if (K) {
-    K.push(e);
+  if (ee) {
+    ee.push(e);
     return;
   }
-  K = [e];
-  var t = function() {
-    P(N("dist/ry-diagram-layout.js"), function() {
-      de = !!window.RyDiagramLayout, ct(!0), ut();
+  ee = [e];
+  var r = function() {
+    B(P("dist/ry-diagram-layout.js"), function() {
+      ge = !!window.RyDiagramLayout, bt(!0), wt();
     });
   };
-  if (fe = !!window.mermaid, window.mermaid) {
-    t();
+  if (be = !!window.mermaid, window.mermaid) {
+    r();
     return;
   }
-  P(N("third-party/mermaid/mermaid.min.js"), function() {
+  B(P("third-party/mermaid/mermaid.min.js"), function() {
     if (!window.mermaid) {
-      ut(new Error("mermaid 加载失败"));
+      wt(new Error("mermaid 加载失败"));
       return;
     }
-    fe = !1, t();
+    be = !1, r();
   });
 }
-function ut(e) {
-  var t = K || [];
-  K = null, t.forEach(function(r) {
-    r(e);
+function wt(e) {
+  var r = ee || [];
+  ee = null, r.forEach(function(n) {
+    n(e);
   });
 }
-var B = null, X = null;
-function Po() {
-  var e = A.chart && A.chart.engineUrl || window.RY_CHART_ENGINE_URL || "";
-  return String(e).trim() || N("third-party/echarts/echarts.ry.min.js");
+var G = null, J = null;
+function Ha() {
+  var e = _.chart && _.chart.engineUrl || window.RY_CHART_ENGINE_URL || "";
+  return String(e).trim() || P("third-party/echarts/echarts.ry.min.js");
 }
-function dt(e) {
-  var t = window.RyECharts;
-  if (t && typeof t.init == "function") return t;
+function xt(e) {
+  var r = window.RyECharts;
+  if (r && typeof r.init == "function") return r;
   if (/\/third-party\/echarts\//.test(e)) return null;
-  var r = window.echarts;
-  return r && typeof r.init == "function" ? r : null;
+  var n = window.echarts;
+  return n && typeof n.init == "function" ? n : null;
 }
-function Do(e) {
-  if (B) {
+function Ua(e) {
+  if (G) {
     e(null);
     return;
   }
-  var t = Po(), r = dt(t);
-  if (r) {
-    B = r, e(null);
+  var r = Ha(), n = xt(r);
+  if (n) {
+    G = n, e(null);
     return;
   }
-  if (X) {
-    X.push(e);
+  if (J) {
+    J.push(e);
     return;
   }
-  X = [e], P(t, function() {
-    var n = X || [];
-    X = null, B || (B = dt(t));
-    for (var o = B ? null : new Error("ECharts 加载失败"), a = 0; a < n.length; a++)
+  J = [e], B(r, function() {
+    var a = J || [];
+    J = null, G || (G = xt(r));
+    for (var t = G ? null : new Error("ECharts 加载失败"), o = 0; o < a.length; o++)
       try {
-        n[a](o);
+        a[o](t);
       } catch {
       }
   });
 }
-function Io(e, t, r) {
-  var n = r && r.theme === "dark" ? "dark" : "light";
-  if (!Vt(t)) return so(e, t, { theme: n, tr: r && r.tr });
-  if (!B) return null;
-  var o = B.init(e, null, { renderer: "canvas", devicePixelRatio: Math.max(1, Math.min(3, Number(window.devicePixelRatio) || 1)) });
-  return o.setOption(eo(t, { theme: n }), !0), o;
+function Va(e, r, n) {
+  var a = n && n.theme === "dark" ? "dark" : "light";
+  if (!er(r)) return wa(e, r, { theme: a, tr: n && n.tr });
+  if (!G) return null;
+  var t = G.init(e, null, { renderer: "canvas", devicePixelRatio: Math.max(1, Math.min(3, Number(window.devicePixelRatio) || 1)) });
+  return t.setOption(da(r, { theme: a, tr: n && n.tr }), !0), t;
 }
-var ur = [], dr = [];
-function ft(e, t) {
-  for (var r = e.length - 1; r >= 0; r--)
-    e[r].isConnected || (t(e[r]), e.splice(r, 1));
+var wr = [], xr = [];
+function vt(e, r) {
+  for (var n = e.length - 1; n >= 0; n--)
+    e[n].isConnected || (r(e[n]), e.splice(n, 1));
 }
-function Bo() {
-  ft(ur, Re), ft(dr, Wn);
+function Xa() {
+  vt(wr, ze), vt(xr, sa);
 }
-var fr = {
-  ensureECharts: Do,
-  usesECharts: Vt,
-  draw: Io,
+var vr = {
+  ensureECharts: Ua,
+  usesECharts: er,
+  draw: Va,
   theme: function() {
-    return Q() ? "dark" : "light";
+    return ae() ? "dark" : "light";
   },
-  tr: S,
+  tr: T,
   onMount: function(e) {
-    ur.push(e);
+    wr.push(e);
   }
-}, hr = {
-  render: function(e, t, r) {
-    return zo(e, t, r);
+}, Sr = {
+  render: function(e, r, n) {
+    return Ya(e, r, n);
   },
   theme: function() {
-    return Q() ? "dark" : "light";
+    return ae() ? "dark" : "light";
   },
   /* 只认站点配置的服务;不传 = 没配置 = 不外发(运行时也不回落到公共服务) */
-  plantumlServer: A.textDiagram && A.textDiagram.plantumlServer || window.RY_TEXT_DIAGRAM_PLANTUML_SERVER || "",
-  tr: S,
+  plantumlServer: _.textDiagram && _.textDiagram.plantumlServer || window.RY_TEXT_DIAGRAM_PLANTUML_SERVER || "",
+  tr: T,
   onMount: function(e) {
-    dr.push(e);
+    xr.push(e);
   }
 };
-function ne(e, t, r) {
-  return new Promise(function(n, o) {
+function le(e, r, n) {
+  return new Promise(function(a, t) {
     if (e()) {
-      n();
+      a();
       return;
     }
-    P(N("third-party/textdiagram/" + t), function() {
-      e() ? n() : o(new Error(r + " 加载失败"));
+    B(P("third-party/textdiagram/" + r), function() {
+      e() ? a() : t(new Error(n + " 加载失败"));
     });
   });
 }
-function jo(e, t, r) {
-  return new Promise(function(n, o) {
-    cr(function() {
-      Ft(window, t, {
-        theme: r && r.theme === "dark" ? "dark" : "light",
+function Wa(e, r, n) {
+  return new Promise(function(a, t) {
+    br(function() {
+      Kt(window, r, {
+        theme: n && n.theme === "dark" ? "dark" : "light",
         idPrefix: "rytd",
         layoutReady: !!window.RyDiagramLayout,
         layoutInitKept: !1,
         layout: window.RyDiagramLayout || null,
         timeoutMs: 3e4,
         emptyMessage: "mermaid 渲染结果为空"
-      }).then(function(a) {
-        var i = xn(a.svgText);
+      }).then(function(o) {
+        var i = Mn(o.svgText);
         if (!i) throw new Error("mermaid 渲染结果为空");
-        e.textContent = "", i.style.maxWidth = "100%", i.style.height = "auto", i.setAttribute("aria-hidden", "true"), e.appendChild(i), n({ type: "mermaid", resize: function() {
+        e.textContent = "", i.style.maxWidth = "100%", i.style.height = "auto", i.setAttribute("aria-hidden", "true"), e.appendChild(i), a({ type: "mermaid", resize: function() {
         }, dispose: function() {
           e.textContent = "";
         } });
-      }).catch(o);
+      }).catch(t);
     });
   });
 }
-function zo(e, t, r) {
-  return vo(e, t, {
+function Ya(e, r, n) {
+  return Na(e, r, {
     window,
-    theme: r && r.theme,
-    plantumlServer: r && r.plantumlServer,
+    theme: n && n.theme,
+    plantumlServer: n && n.plantumlServer,
     ensureRaphael: function() {
-      return ne(function() {
+      return le(function() {
         return !!window.Raphael;
       }, "raphael.min.js", "Raphael");
     },
     ensureFlowchart: function() {
-      return ne(function() {
+      return le(function() {
         return !!(window.flowchart && window.flowchart.parse);
       }, "flowchart.min.js", "Flowchart");
     },
     ensureViz: function() {
-      return ne(function() {
+      return le(function() {
         return !!(window.Viz && window.Viz.instance);
       }, "viz-global.js", "Graphviz");
     },
     ensurePako: function() {
-      return ne(function() {
+      return le(function() {
         return !!(window.pako && window.pako.deflate);
       }, "pako.min.js", "PlantUML 编码器");
     },
-    renderMermaid: jo
+    renderMermaid: Wa
   });
 }
-function mr(e) {
-  return S('<div class="ry-mermaid-fallback">🖼 画板源码:<pre>{src}</pre></div>', { src: e.replace(/[<>&]/g, function(t) {
-    return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[t];
+function Cr(e) {
+  return T('<div class="ry-mermaid-fallback">🖼 画板源码:<pre>{src}</pre></div>', { src: e.replace(/[<>&]/g, function(r) {
+    return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[r];
   }) });
 }
-function yr(e, t) {
-  return new Promise(function(r) {
-    var n = function() {
-      e.__ryMermaidSrc = t, _(e, "innerHTML", mr(t)), r();
-    }, o = Ft(window, t.trim(), {
-      theme: Q() ? "dark" : "light",
+function Er(e, r) {
+  return new Promise(function(n) {
+    var a = function() {
+      e.__ryMermaidSrc = r, M(e, "innerHTML", Cr(r)), n();
+    }, t = Kt(window, r.trim(), {
+      theme: ae() ? "dark" : "light",
       idPrefix: "ry-mmd-",
-      layoutReady: de,
-      layoutInitKept: fe,
+      layoutReady: ge,
+      layoutInitKept: be,
       layout: window.RyDiagramLayout || null
     });
-    o.then(function(a) {
-      e.__ryMermaidSrc = t, e.innerHTML = a.svgText, bn(e, t, window.RyDiagramLayout || null), r();
-    }, n);
+    t.then(function(o) {
+      e.__ryMermaidSrc = r, e.innerHTML = o.svgText, _n(e, r, window.RyDiagramLayout || null), n();
+    }, a);
   });
 }
-function qo() {
-  !$e || !window.mermaid || document.querySelectorAll(".ry-mermaid-box").forEach(function(e) {
-    var t = e.nextElementSibling;
-    t && t.tagName === "PRE" && He(t).indexOf("ry-mermaid") !== -1 && yr(e, t.textContent || "");
+function Ka() {
+  !We || !window.mermaid || document.querySelectorAll(".ry-mermaid-box").forEach(function(e) {
+    var r = e.nextElementSibling;
+    r && r.tagName === "PRE" && Ye(r).indexOf("ry-mermaid") !== -1 && Er(e, r.textContent || "");
   });
 }
-function Fo() {
-  for (var e = document.querySelectorAll(".ry-chart-box"), t = 0; t < e.length; t++)
-    e[t].__ryChart && On(e[t], fr);
+function Ja() {
+  for (var e = document.querySelectorAll(".ry-chart-box"), r = 0; r < e.length; r++)
+    e[r].__ryChart && Hn(e[r], vr);
 }
-function $o() {
-  for (var e = document.querySelectorAll(".ry-text-diagram-box"), t = 0; t < e.length; t++)
-    e[t].__ryTextDiagram && Kn(e[t], hr);
+function Za() {
+  for (var e = document.querySelectorAll(".ry-text-diagram-box"), r = 0; r < e.length; r++)
+    e[r].__ryTextDiagram && ia(e[r], Sr);
 }
-function pr() {
-  Mo(), qo(), Fo(), $o();
+function Tr() {
+  qa(), Ka(), Ja(), Za();
 }
 try {
   if (window.matchMedia) {
-    var oe = window.matchMedia("(prefers-color-scheme: dark)"), ht = function() {
-      qe() === "auto" && pr();
+    var ce = window.matchMedia("(prefers-color-scheme: dark)"), St = function() {
+      Ve() === "auto" && Tr();
     };
-    oe.addEventListener ? oe.addEventListener("change", ht) : oe.addListener && oe.addListener(ht);
+    ce.addEventListener ? ce.addEventListener("change", St) : ce.addListener && ce.addListener(St);
   }
 } catch {
 }
-var mt = !1;
-function Ho(e) {
-  var t = document.createElement("textarea");
-  t.value = e, t.setAttribute("readonly", ""), t.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0", document.body.appendChild(t), t.select();
-  var r = !1;
+var Ct = !1;
+function Qa(e) {
+  var r = document.createElement("textarea");
+  r.value = e, r.setAttribute("readonly", ""), r.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0", document.body.appendChild(r), r.select();
+  var n = !1;
   try {
-    r = !!(document.execCommand && document.execCommand("copy"));
+    n = !!(document.execCommand && document.execCommand("copy"));
   } catch {
-    r = !1;
+    n = !1;
   }
-  return document.body.removeChild(t), r;
+  return document.body.removeChild(r), n;
 }
-function Uo() {
-  mt || (mt = !0, document.addEventListener("click", function(e) {
-    var t = e.target && e.target.closest ? e.target.closest(".ry-code-wrapbtn") : null;
-    if (t) {
-      var r = t.closest(".ry-code");
-      if (r) {
-        var n = r.classList.toggle("ry-code-wrap");
-        t.classList.toggle("active", n), t.setAttribute("aria-pressed", n ? "true" : "false");
+function eo() {
+  Ct || (Ct = !0, document.addEventListener("click", function(e) {
+    var r = e.target && e.target.closest ? e.target.closest(".ry-code-wrapbtn") : null;
+    if (r) {
+      var n = r.closest(".ry-code");
+      if (n) {
+        var a = n.classList.toggle("ry-code-wrap");
+        r.classList.toggle("active", a), r.setAttribute("aria-pressed", a ? "true" : "false");
       }
       return;
     }
-    var o = e.target && e.target.closest ? e.target.closest(".ry-code-expand") : null;
-    if (o) {
-      var a = o.closest(".ry-code");
-      if (a) {
-        var i = a.classList.toggle("ry-code-collapsed"), s = o.getAttribute("data-lines") || "";
-        o.setAttribute("aria-expanded", i ? "false" : "true"), _(o, "textContent", i ? S("展开全部 (共 {lines} 行)", { lines: s }) : S("收起代码"));
+    var t = e.target && e.target.closest ? e.target.closest(".ry-code-expand") : null;
+    if (t) {
+      var o = t.closest(".ry-code");
+      if (o) {
+        var i = o.classList.toggle("ry-code-collapsed"), s = t.getAttribute("data-lines") || "";
+        t.setAttribute("aria-expanded", i ? "false" : "true"), M(t, "textContent", i ? T("展开全部 (共 {lines} 行)", { lines: s }) : T("收起代码"));
       }
       return;
     }
     var l = e.target && e.target.closest ? e.target.closest(".ry-code-copy") : null;
     if (l) {
-      var c = l.closest(".ry-code"), d = c ? c.querySelector("pre code") : null, u = typeof l.__ryCode == "string" && l.__ryCode || (d ? d.textContent : "");
-      if (u) {
-        var f = function() {
-          l.textContent = Fe(), l.classList.add("copied"), setTimeout(function() {
-            l.textContent = ue(), l.classList.remove("copied");
+      var u = l.closest(".ry-code"), h = u ? u.querySelector("pre code") : null, y = typeof l.__ryCode == "string" && l.__ryCode || (h ? h.textContent : "");
+      if (y) {
+        var g = function() {
+          l.textContent = Xe(), l.classList.add("copied"), setTimeout(function() {
+            l.textContent = ye(), l.classList.remove("copied");
           }, 1600);
-        }, y = function() {
-          Ho(u) ? f() : (_(l, "textContent", S("复制失败")), setTimeout(function() {
-            l.textContent = ue();
+        }, c = function() {
+          Qa(y) ? g() : (M(l, "textContent", T("复制失败")), setTimeout(function() {
+            l.textContent = ye();
           }, 1600));
         };
-        navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(u).then(f, y) : y();
+        navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(y).then(g, c) : c();
       }
     }
   }));
 }
-function Vo() {
-  var e, t = document.querySelectorAll(".ry-code-copy");
-  for (e = 0; e < t.length; e++) t[e].textContent = t[e].classList.contains("copied") ? Fe() : ue();
-  var r = document.querySelectorAll(".ry-code-wrapbtn");
-  for (e = 0; e < r.length; e++) _(r[e], "textContent", S("换行"));
-  var n = document.querySelectorAll(".ry-code-expand");
-  for (e = 0; e < n.length; e++) {
-    var o = n[e].getAttribute("aria-expanded") === "true";
-    _(n[e], "textContent", o ? S("收起代码") : S("展开全部 (共 {lineCount} 行)", { lineCount: n[e].getAttribute("data-lines") || "" }));
-  }
-  var a = document.querySelectorAll(".ry-code");
+function to() {
+  var e, r = document.querySelectorAll(".ry-code-copy");
+  for (e = 0; e < r.length; e++) r[e].textContent = r[e].classList.contains("copied") ? Xe() : ye();
+  var n = document.querySelectorAll(".ry-code-wrapbtn");
+  for (e = 0; e < n.length; e++) M(n[e], "textContent", T("换行"));
+  var a = document.querySelectorAll(".ry-code-expand");
   for (e = 0; e < a.length; e++) {
-    var i = a[e];
+    var t = a[e].getAttribute("aria-expanded") === "true";
+    M(a[e], "textContent", t ? T("收起代码") : T("展开全部 (共 {lineCount} 行)", { lineCount: a[e].getAttribute("data-lines") || "" }));
+  }
+  var o = document.querySelectorAll(".ry-code");
+  for (e = 0; e < o.length; e++) {
+    var i = o[e];
     if (typeof i.__ryCodeLang == "string") {
       var s = i.querySelector(".ry-code-lang");
-      s && _(s, "textContent", wt(i.__ryCodeLang, A.langNames, S) || "CODE");
+      s && M(s, "textContent", Lt(i.__ryCodeLang, _.langNames, T) || "CODE");
     }
   }
   var l = document.querySelectorAll(".ry-toc-title");
-  for (e = 0; e < l.length; e++) _(l[e], "textContent", S("目录"));
-  var c = document.querySelectorAll(".ry-toc-empty");
-  for (e = 0; e < c.length; e++) _(c[e], "textContent", S(yt));
-  var d = document.querySelectorAll(".ry-toc-box");
-  for (e = 0; e < d.length; e++)
-    for (var u = d[e].__ryEmptyTocItems || [], f = 0; f < u.length; f++) _(u[f], "textContent", S(pt));
-  var y = document.querySelectorAll(".ry-mermaid-box");
-  for (e = 0; e < y.length; e++) {
-    var h = y[e], w = h.querySelector(".ry-mermaid-fallback");
-    w && typeof h.__ryMermaidSrc == "string" && _(h, "innerHTML", mr(h.__ryMermaidSrc));
+  for (e = 0; e < l.length; e++) M(l[e], "textContent", T("目录"));
+  var u = document.querySelectorAll(".ry-toc-empty");
+  for (e = 0; e < u.length; e++) M(u[e], "textContent", T(Et));
+  var h = document.querySelectorAll(".ry-toc-box");
+  for (e = 0; e < h.length; e++)
+    for (var y = h[e].__ryEmptyTocItems || [], g = 0; g < y.length; g++) M(y[g], "textContent", T(Tt));
+  var c = document.querySelectorAll(".ry-mermaid-box");
+  for (e = 0; e < c.length; e++) {
+    var w = c[e], v = w.querySelector(".ry-mermaid-fallback");
+    v && typeof w.__ryMermaidSrc == "string" && M(w, "innerHTML", Cr(w.__ryMermaidSrc));
   }
-  var m = document.querySelectorAll(".ry-chart-box");
-  for (e = 0; e < m.length; e++) {
-    var p = m[e];
-    if (typeof p.__ryChartNote == "string") {
-      var b = p.querySelector(".ry-chart-fallback-note");
-      b && _(b, "textContent", S(p.__ryChartNote));
-    } else p.hasAttribute("data-ry-note") && _(p, "textContent", S(p.getAttribute("data-ry-note")));
+  var f = document.querySelectorAll(".ry-chart-box");
+  for (e = 0; e < f.length; e++) {
+    var d = f[e];
+    if (typeof d.__ryChartNote == "string") {
+      var m = d.querySelector(".ry-chart-fallback-note");
+      m && M(m, "textContent", T(d.__ryChartNote));
+    } else d.hasAttribute("data-ry-note") && M(d, "textContent", T(d.getAttribute("data-ry-note")));
   }
-  var g = document.querySelectorAll(".ry-text-diagram-box");
-  for (e = 0; e < g.length; e++)
-    g[e].hasAttribute("data-ry-note") ? _(g[e], "textContent", S(g[e].getAttribute("data-ry-note"))) : Jn(g[e], S);
+  var p = document.querySelectorAll(".ry-text-diagram-box");
+  for (e = 0; e < p.length; e++)
+    p[e].hasAttribute("data-ry-note") ? M(p[e], "textContent", T(p[e].getAttribute("data-ry-note"))) : la(p[e], T);
 }
-function Go(e) {
+function ro(e) {
   return e ? typeof e == "string" ? document.querySelector(e) : e : document.body || document.documentElement;
 }
-function He(e) {
-  var t = e && e.className;
-  return t == null ? "" : typeof t == "string" ? t : t.baseVal || "";
+function Ye(e) {
+  var r = e && e.className;
+  return r == null ? "" : typeof r == "string" ? r : r.baseVal || "";
 }
-function Ne(e, t) {
-  J = t && t.lang ? t.lang : A.lang || "", Z || (Z = ar());
-  var r = Go(e);
-  r && (rn(r, { includeRoot: !0 }), r.classList.add("ry-rendered"), Bo(), je && document.documentElement.setAttribute("data-ry-theme", Y), Ur(r, [
-    an,
-    dn,
-    Yr,
+function Be(e, r) {
+  re = r && r.lang ? r.lang : _.lang || "", ne || (ne = mr());
+  var n = ro(e);
+  n && (fn(n, { includeRoot: !0 }), n.classList.add("ry-rendered"), Xa(), He && document.documentElement.setAttribute("data-ry-theme", Q), Qr(n, [
     pn,
-    function(n, o, a) {
-      Uo(), a();
+    xn,
+    nn,
+    Tn,
+    function(a, t, o) {
+      eo(), o();
     },
-    Qr,
-    function(n, o, a) {
-      Cn(n, {
-        ensureMermaid: cr,
+    cn,
+    function(a, t, o) {
+      Nn(a, {
+        ensureMermaid: br,
         onReady: function() {
-          $e = !0;
+          We = !0;
         },
-        draw: yr
+        draw: Er
       }, function() {
-        a();
+        o();
       });
     },
-    function(n, o, a) {
-      Pn(n, fr, function() {
-        a();
+    function(a, t, o) {
+      Un(a, vr, function() {
+        o();
       });
     },
-    function(n, o, a) {
-      Yn(n, hr, function() {
-        a();
+    function(a, t, o) {
+      oa(a, Sr, function() {
+        o();
       });
     },
-    function(n, o, a) {
-      No(n, function() {
-        a();
+    function(a, t, o) {
+      Fa(a, function() {
+        o();
       });
     }
   ], {
-    tr: S,
-    revealTarget: fn,
+    tr: T,
+    revealTarget: vn,
     win: window,
-    langNames: A.langNames,
-    copyText: ue,
-    copiedText: Fe,
-    defaultTheme: rr,
-    injectThemeCss: lr,
-    onAutoTheme: function(n) {
-      le.push(n);
+    langNames: _.langNames,
+    copyText: ye,
+    copiedText: Xe,
+    defaultTheme: dr,
+    injectThemeCss: yr,
+    onAutoTheme: function(a) {
+      he.push(a);
     },
-    ensureHljs: Lo
+    ensureHljs: za
   }));
 }
-function Xo(e) {
-  Z || (Z = ar());
-  function t() {
-    var r = !1;
+function no(e) {
+  ne || (ne = mr());
+  function r() {
+    var n = !1;
     if (e)
-      for (var n = document.querySelectorAll(e), o = 0; o < n.length; o++)
-        Ne(n[o]), r = !0;
-    return !r && !e && Ne(), r;
+      for (var a = document.querySelectorAll(e), t = 0; t < a.length; t++)
+        Be(a[t]), n = !0;
+    return !n && !e && Be(), n;
   }
-  return document.readyState === "loading" ? (document.addEventListener("DOMContentLoaded", t), !0) : t();
+  return document.readyState === "loading" ? (document.addEventListener("DOMContentLoaded", r), !0) : r();
 }
-const Yo = {
-  render: Ne,
-  auto: Xo,
-  version: Co,
+const ao = {
+  render: Be,
+  auto: no,
+  version: Ra,
   /* 界面语言(2026-12-15):setLocale('en') 换语言并刷新已渲染的界面文案;getLocale 看当前生效的 */
   setLocale: function(e) {
-    return J = z(e), Vo(), J;
+    return re = V(e), to(), re;
   },
-  registerLocale: function(e, t) {
-    return Et(e, t);
+  registerLocale: function(e, r) {
+    return Rt(e, r);
   },
   /* 主题(2026-12-15):setTheme("light" | "dark" | "auto") 换主题(写在 <html> 上,立即生效);getTheme 看当前的 */
   setTheme: function(e) {
-    return je = !0, Y = ze(e), document.documentElement.setAttribute("data-ry-theme", Y), pr(), Y;
+    return He = !0, Q = Ue(e), document.documentElement.setAttribute("data-ry-theme", Q), Tr(), Q;
   },
   /* 当前生效的主题(配置 / setTheme 给的 > 页面 <html> 上标的 > light) */
   getTheme: function() {
-    return qe();
+    return Ve();
   },
   getLocale: function() {
-    return or() || "zh-CN";
+    return hr() || "zh-CN";
   }
 };
-typeof window < "u" && (window.RyContentRender = Yo);
+typeof window < "u" && (window.RyContentRender = ao);
 export {
-  Yo as RyContentRender,
-  Xo as auto,
-  Ne as render,
-  Co as version
+  ao as RyContentRender,
+  no as auto,
+  Be as render,
+  Ra as version
 };

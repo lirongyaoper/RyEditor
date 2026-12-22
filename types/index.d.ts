@@ -93,9 +93,20 @@ export interface ChartSeries {
   name: string;
   values: number[];
 }
-export type ChartType = 'line' | 'area' | 'bar' | 'hbar' | 'scatter' | 'pie' | 'donut' | 'radar' | 'funnel' | 'gauge';
+export interface ChartLink {
+  source: number;
+  target: number;
+  value: number;
+}
+export type ChartType =
+  | 'line' | 'step' | 'area' | 'themeRiver'
+  | 'bar' | 'hbar' | 'stackedBar' | 'combo' | 'waterfall' | 'bullet'
+  | 'pie' | 'donut' | 'rose' | 'percentBar' | 'treemap' | 'sunburst'
+  | 'histogram' | 'boxplot' | 'scatter' | 'bubble' | 'heatmap' | 'pareto' | 'candlestick' | 'parallel'
+  | 'radar' | 'funnel' | 'sankey' | 'graph' | 'gauge';
 export interface ChartSpec {
-  v: 1;
+  /** 旧版文档为 1;保存时规范化为当前版本 2。 */
+  v: 1 | 2;
   type: ChartType;
   title: string;
   subtitle: string;
@@ -103,6 +114,8 @@ export interface ChartSpec {
   height: number;
   categories: string[];
   series: ChartSeries[];
+  /** 桑基图 / 关系网络图的连线;节点由 categories 下标指向。 */
+  links?: ChartLink[];
   showLegend: boolean;
   showLabels: boolean;
   showGrid: boolean;

@@ -75,7 +75,7 @@ function mount(E, container, spec, opts) {
     renderer: 'canvas',
     devicePixelRatio: Math.max(1, Math.min(3, Number(window.devicePixelRatio) || 1))
   });
-  chart.setOption(buildEChartsOption(spec, { theme }), true);
+  chart.setOption(buildEChartsOption(spec, { theme, tr: opts && opts.tr }), true);
   mounted.set(container, chart);
   return chart;
 }

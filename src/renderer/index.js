@@ -581,7 +581,7 @@ const VERSION_TEXT = displayVersion(RENDERER_VERSION);
         if (!usesECharts(spec)) return mountChartSvg(el, spec, { theme: theme, tr: o && o.tr });
         if (!chartEngine) return null;
         var chart = chartEngine.init(el, null, { renderer: "canvas", devicePixelRatio: Math.max(1, Math.min(3, Number(window.devicePixelRatio) || 1)) });
-        chart.setOption(buildEChartsOption(spec, { theme: theme }), true);
+        chart.setOption(buildEChartsOption(spec, { theme: theme, tr: o && o.tr }), true);
         return chart;
     }
     /* 画过图的盒子:换主题时整页重画(页面上只会有一个渲染器实例),离开文档后回收实例与监听(每次 render 之前清一遍) */

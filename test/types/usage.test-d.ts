@@ -5,7 +5,7 @@
  * 由 test/os-test-v2.cjs 的 M 段调用(本机装有 TypeScript 才跑;编译器的路径由环境变量 LRY_TSC 给,找不到就在包的 node_modules 里找):
  *   tsc --noEmit --strict --skipLibCheck --target es2020 --lib es2020,dom test/types/usage.test-d.ts
  */
-import type { EditorOptions, EditorInstance, EditorTheme, LocalePack, RyTextToken, ReviewOptions, ReviewSuggestion, ReviewState, RyPlugin, CollabApi } from '../../types/index';
+import type { EditorOptions, EditorInstance, EditorTheme, LocalePack, RyTextToken, ReviewOptions, ReviewSuggestion, ReviewState, RyPlugin, CollabApi, ChartLink, ChartSpec } from '../../types/index';
 
 /* ---------- 选项 ---------- */
 const theme: EditorTheme = 'dark';
@@ -93,6 +93,15 @@ const plugin: RyPlugin = { name: 'x', when: (o) => !!o.review };
 // @ts-expect-error when 必须是函数
 const badPlugin: RyPlugin = { name: 'x', when: true };
 void plugin; void badPlugin;
+
+/* ---- 数据图表(2026-12-22):29 种类型、v1/v2 契约与关系连线 ---- */
+declare const chart: ChartSpec;
+const chartLink: ChartLink = { source: 0, target: 1, value: 12 };
+const sankey: ChartSpec = { ...chart, v: 2, type: 'sankey', links: [chartLink] };
+const legacyChart: ChartSpec = { ...chart, v: 1 };
+// @ts-expect-error 图表类型不在 29 种名字里
+const badChart: ChartSpec = { ...chart, type: 'not-a-chart' };
+void sankey; void legacyChart; void badChart;
 
 /* ---- 协作(2026-12-15,阶段 5) ---- */
 async function collabUsage() {

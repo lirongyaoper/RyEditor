@@ -11,7 +11,7 @@
 - **真正的所见即所得**:标题、加粗、列表、引用、分栏、折叠块、选项卡就是最终排版;表格合并、LaTeX 公式、mermaid 画板、可视化自由画板(素材库 30 套 / 鱼骨图 / 画笔 / 矢量绘图)、数据图表、文本绘图(Graphviz / Flowchart / PlantUML)、代码高亮在编辑区实时定稿 —— 不用写标记语言,也不用「编辑 → 预览」来回切换
 - **语雀式块一应俱全**:折叠块、多栏布局、选项卡、任务列表、状态胶囊、文件卡、书签卡、脚注、高亮块、`[TOC]` 目录、39 项行柄菜单、8 组 72 张斜杠卡片
 - **2.0 新能力**:修订 + 批注 + 版本对比、内联 AI 改写、AI 面板、多人协作、浅色 / 深色主题、中英文界面、插件体系、结构化 JSON 读写
-- **2.2 新能力**:数据图表工作室(十种图表、22 套模板、随包引擎)、文本绘图(Mermaid / Graphviz / Flowchart / PlantUML,PlantUML 默认不外发)、画板素材库扩到 30 套、鱼头可换形状
+- **2.2 新能力**:数据图表工作室(29 种图表、59 套模板、随包引擎)、文本绘图(Mermaid / Graphviz / Flowchart / PlantUML,PlantUML 默认不外发)、画板素材库扩到 30 套、鱼头可换形状
 - **零后端即可跑**:默认 memory 适配器,一段 `<script>` 嵌入任意页面;接真实后端只需替换一个 adapter(书签抓取、AI、分片上传都走同一层)
 - **编辑器里看到的 = 发布后的**:随包的前台渲染器 `dist/ry-renderer.js` 与编辑器同源构建,展示页不加载编辑器也有完整效果
 - **现代工程基线**:按需分块(画板 / 图表 / 文本绘图 / 审阅 / AI / 协作 / 英文包首次用到才下载)、WCAG A/AA 无障碍审计、ESM 产物、TypeScript 类型声明
@@ -118,10 +118,10 @@ node demo/_serve.mjs        # → http://localhost:8123/demo/
 
 ### 数据图表与文本绘图(2.2)
 
-- **图表工作室**(按需分块 `chart-studio`):工具栏「图表」/ 斜杠面板「数据图表」/ 行柄菜单插入;22 套中文业务模板、十种图表(折线、面积、柱形、条形、散点、饼、环形、雷达、漏斗、仪表盘)、7 套配色与图例 / 数值标签 / 网格 / 平滑 / 堆叠开关;数据表里回车跳到下一行,从 Excel / WPS 复制一片单元格粘进去就是整表替换,仪表盘只填一个数;选中后双击或按回车再编辑,可导出 PNG。存库是 ChartSpec JSON(数据 + 样式开关),不存 canvas 与函数;前台随包渲染器出图,换主题跟着重画,引擎加载失败时显示数据表。Markdown 用 ```ry-chart 围栏往返
+- **图表工作室**(按需分块 `chart-studio`):工具栏「图表」/ 斜杠面板「数据图表」/ 行柄菜单插入;**59 套**中文业务模板、**29 种图表**(折线、阶梯、面积、主题河流、柱状、条形、堆叠柱状、柱线组合、瀑布、子弹、饼、环形、玫瑰、百分比堆叠、矩形树、旭日、直方、箱线、散点、气泡、热力、帕累托、K 线、平行坐标、雷达、漏斗、桑基、关系网络、仪表盘)、7 套配色与图例 / 数值标签 / 网格 / 平滑 / 堆叠开关;数据表里回车跳到下一行,从 Excel / WPS 复制一片单元格粘进去就是整表替换;桑基图与关系网络图还能增删节点和连线;选中后双击或按回车再编辑,可导出 PNG。存库是 ChartSpec JSON(数据 + 样式开关,关系图带连线),不存 canvas 与函数;前台随包渲染器出图,换主题跟着重画,引擎加载失败时显示数据表或连线表。Markdown 用 ```ry-chart 围栏往返并保留连线
 - **文本绘图**(按需分块 `text-diagram-studio`):一块写一种源码——Mermaid、Graphviz(DOT,本地 WebAssembly 渲染不联网)、Flowchart(flowchart.js)、PlantUML;16 套模板、实时预览、源码框 Tab 缩进、导出 SVG。Markdown 用 ```plantuml / ```flowchart / ```graphviz(或 dot / gv)围栏往返
 - **PlantUML 默认不外发**:浏览器里画不了 PlantUML,要把源码交给一个渲染服务。本包不预设任何服务——没配置时正文里的 PlantUML 块只显示源码,一个请求都不发;编辑器的工作室里可以点「使用公共渲染服务 kroki.io」临时出图(明确告知源码会发给谁)。要长期可用由接入方配置:`create({ textDiagram: { plantumlServer: 'https://…/plantuml/svg' } })`、前台 `RyContentRenderOptions.textDiagram.plantumlServer` 或 `window.RY_TEXT_DIAGRAM_PLANTUML_SERVER`(http(s) 或站内 `/` 开头的地址都认)
-- **图表引擎随包自带**:`third-party/echarts/echarts.ry.min.js`(Apache ECharts 6.1.0 裁剪版,约 566KB,全局名 `RyECharts`,不占用页面的 `window.echarts`),正文里出现图表才加载;要换地址 `create({ chart: { engineUrl } })` / `RyContentRenderOptions.chart.engineUrl`
+- **图表引擎随包自带**:`third-party/echarts/echarts.ry.min.js`(Apache ECharts 6.1.0 裁剪版,约 772KB,覆盖 26 种图表,全局名 `RyECharts`,不占用页面的 `window.echarts`;雷达 / 漏斗 / 仪表盘由同主题本地 SVG 绘制),正文里出现图表才加载;要换地址 `create({ chart: { engineUrl } })` / `RyContentRenderOptions.chart.engineUrl`
 
 ### 审阅、AI 与协作(2.0)
 
@@ -132,7 +132,7 @@ node demo/_serve.mjs        # → http://localhost:8123/demo/
 
 ### 现代基线(2.0)
 
-- **按需分块**:主包 `dist/ry-editor.js`(约 1115KB)只留打开编辑器就一定要的部分;画板可视化编辑器(`diagram-studio` 135KB)、素材库(`diagram-assets` 51KB,30 套模板与鱼骨图的骨架操作)、画笔与矢量绘图(`diagram-draw` 23KB)、图表工作室(`chart-studio` 48KB)、文本绘图(`text-diagram-studio` 29KB)、审阅侧栏(`review-studio`)、内联 AI 改写(`ai-studio`)、多人协作(`collab-yjs` 131KB,Yjs 只在这里)、英文语言包,都是**第一次用到才下载、只下一次**
+- **按需分块**:主包 `dist/ry-editor.js`(约 1150KB)只留打开编辑器就一定要的部分;画板可视化编辑器(`diagram-studio` 138KB)、素材库(`diagram-assets` 52KB,30 套模板与鱼骨图的骨架操作)、画笔与矢量绘图(`diagram-draw` 23KB)、图表工作室(`chart-studio` 92KB)、文本绘图(`text-diagram-studio` 30KB)、审阅侧栏(`review-studio`)、内联 AI 改写(`ai-studio`)、多人协作(`collab-yjs` 134KB,Yjs 只在这里)、英文语言包,都是**第一次用到才下载、只下一次**
 - **浅色 / 深色主题**:`create({ theme: 'light' | 'dark' | 'auto' })`、`inst.setTheme()`;全部颜色走设计令牌 `--rye-*`,给外部皮肤 / 插件用;代码块与画板随主题重画
 - **中文 / 英文界面**:界面默认中文,`create({ locale: 'en-US' })` / `inst.setLocale()` 切换英文(词典 1400 余条,单独打成 `dist/locales/en-US.js`,用到才加载);`registerLocale()` 可登记自己的语言
 - **插件体系**:`RyEditor.use(plugin)` 登记全局插件,或 `create({ plugins })` 只给某个实例;插件可以带 Tiptap 扩展(`extensions`)、界面装配(`mount`,返回清理函数)、工具栏按钮(`commands` / `toolbar`)、斜杠条目(`slash`)。内置能力也拆成了标准插件,`create({ disablePlugins: [...] })` 可按名字关掉
@@ -226,8 +226,8 @@ RyEditor.setLocale('en-US') / RyEditor.registerLocale(lang, pack) / RyEditor.loc
 
 ```html
 <pre class="ry-mermaid">graph TD; A-->B</pre>          <!-- 画板:源码即内容 -->
-<pre class="ry-chart" title="可选的标题">{"v":1,"type":"bar","title":"…","categories":[…],"series":[…]}</pre>
-                                                       <!-- 数据图表(2.2):ChartSpec JSON,纯数据 -->
+<pre class="ry-chart" title="可选的标题">{"v":2,"type":"bar","title":"…","categories":[…],"series":[…],"links":[]}</pre>
+                                                       <!-- 数据图表(2.2):ChartSpec JSON,纯数据;旧版 v1 照常读入 -->
 <pre class="ry-text-diagram" title="可选的标题">{"v":1,"lang":"graphviz","source":"digraph G { A -> B; }","engine":"dot",…}</pre>
                                                        <!-- 文本绘图(2.2):语言 + 源码 -->
 <div class="ry-fold"><div class="ry-fold-head">…</div>

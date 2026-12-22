@@ -25,8 +25,13 @@ import {
   chartSvgPreview, getChartTemplate
 } from './templates.js';
 
-const FIRST_SERIES_ONLY = new Set(['pie', 'donut', 'funnel', 'gauge']);
-const CARTESIAN = new Set(['line', 'area', 'bar', 'hbar', 'scatter']);
+const FIRST_SERIES_ONLY = new Set(['pie', 'donut', 'rose', 'funnel', 'gauge', 'treemap', 'sunburst', 'histogram', 'pareto', 'waterfall']);
+const CARTESIAN = new Set(['line', 'step', 'area', 'themeRiver', 'bar', 'hbar', 'stackedBar', 'percentBar', 'combo', 'waterfall', 'histogram', 'pareto', 'scatter', 'bubble', 'boxplot', 'candlestick', 'bullet']);
+const RELATION_TYPES = new Set(['sankey', 'graph']);
+const STACK_TYPES = new Set(['bar', 'hbar', 'area', 'stackedBar', 'percentBar']);
+const MANDATORY_STACK_TYPES = new Set(['stackedBar', 'percentBar']);
+const SMOOTH_TYPES = new Set(['line', 'area', 'combo']);
+const LEGENDLESS_TYPES = new Set(['gauge', 'histogram', 'heatmap', 'treemap', 'sunburst', 'sankey', 'graph']);
 
 function swatch(color) {
   return h('span', { class: 'ry-chart-swatch-dot', style: { background: color } });
@@ -44,7 +49,26 @@ function typeGlyph(type) {
     donut: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v5M20 12h-5"/>',
     radar: '<path d="M12 3l8 6-3 10H7L4 9z"/><path d="M12 7l4 3-2 5h-4l-2-5z"/>',
     funnel: '<path d="M4 5h16l-5 6v6l-6 2v-8z"/>',
-    gauge: '<path d="M5 17a8 8 0 1 1 14 0"/><path d="M12 17l4-6"/><circle cx="12" cy="17" r="1.5"/>'
+    gauge: '<path d="M5 17a8 8 0 1 1 14 0"/><path d="M12 17l4-6"/><circle cx="12" cy="17" r="1.5"/>',
+    step: '<path d="M4 18h5V9h5V4h6"/><path d="M4 20h16"/>',
+    themeRiver: '<path d="M3 15c4-7 7 4 11-3s5 1 7-2v8H3z" fill="currentColor" fill-opacity=".18"/><path d="M3 15c4-7 7 4 11-3s5 1 7-2"/>',
+    stackedBar: '<rect x="5" y="12" width="4" height="7" fill="currentColor" fill-opacity=".35"/><rect x="5" y="7" width="4" height="5"/><rect x="10" y="9" width="4" height="10" fill="currentColor" fill-opacity=".35"/><rect x="10" y="4" width="4" height="5"/><rect x="15" y="11" width="4" height="8" fill="currentColor" fill-opacity=".35"/><rect x="15" y="6" width="4" height="5"/>',
+    percentBar: '<rect x="4" y="6" width="16" height="4" fill="currentColor" fill-opacity=".25"/><rect x="4" y="6" width="7" height="4"/><rect x="4" y="13" width="16" height="4" fill="currentColor" fill-opacity=".25"/><rect x="4" y="13" width="11" height="4"/>',
+    combo: '<path d="M5 18V9M11 18V6M17 18v-8"/><path d="M4 15l6-5 5 3 5-7"/>',
+    waterfall: '<path d="M4 18V9h5v3h5V7h5v5h1"/><path d="M3 20h18"/>',
+    histogram: '<rect x="4" y="13" width="4" height="6"/><rect x="8" y="7" width="4" height="12"/><rect x="12" y="5" width="4" height="14"/><rect x="16" y="10" width="4" height="9"/>',
+    pareto: '<path d="M5 18V9M10 18V6M15 18v-7M20 18v-4"/><path d="M4 15l6-5 5 2 5-7"/>',
+    bubble: '<circle cx="7" cy="15" r="2"/><circle cx="13" cy="10" r="3.5"/><circle cx="18" cy="15" r="1.5"/>',
+    boxplot: '<path d="M6 6v12M18 5v14M10 9h4v6h-4zM14 12h4M6 12H4M20 12h-2"/>',
+    candlestick: '<path d="M6 5v14M12 4v16M18 7v10M4 10h4v5H4zM10 7h4v8h-4zM16 9h4v5h-4z"/>',
+    heatmap: '<rect x="4" y="4" width="5" height="5" fill="currentColor" fill-opacity=".25"/><rect x="9" y="4" width="5" height="5" fill="currentColor" fill-opacity=".65"/><rect x="14" y="4" width="5" height="5"/><rect x="4" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5" fill="currentColor" fill-opacity=".25"/><rect x="14" y="9" width="5" height="5" fill="currentColor" fill-opacity=".65"/><rect x="4" y="14" width="5" height="5" fill="currentColor" fill-opacity=".65"/><rect x="9" y="14" width="5" height="5"/><rect x="14" y="14" width="5" height="5" fill="currentColor" fill-opacity=".25"/>',
+    rose: '<path d="M12 12V3a9 9 0 0 1 8 5zM12 12l7 5a9 9 0 0 1-7 4zM12 12l-5 7a9 9 0 0 1-3-7z"/>',
+    treemap: '<rect x="4" y="4" width="9" height="16"/><rect x="13" y="4" width="7" height="7"/><rect x="13" y="11" width="7" height="9"/>',
+    sunburst: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v5M21 12h-5M12 21v-5M3 12h5"/>',
+    parallel: '<path d="M5 5v14M10 5v14M15 5v14M20 5v14"/><path d="M5 15l5-8 5 7 5-6"/>',
+    sankey: '<path d="M4 7h4v4H4zM16 3h4v7h-4zM16 14h4v7h-4z"/><path d="M8 9c4 0 4-3 8-3M8 9c4 0 4 8 8 8"/>',
+    graph: '<circle cx="6" cy="7" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M8 7h8M7 9l4 7M17 8l-4 8"/>',
+    bullet: '<rect x="4" y="7" width="13" height="4" rx="1"/><rect x="4" y="14" width="9" height="4" rx="1"/><path d="M16 5v13"/>'
   };
   return '<svg ' + common + '>' + (map[type] || map.bar) + '</svg>';
 }
@@ -226,8 +250,12 @@ export function openChartStudio(inst, opts) {
       optionInputs[key] = input;
       optionRow.appendChild(h('label', { class: 'ry-chart-check' }, input, h('span', null, asT(label))));
     });
-    optionInputs.stack.disabled = state.spec.type !== 'bar' && state.spec.type !== 'hbar';
-    optionInputs.smooth.disabled = state.spec.type !== 'line' && state.spec.type !== 'area';
+    optionInputs.showLegend.disabled = LEGENDLESS_TYPES.has(state.spec.type);
+    if (LEGENDLESS_TYPES.has(state.spec.type)) state.spec.showLegend = false;
+    const mandatoryStack = MANDATORY_STACK_TYPES.has(state.spec.type);
+    optionInputs.stack.disabled = mandatoryStack || !STACK_TYPES.has(state.spec.type);
+    if (mandatoryStack) { optionInputs.stack.checked = true; state.spec.stack = true; }
+    optionInputs.smooth.disabled = !SMOOTH_TYPES.has(state.spec.type);
     optionInputs.showGrid.disabled = !CARTESIAN.has(state.spec.type);
     gaugeRow.hidden = state.spec.type !== 'gauge';
   };
@@ -265,10 +293,111 @@ export function openChartStudio(inst, opts) {
 
   /* 一片数据整个换掉(粘贴整表 / 套用素材):行列上限由 normalizeChartSpec 收口 */
   const replaceGrid = (grid) => {
-    state.spec = Object.assign({}, state.spec, { categories: grid.categories, series: grid.series });
+    state.spec = Object.assign({}, state.spec, { categories: grid.categories, series: grid.series, links: RELATION_TYPES.has(state.spec.type) ? [] : state.spec.links });
     state.spec = normalizeChartSpec(state.spec) || cloneChartSpec(DEFAULT_CHART_SPEC);
+    if (RELATION_TYPES.has(state.spec.type) && !state.spec.links.length) {
+      state.spec.links = sequentialRelationLinks();
+      state.spec = normalizeChartSpec(state.spec) || state.spec;
+    }
     renderData(); renderOptions(); schedulePreview(true);
   };
+
+  function deleteCategoryAt(ri) {
+    state.spec.categories.splice(ri, 1);
+    state.spec.series.forEach((x) => x.values.splice(ri, 1));
+    state.spec.links = (state.spec.links || []).filter((l) => l.source !== ri && l.target !== ri).map((l) => ({
+      source: l.source > ri ? l.source - 1 : l.source,
+      target: l.target > ri ? l.target - 1 : l.target,
+      value: l.value
+    }));
+  }
+
+  function sequentialRelationLinks() {
+    const vals = state.spec.series[0] ? state.spec.series[0].values : [];
+    return state.spec.categories.slice(0, -1).map((_, i) => ({ source: i, target: i + 1, value: Math.max(1, Math.abs(Number(vals[i]) || 0)) }));
+  }
+
+  function typeNote(type) {
+    if (type === 'boxplot') return t('按系列列填写：最小值、下四分位、中位数、上四分位、最大值。');
+    if (type === 'candlestick') return t('按系列列填写：开盘、收盘、最低、最高。');
+    if (type === 'bullet') return t('第一组为实际值，第二组为目标值。');
+    if (type === 'combo') return t('第一组画柱形，其余系列画折线。');
+    if (type === 'waterfall') return t('第一组数值作为增减额，可填正数或负数。');
+    if (type === 'pareto') return t('使用第一组数据，图表会自动排序并计算累计占比。');
+    if (type === 'heatmap') return t('分类作为横轴，系列作为纵轴，数值映射为颜色深浅。');
+    if (type === 'treemap' || type === 'sunburst' || type === 'rose') return t('使用第一组数据表示各类别占比。');
+    if (type === 'sankey' || type === 'graph') return t('节点名称取自分类列；流量在下方连线表中设置。');
+    if (type === 'parallel') return t('分类是评价维度，每个系列是一条样本折线。');
+    if (type === 'themeRiver') return t('分类是时间轴，每个系列是一条随时间变化的河流。');
+    return '';
+  }
+
+  function renderRelationData() {
+    const syncLinkOptionLabels = () => {
+      dataHost.querySelectorAll('.ry-chart-link-select').forEach((select) => {
+        select.querySelectorAll('option').forEach((op) => {
+          const i = Number(op.value);
+          op.textContent = state.spec.categories[i] || t('分类 {n}', { n: i + 1 });
+        });
+        const li = Number(select.getAttribute('data-link-index'));
+        const key = select.getAttribute('data-link-key');
+        const link = state.spec.links[li];
+        if (link) select.setAttribute('aria-label', (key === 'source' ? t('起点') : t('终点')) + ' · ' + (state.spec.categories[link[key]] || ''));
+      });
+    };
+    const nodeTable = h('table', { class: 'ry-chart-data-table ry-chart-relation-table' });
+    const nodeHead = h('tr', null, h('th', { scope: 'col' }, t('节点')), h('th', { scope: 'col', class: 'ry-chart-actions-col' }, t('操作')));
+    const nodeBody = h('tbody');
+    state.spec.categories.forEach((cat, ri) => {
+      const input = h('input', { type: 'text', class: 'ry-chart-cell-input ry-chart-relation-node', value: cat, 'aria-label': t('节点 {n} 名称', { n: ri + 1 }), maxlength: '48' });
+      input.addEventListener('input', () => { state.spec.categories[ri] = input.value; commitDataInput(); syncLinkOptionLabels(); });
+      const del = h('button', { type: 'button', class: 'ry-chart-rowdel', title: t('删除节点'), 'aria-label': t('删除节点 {name}', { name: cat }), disabled: state.spec.categories.length <= 1, onclick: () => { deleteCategoryAt(ri); renderData(); renderOptions(); schedulePreview(true); } }, '×');
+      nodeBody.appendChild(h('tr', null, h('td', null, input), h('td', { class: 'ry-chart-actions-col' }, del)));
+    });
+    nodeTable.appendChild(h('thead', null, nodeHead));
+    nodeTable.appendChild(nodeBody);
+    dataHost.appendChild(nodeTable);
+    dataHost.appendChild(h('div', { class: 'ry-chart-data-actions' }, h('button', { type: 'button', class: 'ry-btn', disabled: state.spec.categories.length >= 40, onclick: () => {
+      state.spec.categories.push(t('分类 {n}', { n: state.spec.categories.length + 1 }));
+      state.spec.series.forEach((s) => s.values.push(0));
+      state.spec = normalizeChartSpec(state.spec) || state.spec;
+      renderData(); renderOptions(); schedulePreview(true);
+    } }, t('＋ 添加节点'))));
+    const linkTable = h('table', { class: 'ry-chart-data-table ry-chart-link-table' });
+    linkTable.appendChild(h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('起点')), h('th', { scope: 'col' }, t('终点')), h('th', { scope: 'col' }, t('流量')), h('th', { scope: 'col', class: 'ry-chart-actions-col' }, t('操作')))));
+    const linkBody = h('tbody');
+    const selectFor = (link, key, li) => {
+      const select = h('select', { class: 'ry-input ry-chart-link-select', 'data-link-index': String(li), 'data-link-key': key, 'aria-label': (key === 'source' ? t('起点') : t('终点')) + ' · ' + (state.spec.categories[link[key]] || '') });
+      state.spec.categories.forEach((name, i) => select.appendChild(h('option', { value: String(i) }, name || t('分类 {n}', { n: i + 1 }))));
+      select.value = String(link[key]);
+      select.addEventListener('change', () => {
+        const next = Number(select.value), other = key === 'source' ? 'target' : 'source';
+        if (next === link[other]) { link[other] = link[key]; }
+        link[key] = next;
+        state.spec = normalizeChartSpec(state.spec) || state.spec;
+        renderData(); schedulePreview(true);
+      });
+      return select;
+    };
+    (state.spec.links || []).forEach((link, li) => {
+      const source = selectFor(link, 'source', li), target = selectFor(link, 'target', li);
+      const value = h('input', { type: 'number', class: 'ry-chart-link-value', value: String(link.value), step: 'any', 'aria-label': t('第 {n} 条连线流量', { n: li + 1 }) });
+      value.addEventListener('change', () => { link.value = value.value; state.spec = normalizeChartSpec(state.spec) || state.spec; value.value = String(state.spec.links[li] ? state.spec.links[li].value : 0); schedulePreview(); });
+      const del = h('button', { type: 'button', class: 'ry-chart-rowdel', title: t('删除连线'), 'aria-label': t('删除第 {n} 条连线', { n: li + 1 }), onclick: () => { state.spec.links.splice(li, 1); renderData(); schedulePreview(true); } }, '×');
+      linkBody.appendChild(h('tr', null, h('td', null, source), h('td', null, target), h('td', null, value), h('td', { class: 'ry-chart-actions-col' }, del)));
+    });
+    if (!(state.spec.links || []).length) linkBody.appendChild(h('tr', null, h('td', { colspan: '4', class: 'ry-chart-link-empty' }, t('还没有连线，点击下方按钮添加'))));
+    linkTable.appendChild(linkBody);
+    dataHost.appendChild(linkTable);
+    dataHost.appendChild(h('div', { class: 'ry-chart-data-actions' }, h('button', { type: 'button', class: 'ry-btn', disabled: state.spec.categories.length < 2 || (state.spec.links || []).length >= 80, onclick: () => {
+      state.spec.links = state.spec.links || [];
+      state.spec.links.push({ source: 0, target: 1, value: 10 });
+      state.spec = normalizeChartSpec(state.spec) || state.spec;
+      renderData(); schedulePreview(true);
+    } }, t('＋ 添加连线'))));
+    const note = typeNote(state.spec.type);
+    if (note) dataHost.appendChild(h('div', { class: 'ry-chart-data-note' }, note));
+  }
 
   /* 加一个分类(每个系列补一个 0)并重画;到上限 / 仪表盘返回 false */
   function addRow() {
@@ -281,6 +410,7 @@ export function openChartStudio(inst, opts) {
 
   const renderData = () => {
     dataHost.textContent = '';
+    if (RELATION_TYPES.has(state.spec.type)) { renderRelationData(); return; }
     /* 仪表盘只有一个数:不摆整张表,给"指标名称 + 数值"一行(量程在上面那一行) */
     if (state.spec.type === 'gauge') {
       const name = h('input', { type: 'text', class: 'ry-chart-cell-input ry-chart-series-name', value: state.spec.series[0].name, 'aria-label': t('指标名称'), maxlength: '48' });
@@ -340,8 +470,7 @@ export function openChartStudio(inst, opts) {
         type: 'button', class: 'ry-chart-rowdel', title: t('删除这一行'), 'aria-label': t('删除分类 {name}', { name: cat }),
         disabled: state.spec.categories.length <= 1,
         onclick: () => {
-          state.spec.categories.splice(ri, 1);
-          state.spec.series.forEach((x) => x.values.splice(ri, 1));
+          deleteCategoryAt(ri);
           renderData(); schedulePreview(true);
         }
       }, '×');
@@ -364,6 +493,8 @@ export function openChartStudio(inst, opts) {
       }, t('＋ 添加系列'))
     ));
     if (firstOnly) dataHost.appendChild(h('div', { class: 'ry-chart-data-note' }, t('这个图表类型使用第一组数据；切换回柱状图 / 折线图可继续使用其它系列。')));
+    const typeHelp = typeNote(state.spec.type);
+    if (typeHelp) dataHost.appendChild(h('div', { class: 'ry-chart-data-note' }, typeHelp));
   };
 
   /* 数据表的键盘与粘贴(2026-12-18 体验):回车跳到下一行同一列(最后一行就加一行);粘贴一片单元格就整表替换 */
@@ -540,4 +671,3 @@ export const CHART_STUDIO_INTERNALS = {
   countTemplates: () => CHART_TEMPLATES.length,
   hasTemplate: (id) => CHART_TEMPLATES.some((x) => x.id === id)
 };
-

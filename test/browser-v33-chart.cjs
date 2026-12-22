@@ -1,9 +1,9 @@
 /**
- * 图表工作室真实浏览器回归(2026-12-18,puppeteer-core + 本机 Chromium)。
+ * 图表工作室真实浏览器回归(2026-12-22,puppeteer-core + 本机 Chromium)。
  *
  * 运行:node docs/ry-editor/test/browser-v33-chart.js [--chrome 可执行文件]
  * 自带静态服务器,不依赖站点的 127.0.0.1:80 反代。验证 jsdom 测不到的部分:
- *   A 真实 ECharts 3.6.1 在编辑器工作室里出 canvas、素材库布局、插入后正文节点实时出图
+ *   A 随包 ECharts 6.1.0 在工作室里为 26 类引擎图表出 canvas,29 种类型与 59 套素材完整显示
  *   B 再次编辑:换图表类型与素材,保存后重新绘制并更新正文源码
  *   C 前台渲染器加载同一份 ECharts,把 pre.ry-chart 画成 canvas
  *   D 窄屏下工作室不超出视口
@@ -79,8 +79,10 @@ function renderPage(spec) {
   const raw = JSON.stringify(spec).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const radarSpec = { ...spec, type: 'radar', title: '能力雷达', categories: ['体验', '性能', '功能', '稳定', '服务'], series: [{ name: '当前', values: [82, 74, 88, 91, 78] }] };
   const radarRaw = JSON.stringify(radarSpec).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const heatRaw = JSON.stringify({ ...spec, type: 'heatmap', title: '前台热力图', categories: ['周一', '周二', '周三', '周四'], series: [{ name: '上午', values: [12, 18, 22, 16] }, { name: '下午', values: [24, 31, 28, 35] }] }).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const sankeyRaw = JSON.stringify({ ...spec, type: 'sankey', title: '前台桑基图', categories: ['访问', '注册', '付费'], series: [{ name: '流量', values: [100, 60, 20] }], links: [{ source: 0, target: 1, value: 60 }, { source: 1, target: 2, value: 20 }] }).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="stylesheet" href="/pkg/dist/ry-renderer.css"><title>render</title></head><body>'
-    + '<main id="article" style="max-width:900px;margin:24px auto"><pre class="ry-chart">' + raw + '</pre><pre class="ry-chart">' + radarRaw + '</pre></main>'
+    + '<main id="article" style="max-width:900px;margin:24px auto"><pre class="ry-chart">' + raw + '</pre><pre class="ry-chart">' + radarRaw + '</pre><pre class="ry-chart">' + heatRaw + '</pre><pre class="ry-chart">' + sankeyRaw + '</pre></main>'
     + '<script>window.RyContentRenderOptions={theme:"dark"};</script>'
     + '<script src="/pkg/dist/ry-renderer.js"></script>'
     + '<script>RyContentRender.render(document.querySelector("#article"));</script></body></html>';
@@ -129,9 +131,18 @@ async function main() {
       const cv = st.querySelector('.ry-chart-preview-canvas canvas');
       return { templates: st.querySelectorAll('.ry-chart-template').length, cols: [lib.width, ed.width, pv.width], canvas: [cv.width, cv.height], badge: st.querySelector('.ry-chart-type-badge').textContent };
     });
-    ok(first.templates >= 20, 'A2 素材库显示完整模板: ' + first.templates);
+    ok(first.templates >= 50, 'A2 素材库显示完整模板: ' + first.templates);
     ok(first.cols.every((n) => n > 180), 'A3 宽屏下素材 / 编辑 / 预览三栏都有实际宽度: ' + JSON.stringify(first.cols));
     ok(first.canvas[0] > 250 && first.canvas[1] >= 250 && first.badge === '柱状图', 'A4 ECharts 在预览区生成有尺寸的 canvas');
+    const typeCards = await page.evaluate(() => {
+      document.querySelectorAll('.ry-chart-lib-tab')[1].click();
+      const cards = [...document.querySelectorAll('.ry-chart-type-card')];
+      const out = { count: cards.length, names: cards.map((x) => x.querySelector('strong').textContent) };
+      document.querySelectorAll('.ry-chart-lib-tab')[0].click();
+      return out;
+    });
+    eq(typeCards.count, 29, 'A4b 图表类型页签完整显示 29 种类型');
+    ok(['阶梯图', '主题河流图', '瀑布图', '箱线图', '热力图', '桑基图', '关系网络图'].every((x) => typeCards.names.indexOf(x) >= 0), 'A4c 类型页签覆盖新增统计图与关系图');
 
     await page.evaluate(() => {
       const card = [...document.querySelectorAll('.ry-chart-template')].find((b) => (b.textContent || '').indexOf('季度渠道构成') >= 0);
@@ -145,6 +156,28 @@ async function main() {
     const afterInsert = await page.evaluate(() => ({ html: window.inst.getContent(), canvas: document.querySelectorAll('.ry-chart-node-canvas canvas').length }));
     ok(afterInsert.html.indexOf('<pre class="ry-chart"') >= 0 && afterInsert.html.indexOf('"stack":true') >= 0, 'A6 确认后正文保存 ryChart 节点与堆叠数据');
     eq(afterInsert.canvas, 1, 'A7 插入后的正文节点立即用真实 ECharts 出图');
+
+    const typeProbe = await page.evaluate(() => {
+      const R = window.RyEditor._internals; const E = window.RyECharts; const rendered = []; const failures = [];
+      for (const tp of R.CHART_TYPES) {
+        if (tp.id === 'radar' || tp.id === 'funnel' || tp.id === 'gauge') continue;
+        const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:-9999px;top:0;width:480px;height:320px'; document.body.appendChild(el);
+        try {
+          const chart = E.init(el, null, { renderer: 'canvas', devicePixelRatio: 1 });
+          const opt = R.buildEChartsOption(R.starterChartSpec(tp.id), { theme: 'light' }); opt.animation = false;
+          chart.setOption(opt, true);
+          const cv = el.querySelector('canvas'); const data = chart.getDataURL({ type: 'png', pixelRatio: 1, backgroundColor: '#ffffff' });
+          if (!cv || cv.width < 100 || !data || data.length < 1000) failures.push(tp.id + ':blank'); else rendered.push(tp.id);
+          chart.dispose();
+        } catch (e) { failures.push(tp.id + ':' + e.message); }
+        el.remove();
+      }
+      const svgTypes = ['radar', 'funnel', 'gauge'].map((id) => ({ id, ok: /^<svg[^]*<\/svg>$/.test(R.chartSvgMarkup(R.starterChartSpec(id), { width: 480, height: 320 })) }));
+      return { rendered, failures, svgTypes };
+    });
+    eq(typeProbe.failures, [], 'A8 所有 ECharts 类型都能由随包引擎真实设置 option 并输出非空 canvas');
+    eq(typeProbe.rendered.length, 26, 'A9 26 种引擎图表全部通过真实渲染探针');
+    ok(typeProbe.svgTypes.every((x) => x.ok), 'A10 雷达 / 漏斗 / 仪表盘继续由本地 SVG 完整出图');
 
     section('B. 再次编辑并更换素材');
     await page.evaluate(() => [...document.querySelectorAll('.ry-chart-node-bar button')].find((b) => /编辑/.test(b.textContent)).click());
@@ -186,12 +219,14 @@ async function main() {
       const box = document.querySelector('.ry-chart-box');
       const canvas = box.querySelector('canvas');
       const pre = document.querySelector('pre.ry-chart');
-      return { w: canvas.width, h: canvas.height, hidden: getComputedStyle(pre).display, aria: box.querySelector('.ry-chart-canvas').getAttribute('aria-label'), svg: document.querySelectorAll('.ry-chart-box svg.ry-chart-svg').length };
+      const boxes = [...document.querySelectorAll('.ry-chart-box')];
+      return { w: canvas.width, h: canvas.height, hidden: getComputedStyle(pre).display, aria: box.querySelector('.ry-chart-canvas').getAttribute('aria-label'), svg: document.querySelectorAll('.ry-chart-box svg.ry-chart-svg').length, canvases: boxes.filter((x) => !!x.querySelector('canvas')).length, types: boxes.map((x) => x.dataset.ryChartType) };
     });
     ok(rendered.w > 500 && rendered.h >= 250, 'C1 前台用同一份 ECharts 生成大尺寸图表: ' + rendered.w + '×' + rendered.h);
     eq(rendered.hidden, 'none', 'C2 前台出图后隐藏保存的 JSON 源码');
     ok(/浏览器回归图表/.test(rendered.aria) && /柱状图/.test(rendered.aria), 'C3 前台画布保留无障碍名称');
     eq(rendered.svg, 1, 'C4 前台同时渲染本地矢量雷达图(不依赖缺失的 ECharts 雷达模块)');
+    eq([rendered.canvases, rendered.types], [3, ['bar', 'radar', 'heatmap', 'sankey']], 'C5 前台用同一份裁剪引擎额外渲染热力图与带连线的桑基图');
 
     section('Z. 运行错误');
     eq(errors, [], 'Z1 全程无 pageerror / console.error / 资源失败');

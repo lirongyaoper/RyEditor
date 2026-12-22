@@ -175,9 +175,9 @@ async function partEngine() {
   ok(/\nvar RyECharts=/.test(text), 'E11 全局名是 RyECharts');
   ok(text.indexOf('process.env') < 0, 'E12 没有残留 process.env(库模式构建默认留着,浏览器里会抛 process is not defined)');
   ok(!/[.a-zA-Z_$)]echarts\s*=\s*/.test(text.slice(0, 400)) && text.indexOf('.echarts=') < 0, 'E13 不往 window.echarts 上写东西');
-  ok(buf.length > 400000 && buf.length < 640000, 'E14 体积 ' + (buf.length / 1024).toFixed(0) + 'KB(裁剪版:比官方整包 1096KB 小一半,上限 620KB)');
+  ok(buf.length > 600000 && buf.length < 900000, 'E14 体积 ' + (buf.length / 1024).toFixed(0) + 'KB(扩展统计图后仍小于官方整包 1096KB,上限 900KB)');
   ok(['LICENSE', 'NOTICE', 'BUILD.txt'].every((f) => fs.existsSync(dir + f) && fs.statSync(dir + f).size > 50), 'E15 许可、版权声明、构建说明都在');
-  ok(Array.isArray(info.includes) && info.includes.indexOf('RadarChart') < 0 && info.includes.indexOf('LineChart') >= 0, 'E16 只带用到的四族图(雷达 / 漏斗 / 仪表盘由 SVG 渲染器画,不进引擎)');
+  ok(Array.isArray(info.includes) && info.includes.indexOf('RadarChart') < 0 && ['LineChart', 'BoxplotChart', 'HeatmapChart', 'TreemapChart', 'SankeyChart', 'GraphChart'].every((name) => info.includes.indexOf(name) >= 0), 'E16 引擎带十三族统计图(雷达 / 漏斗 / 仪表盘继续由 SVG 渲染器画,不进引擎)');
 
   /* option 构建在分块和渲染器里,不在主包 */
   const main = PL.origReadFileSync(DIST, 'utf8');
@@ -188,9 +188,9 @@ async function partEngine() {
   ok(chunk.indexOf(MARK) >= 0 && renderer.indexOf(MARK) >= 0, 'E18 图表分块与前台渲染器里有它');
   ok(main.indexOf('chart-studio') >= 0 && /[\n;]var RyChunk_chart_studio=/.test(chunk), 'E19 主包认得分块名,分块的全局名 RyChunk_chart_studio 没变');
   ok(renderer.indexOf('third-party/echarts/echarts.ry.min.js') >= 0 && renderer.indexOf('../echarts/echarts.common.min.js') < 0, 'E20 前台渲染器取的是随包引擎,不再取站内那份相邻目录的旧版');
-  ok(main.length < 1130000 && chunk.length < 70000 && fs.readFileSync(P + '/dist/chunks/text-diagram-studio.js', 'utf8').length < 45000 && renderer.length < 100000,
-    'E18b 体积:主包 ' + (main.length / 1024).toFixed(0) + 'KB(上限 1101KB)、图表分块 ' + (chunk.length / 1024).toFixed(0) + 'KB(上限 68KB)、文本绘图分块 '
-    + (fs.readFileSync(P + '/dist/chunks/text-diagram-studio.js', 'utf8').length / 1024).toFixed(0) + 'KB(上限 43KB)、前台渲染器 ' + (renderer.length / 1024).toFixed(0) + 'KB(上限 97KB)');
+  ok(main.length < 1250000 && chunk.length < 120000 && fs.readFileSync(P + '/dist/chunks/text-diagram-studio.js', 'utf8').length < 45000 && renderer.length < 110000,
+    'E18b 体积:主包 ' + (main.length / 1024).toFixed(0) + 'KB(上限 1220KB)、图表分块 ' + (chunk.length / 1024).toFixed(0) + 'KB(上限 117KB)、文本绘图分块 '
+    + (fs.readFileSync(P + '/dist/chunks/text-diagram-studio.js', 'utf8').length / 1024).toFixed(0) + 'KB(上限 43KB)、前台渲染器 ' + (renderer.length / 1024).toFixed(0) + 'KB(上限 107KB)');
   ok(main.indexOf('third-party/echarts') < 0 && main.indexOf('viz-global') < 0, 'E18c 引擎脚本的地址只在分块 / 渲染器里(主包不负责加载它们)');
   const option = R.buildEChartsOption(R.starterChartSpec('bar'), { theme: 'light' });
   eq([option.series[0].label.show, option.series[0].itemStyle.color, R.buildEChartsOption(R.starterChartSpec('area'), { theme: 'light' }).series[0].areaStyle.opacity],

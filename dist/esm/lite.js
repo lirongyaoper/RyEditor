@@ -1736,7 +1736,7 @@ function ln(e) {
   e.editor.on("update", o), o();
 }
 const $ = /* @__PURE__ */ new Map(), ye = /* @__PURE__ */ new WeakMap(), dn = typeof __RY_FORMAT__ > "u";
-Dt((e) => dn ? import("./chunks/en-US-DacXJ_HR.js").then((t) => {
+Dt((e) => dn ? import("./chunks/en-US-UFoT1KVw.js").then((t) => {
   pe("en-US", t.default);
 }) : lr(pt(dr() + "dist/locales/en-US.js"), 3e4));
 It(() => {

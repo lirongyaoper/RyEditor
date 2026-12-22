@@ -2337,6 +2337,14 @@ button.ry-wordcount { border: 0; background: none; font: inherit; color: var(--r
 .ry-chart-data-actions { display: flex; gap: 6px; margin-top: 7px; }
 .ry-chart-data-actions .ry-btn { min-height: 27px; padding: 2px 8px; font-size: 12px; }
 .ry-chart-data-note { margin-top: 6px; color: var(--rye-c-6b7280); font-size: 11px; line-height: 1.55; }
+.ry-chart-relation-table { min-width: 240px; margin-bottom: 2px; }
+.ry-chart-link-table { min-width: 338px; margin-top: 10px; }
+.ry-chart-link-table th { padding-top: 3px; }
+.ry-chart-link-table td { vertical-align: middle; }
+.ry-chart-link-select { width: 100%; min-width: 82px; height: 30px; padding: 2px 4px; font-size: 12px; }
+.ry-chart-link-value { width: 100%; min-width: 62px; height: 30px; box-sizing: border-box; padding: 3px 6px; border: 1px solid var(--rye-c-dfe3ea); border-radius: 5px; background: var(--rye-c-ffffff); color: var(--rye-c-333a46); font-size: 12px; text-align: right; }
+.ry-chart-link-value:focus { border-color: var(--rye-c-1a66d6); outline: none; box-shadow: 0 0 0 2px var(--rye-c-1a66d6-120); }
+.ry-chart-link-empty { padding: 10px 6px; color: var(--rye-c-6b7280); font-size: 11px; text-align: center; }
 .ry-chart-range-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .ry-chart-range-row[hidden] { display: none; }
 .ry-chart-range-row label { display: flex; flex-direction: column; gap: 3px; color: var(--rye-c-5a626e); font-size: 11px; }
