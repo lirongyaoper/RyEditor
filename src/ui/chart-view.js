@@ -1,6 +1,6 @@
 /**
  * 正文里的图表节点视图(2026-12-18)。
- * 节点存的是 ChartSpec JSON,这里用随包的图表引擎出实时大图;顶部提供编辑、导出 PNG、删除。
+ * 节点存的是 ChartSpec JSON,这里用随包的图表引擎出实时大图;顶部提供编辑、导出 SVG、删除。
  * 图表引擎没取到或离线时降级成安全的数据表,正文内容与会话都不丢。
  */
 import { h, toast } from './dom.js';
@@ -44,7 +44,7 @@ export function chartNodeView() {
     const titleEl = h('span', { class: 'ry-chart-node-title' });
     const badge = h('span', { class: 'ry-chart-node-badge' }, h('span', { class: 'ry-chart-node-badge-icon', html: ICONS.chart }), t('图表'));
     const editBtn = h('button', { type: 'button', class: 'ry-chart-node-btn', title: t('编辑图表数据与样式') }, h('span', { class: 'ry-chart-node-btn-icon', html: ICONS.edit }), t('编辑'));
-    const exportBtn = h('button', { type: 'button', class: 'ry-chart-node-btn', 'data-ry-chart-act': 'export', title: t('导出为 PNG 图片') }, h('span', { class: 'ry-chart-node-btn-icon', html: ICONS.exportmd }), t('导出 PNG'));
+    const exportBtn = h('button', { type: 'button', class: 'ry-chart-node-btn', 'data-ry-chart-act': 'export', title: t('导出为 SVG 矢量图') }, h('span', { class: 'ry-chart-node-btn-icon', html: ICONS.exportmd }), t('导出 SVG'));
     const deleteBtn = h('button', { type: 'button', class: 'ry-chart-node-btn ry-chart-node-btn-danger', title: t('删除图表') }, h('span', { class: 'ry-chart-node-btn-icon', html: ICONS.trash }), t('删除'));
     const bar = h('div', { class: 'ry-chart-node-bar' }, badge, titleEl, h('span', { class: 'ry-chart-node-spacer' }), editBtn, exportBtn, deleteBtn);
     const status = h('div', { class: 'ry-chart-node-status' });
@@ -140,7 +140,7 @@ export function chartNodeView() {
       e.stopPropagation();
       const spec = specNow();
       if (!spec || !chart) { toast(t('图表预览尚未就绪，稍后再试'), 'error'); return; }
-      if (!exportEditorChart(canvas, spec.title || 'chart')) toast(t('当前浏览器不支持导出图片'), 'error');
+      if (!exportEditorChart(canvas, spec.title || 'chart')) toast(t('当前浏览器不支持导出 SVG'), 'error');
     });
 
     deleteBtn.addEventListener('click', (e) => {

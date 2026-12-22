@@ -5266,21 +5266,21 @@ direction TB`
 function o1(e) {
   switch (e) {
     case "diagram-studio":
-      return import("./diagram-studio-DcinJ518.js");
+      return import("./diagram-studio-CpZ3nD-n.js");
     case "diagram-assets":
-      return import("./diagram-assets-2EbbngDV.js");
+      return import("./diagram-assets-BpRKX19f.js");
     case "diagram-draw":
-      return import("./diagram-draw-CZwpd6GF.js");
+      return import("./diagram-draw-1kL89xsd.js");
     case "chart-studio":
-      return import("./chart-studio-sAXzPImi.js");
+      return import("./chart-studio-CRe37PzW.js");
     case "text-diagram-studio":
-      return import("./text-diagram-studio-BwgPOHX2.js");
+      return import("./text-diagram-studio-DJhfdfX0.js");
     case "review-studio":
-      return import("./review-studio-B4CWEnnT.js");
+      return import("./review-studio-D5K5u2CS.js");
     case "ai-studio":
-      return import("./ai-studio-CiR64247.js");
+      return import("./ai-studio-DL_Yhw66.js");
     case "collab-yjs":
-      return import("./collab-yjs-BjDeJfEL.js");
+      return import("./collab-yjs-Bt_kyzcJ.js");
     default:
       return Promise.reject(new Error("[ry-editor] 没有这个分块:" + e));
   }
@@ -5361,7 +5361,7 @@ function l1() {
       G && G.flipDirection();
     } }, w("纵向")), h = (ce, Se, ze) => A("button", { type: "button", class: "ry-diagram-btn", title: ce, html: Se, onclick: (Be) => {
       ze(Be), G && X.mode === "visual" && G.focus();
-    } }), d = h(w("撤销 (Ctrl+Z)"), Bt.undo, () => G && G.undo()), p = h(w("重做 (Ctrl+Shift+Z)"), Bt.redo, () => G && G.redo()), m = h(w("缩小"), '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 12h14"/></svg>', () => G && G.setZoom(G.zoom - 0.1)), g = A("button", { type: "button", class: "ry-diagram-zoom", title: w("恢复 100%"), onclick: () => G && G.setZoom(1) }, "100%"), y = h(w("放大"), '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>', () => G && G.setZoom(G.zoom + 0.1)), b = h(w("适应画布(整张图刚好放进可视区)"), '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>', () => G && G.fitToView()), v = h(w("导出图片(把画板存成 PNG)"), '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M8 11l4 4 4-4"/><path d="M5 19h14"/></svg>', () => G && G.exportImage()), C = h(w("重新排版(丢掉手动摆放的位置,回到自动排版)"), '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1.2"/><rect x="14" y="4" width="6" height="6" rx="1.2"/><rect x="4" y="14" width="16" height="6" rx="1.2"/></svg>', () => G && G.resetLayout()), k = h(w("全屏编辑"), Bt.fullscreen, () => it()), x = h(w("删除画板"), wo.trash, () => {
+    } }), d = h(w("撤销 (Ctrl+Z)"), Bt.undo, () => G && G.undo()), p = h(w("重做 (Ctrl+Shift+Z)"), Bt.redo, () => G && G.redo()), m = h(w("缩小"), '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 12h14"/></svg>', () => G && G.setZoom(G.zoom - 0.1)), g = A("button", { type: "button", class: "ry-diagram-zoom", title: w("恢复 100%"), onclick: () => G && G.setZoom(1) }, "100%"), y = h(w("放大"), '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>', () => G && G.setZoom(G.zoom + 0.1)), b = h(w("适应画布(整张图刚好放进可视区)"), '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>', () => G && G.fitToView()), v = h(w("导出 SVG（矢量图，放大不失真）"), '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M8 11l4 4 4-4"/><path d="M5 19h14"/></svg>', () => G && G.exportImage()), C = h(w("重新排版(丢掉手动摆放的位置,回到自动排版)"), '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1.2"/><rect x="14" y="4" width="6" height="6" rx="1.2"/><rect x="4" y="14" width="16" height="6" rx="1.2"/></svg>', () => G && G.resetLayout()), k = h(w("全屏编辑"), Bt.fullscreen, () => it()), x = h(w("删除画板"), wo.trash, () => {
       const ce = ee();
       ce !== void 0 && t.dispatch(t.state.tr.delete(ce, ce + e.nodeSize));
     }), L = A(
@@ -7427,7 +7427,7 @@ const ia = [
     ["Esc", "关闭弹窗 / 面板"]
   ] }
 ], Z1 = () => _(
-  '<p><b>丝滑输入与包裹</b>:选中文字后按 <code>`</code> 一键转行内代码,按 <code>(</code> <code>（</code> <code>[</code> <code>【</code> <code>"</code> <code>“</code> <code>「</code> <code>《</code> 自动成对包裹;行首输入 <code>/</code> 或全角 <code>／</code> 唤起插入面板(支持 ←/→/Tab 切分组、记录最近常用);划词气泡条支持直接转换块类型与唤起 AI</p><p><b>Markdown 与语雀块</b>:边写边转(# 标题、**加粗**、- 列表、&gt; / 》 引用、``` 代码、$公式$、==高亮==、[链接](地址)、![图](地址)、-&gt;/&lt;-/=&gt; 箭头、行首 <code>:::info</code> / <code>:::fold</code> / <code>:::tabs</code> + 空格);光标进高亮块或状态卡浮现专属切色条;支持 <code>:::fold</code> / <code>:::cols</code> / <code>:::tabs</code> 与 <code>[^1]</code> 脚注双向往返</p><p><b>自动排版</b>:支持删除空段、清首尾空格、并空行、中英文与数字自动加空格(盘古之白)、中文标点规范与独立图片一键居中(均一步撤销,跳过代码与链接)</p><p><b>表格</b>:点击「插入表格」用 10×10 网格直选行列;光标进表格浮现行/列操作条,拖动列边界调列宽(支持触屏);Tab 切换单元格;从 Excel、数据库客户端、终端复制的制表符文本直接粘贴即成表格,贴入内容下方选「粘贴为文本」可改回</p><p><b>图片</b>:点击图片出现对齐/宽度/预览/说明操作条,拖右下角等比缩放(实时显示像素尺寸,支持触屏),双击进入编辑;超过 2MB 的图片上传前会在本地等比压缩(可在配置里关掉)</p><p><b>粘贴</b>:贴入内容后,下方会浮出粘贴选项——网页 / Word 内容可选「仅保留文本」或「清除文字样式」;识别成 Markdown 的内容可「按原文插入」;随后一编辑或离开编辑器,浮条自动收起</p><p><b>代码块</b>:顶栏可搜索切换语言、填写可选文件名标题、切换自动换行与一键复制;编辑时实时语法高亮;Tab / Shift+Tab 缩进与反缩进;空行回车、Esc 或末行按 ↓ 跳出代码块</p><p><b>公式与画板</b>:行首「+」或输入 <code>/</code> 插入公式或流程图/思维导图/UML 类图;画板支持自由拖拽、自由元素与 PNG 导出</p><p><b>写作与历史</b>:状态栏「历史版本」自动保留最近 5 份本地快照,恢复前自动备份当前内容;大纲支持按标题折叠/跳转</p><p><b>标题板块折叠</b>:悬停标题,左侧出现箭头,点它把该标题到下一个同级/更高级标题之间的内容整段收起(留一行"已折叠 N 段 · M 字",点开即展开);<code>Ctrl+Alt+Shift+F</code> 折叠/展开光标所在节;大纲面板可「全部折叠 / 全部展开」;折叠只是编辑时的视图,不影响保存的内容</p><p><b>大文件</b>:视频等超过 5MB 自动走分片上传,支持断点重试;拖入文件即可上传插入</p>'
+  '<p><b>丝滑输入与包裹</b>:选中文字后按 <code>`</code> 一键转行内代码,按 <code>(</code> <code>（</code> <code>[</code> <code>【</code> <code>"</code> <code>“</code> <code>「</code> <code>《</code> 自动成对包裹;行首输入 <code>/</code> 或全角 <code>／</code> 唤起插入面板(支持 ←/→/Tab 切分组、记录最近常用);划词气泡条支持直接转换块类型与唤起 AI</p><p><b>Markdown 与语雀块</b>:边写边转(# 标题、**加粗**、- 列表、&gt; / 》 引用、``` 代码、$公式$、==高亮==、[链接](地址)、![图](地址)、-&gt;/&lt;-/=&gt; 箭头、行首 <code>:::info</code> / <code>:::fold</code> / <code>:::tabs</code> + 空格);光标进高亮块或状态卡浮现专属切色条;支持 <code>:::fold</code> / <code>:::cols</code> / <code>:::tabs</code> 与 <code>[^1]</code> 脚注双向往返</p><p><b>自动排版</b>:支持删除空段、清首尾空格、并空行、中英文与数字自动加空格(盘古之白)、中文标点规范与独立图片一键居中(均一步撤销,跳过代码与链接)</p><p><b>表格</b>:点击「插入表格」用 10×10 网格直选行列;光标进表格浮现行/列操作条,拖动列边界调列宽(支持触屏);Tab 切换单元格;从 Excel、数据库客户端、终端复制的制表符文本直接粘贴即成表格,贴入内容下方选「粘贴为文本」可改回</p><p><b>图片</b>:点击图片出现对齐/宽度/预览/说明操作条,拖右下角等比缩放(实时显示像素尺寸,支持触屏),双击进入编辑;超过 2MB 的图片上传前会在本地等比压缩(可在配置里关掉)</p><p><b>粘贴</b>:贴入内容后,下方会浮出粘贴选项——网页 / Word 内容可选「仅保留文本」或「清除文字样式」;识别成 Markdown 的内容可「按原文插入」;随后一编辑或离开编辑器,浮条自动收起</p><p><b>代码块</b>:顶栏可搜索切换语言、填写可选文件名标题、切换自动换行与一键复制;编辑时实时语法高亮;Tab / Shift+Tab 缩进与反缩进;空行回车、Esc 或末行按 ↓ 跳出代码块</p><p><b>公式与画板</b>:行首「+」或输入 <code>/</code> 插入公式或流程图/思维导图/UML 类图;画板支持自由拖拽、自由元素与 SVG 导出</p><p><b>写作与历史</b>:状态栏「历史版本」自动保留最近 5 份本地快照,恢复前自动备份当前内容;大纲支持按标题折叠/跳转</p><p><b>标题板块折叠</b>:悬停标题,左侧出现箭头,点它把该标题到下一个同级/更高级标题之间的内容整段收起(留一行"已折叠 N 段 · M 字",点开即展开);<code>Ctrl+Alt+Shift+F</code> 折叠/展开光标所在节;大纲面板可「全部折叠 / 全部展开」;折叠只是编辑时的视图,不影响保存的内容</p><p><b>大文件</b>:视频等超过 5MB 自动走分片上传,支持断点重试;拖入文件即可上传插入</p>'
 );
 function Ic(e, t) {
   const n = String(t || "").trim().toLowerCase();
@@ -14768,7 +14768,7 @@ function QS(e, t) {
     { icon: "edit", title: "编辑图表数据与样式", run: () => Yc(e, r()) },
     {
       icon: "exportmd",
-      title: "导出 PNG 图片",
+      title: "导出 SVG 矢量图",
       run: () => {
         const o = r(), s = n.view.nodeDOM(o), a = s && s.querySelector ? s.querySelector('[data-ry-chart-act="export"]') : null;
         a && !a.disabled ? a.click() : V(_("图表预览尚未就绪，稍后再试"), "error");
@@ -19403,9 +19403,9 @@ function nb() {
   return "" + e.getFullYear() + t(e.getMonth() + 1) + t(e.getDate()) + "-" + t(e.getHours()) + t(e.getMinutes());
 }
 async function rb(e, t) {
-  const { text: n } = await ri(e);
+  const { text: n, w: r, h: o } = await ri(e);
   return Tu(new Blob([`<?xml version="1.0" encoding="UTF-8"?>
-` + n], { type: "image/svg+xml;charset=utf-8" }), t + "-" + nb() + ".svg"), { kind: "svg" };
+` + n], { type: "image/svg+xml;charset=utf-8" }), t + "-" + nb() + ".svg"), { kind: "svg", width: r, height: o };
 }
 async function DC(e, t) {
   const n = (t || "ry-editor") + "-" + nb();
@@ -21998,7 +21998,7 @@ function _b(e, t) {
   }).catch((r) => (V(bn("ai-studio", r), "error"), null));
 }
 const jT = typeof __RY_FORMAT__ > "u";
-Il((e) => jT ? import("./en-US-UFoT1KVw.js").then((t) => {
+Il((e) => jT ? import("./en-US-DVqjmxKH.js").then((t) => {
   Kr("en-US", t.default);
 }) : On(nr(Vr() + "dist/locales/en-US.js"), 3e4));
 Pl(() => {
@@ -22676,7 +22676,7 @@ if (typeof window < "u") {
   }
 }
 export {
-  DC as $,
+  rb as $,
   Fa as A,
   sC as B,
   qy as C,
@@ -22770,7 +22770,7 @@ export {
   $g as ay,
   jg as az,
   vs as b,
-  vt as b$,
+  Us as b$,
   ay as b0,
   ly as b1,
   py as b2,
@@ -22793,21 +22793,21 @@ export {
   Ik as bJ,
   Mk as bK,
   Lk as bL,
-  ji as bM,
-  Zr as bN,
-  cm as bO,
-  um as bP,
-  ca as bQ,
-  Mn as bR,
-  Nk as bS,
-  Dk as bT,
-  Xc as bU,
-  ct as bV,
-  va as bW,
-  xr as bX,
-  Na as bY,
-  Us as bZ,
-  Sb as b_,
+  ri as bM,
+  ji as bN,
+  Tu as bO,
+  Zr as bP,
+  cm as bQ,
+  um as bR,
+  ca as bS,
+  Mn as bT,
+  Nk as bU,
+  Dk as bV,
+  Xc as bW,
+  ct as bX,
+  va as bY,
+  xr as bZ,
+  Na as b_,
   yy as ba,
   by as bb,
   ry as bc,
@@ -22835,30 +22835,32 @@ export {
   Oo as by,
   Vc as bz,
   Je as c,
-  sn as c0,
-  ju as c1,
-  Ab as c2,
-  lM as c3,
-  ch as c4,
-  uh as c5,
-  zo as c6,
-  Ob as c7,
-  Yf as c8,
-  Yo as c9,
-  ra as ca,
-  FT as cb,
-  rn as cc,
-  ib as cd,
-  Xf as ce,
-  Ca as cf,
-  sr as cg,
-  Gn as ch,
-  _b as ci,
-  Kr as cj,
-  oa as ck,
-  Db as cl,
-  ab as cm,
-  sb as cn,
+  Sb as c0,
+  vt as c1,
+  sn as c2,
+  ju as c3,
+  Ab as c4,
+  lM as c5,
+  ch as c6,
+  uh as c7,
+  zo as c8,
+  Ob as c9,
+  Yf as ca,
+  Yo as cb,
+  ra as cc,
+  FT as cd,
+  rn as ce,
+  ib as cf,
+  Xf as cg,
+  Ca as ch,
+  sr as ci,
+  Gn as cj,
+  _b as ck,
+  Kr as cl,
+  oa as cm,
+  Db as cn,
+  ab as co,
+  sb as cp,
   lT as d,
   gc as e,
   kc as f,

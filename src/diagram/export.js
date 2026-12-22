@@ -1,8 +1,8 @@
 /**
- * 画板导出图片(v1.4.1):把画布上的 svg 画成 PNG 下载下来。
+ * 画板导出(v1.4.1):默认把画布上的 svg 整理成独立的 SVG 文件下载下来。
  *
- * 做法:克隆画布上的 svg(去掉编辑用的叠加层)→ **把 foreignObject 里的文字换成纯 svg 的 <text>** → 补上白底和宽高 →
- * 当作图片加载 → 画到 canvas 上(默认 2 倍,清楚)→ PNG。
+ * 做法:克隆画布上的 svg(去掉编辑用的叠加层)→ **把 foreignObject 里的文字换成纯 svg 的 <text>** → 补上白底和宽高。
+ * SVG 是可缩放的矢量文件,也是各浏览器的默认导出格式;下面的 PNG 栅格化函数只保留给仍显式需要位图的调用方。
  *
  * 为什么要把文字换掉(2026-11-24 实测):Mermaid 的文字标签都是 foreignObject 里的 HTML。svg 里只要有一个 foreignObject,
  * 画到 canvas 上就被浏览器判成"被跨域数据污染",读不出像素(Chromium 报 SecurityError;Safari 更干脆,当图片加载时不画里面的文字)。
@@ -164,7 +164,7 @@ export async function svgForExport(svg) {
   await inlineImages(clone); /* 先于量文字:取图要等,期间的滚动不影响文字相对 foreignObject 的位置 */
   flattenLabels(clone, svg);
   sanitizeExportSvg(clone);
-  /* 白底:svg 自己没有底色,不补的话 PNG 是透明的 */
+  /* 白底:独立 SVG 和栅格化后的 PNG 都保持与画布一致的白底 */
   const bg = document.createElementNS(SVG_NS, 'rect');
   bg.setAttribute('x', String(vb[0] || 0)); bg.setAttribute('y', String(vb[1] || 0));
   bg.setAttribute('width', String(w)); bg.setAttribute('height', String(h)); bg.setAttribute('fill', '#ffffff');
@@ -217,15 +217,15 @@ function stamp() {
   return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
 }
 
-/** 导出 svg 文件(导不出 PNG 时的退路) */
+/** 导出独立 SVG 文件 */
 export async function exportDiagramSvg(svg, baseName) {
-  const { text } = await svgForExport(svg);
+  const { text, w, h } = await svgForExport(svg);
   downloadBlob(new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + text], { type: 'image/svg+xml;charset=utf-8' }), baseName + '-' + stamp() + '.svg');
-  return { kind: 'svg' };
+  return { kind: 'svg', width: w, height: h };
 }
 
 /**
- * 导出 PNG;导出出错时退到 svg 文件。
+ * 导出 PNG;导出出错时退到 svg 文件(兼容旧调用方;编辑器界面默认导出 SVG)。
  * @returns {Promise<{kind:'png'|'svg', width?:number, height?:number}>}
  */
 export async function exportDiagramImage(svg, baseName) {

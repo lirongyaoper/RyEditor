@@ -4,7 +4,7 @@
  *
  * 产物 third-party/echarts/echarts.ry.min.js:图表工作室与前台渲染器共用的图表引擎,带折线 / 柱形 / 饼 / 散点 /
  * 箱线 / K 线 / 热力 / 矩形树 / 旭日 / 主题河流 / 平行坐标 / 桑基 / 关系网络共十三族图,
- * 以及坐标系 / 提示 / 图例 / 标题 / 视觉映射 / 单轴 / 平行坐标组件和画布渲染器,全局名 RyECharts——
+ * 以及坐标系 / 提示 / 图例 / 标题 / 视觉映射 / 单轴 / 平行坐标组件和画布 / SVG 渲染器,全局名 RyECharts——
  * 不占用页面的 window.echarts。雷达 / 漏斗 / 仪表盘不走引擎,由 src/charts/svg-render.js 画成 SVG。
  *
  *   node scripts/build-echarts.mjs            重新构建(要联网):下载钉住版本的官方 npm 包并核对 sha512 →
@@ -38,7 +38,7 @@ const PIN = {
   version: '6.1.0',
   integrity: 'sha512-q0yaFPggC9FUdsWH4blavRWFmxdrIodbkoKNAjJudAI6CA9gNPxHtV2RcZNEepZVlk4yvBYkOkbk6HIVpIyHZA=='
 };
-const banner = (ver) => '/*! ry-editor 图表引擎:Apache ECharts ' + ver + ' 裁剪版(折线 / 柱形 / 饼 / 散点 / 箱线 / K 线 / 热力 / 树图 / 河流 / 平行坐标 / 桑基 / 关系网络 + 画布渲染器)。\n'
+const banner = (ver) => '/*! ry-editor 图表引擎:Apache ECharts ' + ver + ' 裁剪版(折线 / 柱形 / 饼 / 散点 / 箱线 / K 线 / 热力 / 树图 / 河流 / 平行坐标 / 桑基 / 关系网络 + 画布 / SVG 渲染器)。\n'
   + ' * 全局名 RyECharts,不占用 window.echarts。由 scripts/build-echarts.mjs 构建成 third-party/echarts/echarts.ry.min.js,不要手改;\n'
   + ' * 许可与来源见同目录 LICENSE / NOTICE / BUILD.txt。 */\n';
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
@@ -48,8 +48,8 @@ const ENTRY = [
   "import * as core from 'echarts/core';",
   "import { LineChart, BarChart, PieChart, ScatterChart, BoxplotChart, CandlestickChart, HeatmapChart, TreemapChart, SunburstChart, ThemeRiverChart, ParallelChart, SankeyChart, GraphChart } from 'echarts/charts';",
   "import { GridComponent, TooltipComponent, LegendComponent, TitleComponent, VisualMapComponent, SingleAxisComponent, ParallelComponent } from 'echarts/components';",
-  "import { CanvasRenderer } from 'echarts/renderers';",
-  'core.use([LineChart, BarChart, PieChart, ScatterChart, BoxplotChart, CandlestickChart, HeatmapChart, TreemapChart, SunburstChart, ThemeRiverChart, ParallelChart, SankeyChart, GraphChart, GridComponent, TooltipComponent, LegendComponent, TitleComponent, VisualMapComponent, SingleAxisComponent, ParallelComponent, CanvasRenderer]);',
+  "import { CanvasRenderer, SVGRenderer } from 'echarts/renderers';",
+  'core.use([LineChart, BarChart, PieChart, ScatterChart, BoxplotChart, CandlestickChart, HeatmapChart, TreemapChart, SunburstChart, ThemeRiverChart, ParallelChart, SankeyChart, GraphChart, GridComponent, TooltipComponent, LegendComponent, TitleComponent, VisualMapComponent, SingleAxisComponent, ParallelComponent, CanvasRenderer, SVGRenderer]);',
   "export * from 'echarts/core';",
   ''
 ].join('\n');
@@ -120,7 +120,7 @@ try {
   fs.writeFileSync(INFO, JSON.stringify({
     name: 'echarts', version: PIN.version, integrity: PIN.integrity, built: new Date().toISOString().slice(0, 10),
     bytes: Buffer.byteLength(out), sha256: sha256(Buffer.from(out)), global: 'RyECharts',
-     includes: ['LineChart', 'BarChart', 'PieChart', 'ScatterChart', 'BoxplotChart', 'CandlestickChart', 'HeatmapChart', 'TreemapChart', 'SunburstChart', 'ThemeRiverChart', 'ParallelChart', 'SankeyChart', 'GraphChart', 'GridComponent', 'TooltipComponent', 'LegendComponent', 'TitleComponent', 'VisualMapComponent', 'SingleAxisComponent', 'ParallelComponent', 'CanvasRenderer'],
+     includes: ['LineChart', 'BarChart', 'PieChart', 'ScatterChart', 'BoxplotChart', 'CandlestickChart', 'HeatmapChart', 'TreemapChart', 'SunburstChart', 'ThemeRiverChart', 'ParallelChart', 'SankeyChart', 'GraphChart', 'GridComponent', 'TooltipComponent', 'LegendComponent', 'TitleComponent', 'VisualMapComponent', 'SingleAxisComponent', 'ParallelComponent', 'CanvasRenderer', 'SVGRenderer'],
     _note: '由 scripts/build-echarts.mjs 生成;--check 按这里的 sha256 核对产物。换版本:改脚本里的 PIN(版本 + sha512)再重跑'
   }, null, 2) + '\n');
   console.log('完成:' + path.relative(PKG, OUT) + ' ' + (Buffer.byteLength(out) / 1024).toFixed(0) + 'KB');

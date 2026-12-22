@@ -17,6 +17,7 @@ import { t } from '../i18n/index.js';
 let pending = null;
 let engine = null;   /* 这个页面上取到的引擎:取到一次就一直用 */
 const mounted = new WeakMap();
+const exportMeta = new WeakMap();   /* 容器 → 导出 SVG 时重建同一张图所需的规格与主题 */
 
 /** 引擎脚本的地址:实例配置 > 页面全局 > 包内自带的那份 */
 export function chartEngineUrl(inst) {
@@ -59,6 +60,7 @@ export function ensureEditorCharts(inst) {
 export function disposeEditorChart(container) {
   const el = container && container.nodeType === 1 ? container : null;
   if (!el) return;
+  exportMeta.delete(el);
   const own = mounted.get(el);
   if (own) {
     mounted.delete(el);
@@ -77,6 +79,7 @@ function mount(E, container, spec, opts) {
   });
   chart.setOption(buildEChartsOption(spec, { theme, tr: opts && opts.tr }), true);
   mounted.set(container, chart);
+  exportMeta.set(container, { spec, theme, tr: opts && opts.tr });
   return chart;
 }
 
@@ -92,6 +95,7 @@ export function drawEditorChart(container, input, opts) {
   if (!usesECharts(spec)) {
     const controller = mountChartSvg(container, spec, { theme: opts && opts.theme === 'dark' ? 'dark' : 'light' });
     mounted.set(container, controller);
+    exportMeta.set(container, { spec, theme: opts && opts.theme === 'dark' ? 'dark' : 'light', tr: opts && opts.tr });
     return controller;
   }
   const E = engine;
@@ -118,48 +122,86 @@ function clickDownload(win, href, name) {
   if (a.parentNode) a.parentNode.removeChild(a);
 }
 
-/* SVG 图形导出 PNG:按图形自己的宽高比栅格化(2 倍),失败退回下载 .svg */
-function exportSvgChart(win, controller, filename) {
-  const svg = controller.getSvgMarkup();
-  if (!svg) return false;
-  const base = String(filename || 'chart').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80);
-  const box = typeof controller.getBox === 'function' ? controller.getBox() : { width: 720, height: 380 };
-  const scale = Math.max(1, Math.min(3, 1440 / Math.max(1, box.width)));
-  const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-  const saveSvg = () => clickDownload(win, src, base + '.svg');
+function safeBase(filename) {
+  return String(filename || 'chart').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) || 'chart';
+}
+
+/* 独立文件的 SVG 必须有自然宽高和命名空间;ECharts 的 SSR 输出与本地 SVG 都走这里收口。 */
+function standaloneSvg(win, markup, width, height) {
+  const w = Math.max(1, Math.round(Number(width) || 720));
+  const h = Math.max(1, Math.round(Number(height) || 380));
+  let text = String(markup || '').trim();
+  if (!text) return '';
   try {
-    const img = new win.Image();
-    img.onload = function () {
-      try {
-        const canvas = win.document.createElement('canvas');
-        canvas.width = Math.round(box.width * scale);
-        canvas.height = Math.round(box.height * scale);
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        clickDownload(win, canvas.toDataURL('image/png'), base + '.png');
-      } catch (e) {
-        saveSvg();
-      }
-    };
-    img.onerror = saveSvg;
-    img.src = src;
-    return true;
+    const host = win.document.createElement('div');
+    host.innerHTML = text;
+    const svg = host.querySelector && host.querySelector('svg');
+    if (svg) {
+      if (!svg.getAttribute('xmlns')) svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      svg.setAttribute('width', String(w));
+      svg.setAttribute('height', String(h));
+      if (!svg.getAttribute('viewBox')) svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+      text = new win.XMLSerializer().serializeToString(svg);
+    }
+  } catch (e) { /* 非 XML 环境保留原字符串;它仍是浏览器可打开的 SVG */ }
+  return text;
+}
+
+function downloadSvg(win, markup, filename) {
+  if (!markup) return false;
+  const text = '<?xml version="1.0" encoding="UTF-8"?>\n' + markup;
+  let href = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(text);
+  let blobUrl = '';
+  try {
+    if (win.Blob && win.URL && typeof win.URL.createObjectURL === 'function') {
+      blobUrl = win.URL.createObjectURL(new win.Blob([text], { type: 'image/svg+xml;charset=utf-8' }));
+      href = blobUrl;
+    }
+  } catch (e) { blobUrl = ''; }
+  clickDownload(win, href, safeBase(filename) + '.svg');
+  if (blobUrl) win.setTimeout(() => { try { win.URL.revokeObjectURL(blobUrl); } catch (e) { /* ignore */ } }, 1500);
+  return true;
+}
+
+/* ECharts 的实时画布用 CanvasRenderer 保证交互与性能;导出时另建一张同规格、同尺寸的 SSR SVG。
+   它不把 canvas 截图塞进 SVG,每条线 / 路径 / 文字仍是真实矢量节点。 */
+function renderEChartsSvg(win, E, chart, meta) {
+  if (!E || !meta || typeof E.init !== 'function') return '';
+  const w = Math.max(1, Math.round(typeof chart.getWidth === 'function' ? chart.getWidth() : 720));
+  const h = Math.max(1, Math.round(typeof chart.getHeight === 'function' ? chart.getHeight() : meta.spec.height));
+  const host = win.document.createElement('div');
+  let svgChart = null;
+  try {
+    svgChart = E.init(host, null, { renderer: 'svg', ssr: true, width: w, height: h });
+    svgChart.setOption(buildEChartsOption(meta.spec, { theme: meta.theme, tr: meta.tr }), true);
+    let markup = '';
+    if (typeof svgChart.renderToSVGString === 'function') markup = svgChart.renderToSVGString();
+    else if (typeof host.querySelector === 'function') {
+      const svg = host.querySelector('svg');
+      if (svg) markup = new win.XMLSerializer().serializeToString(svg);
+    }
+    return standaloneSvg(win, markup, w, h);
   } catch (e) {
-    saveSvg();
-    return true;
+    return '';
+  } finally {
+    try { if (svgChart && typeof svgChart.dispose === 'function') svgChart.dispose(); } catch (e) { /* ignore */ }
   }
 }
 
-/** 导出图片:ECharts 用 getDataURL,雷达 / 漏斗 / 仪表盘先把 SVG 栅格化成 PNG */
+/** 导出 SVG:本地矢量类型直接另存,ECharts 类型用同一套配置重建 SSR SVG。 */
 export function exportEditorChart(container, filename) {
   const win = typeof window !== 'undefined' ? window : null;
   if (!win || !container) return false;
   const own = mounted.get(container);
   if (!own) return false;
-  if (own.rySvgChart) return exportSvgChart(win, own, filename);
-  if (typeof own.getDataURL !== 'function') return false;
-  let url = '';
-  try { url = own.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: 'transparent' }); } catch (e) { return false; }
-  if (!url) return false;
-  clickDownload(win, url, String(filename || 'chart').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) + '.png');
-  return true;
+  const meta = exportMeta.get(container);
+  const box = typeof own.getBox === 'function' ? own.getBox() : null;
+  let markup = '';
+  if (own.rySvgChart) {
+    markup = standaloneSvg(win, typeof own.getSvgMarkup === 'function' ? own.getSvgMarkup() : '', box && box.width, box && box.height);
+  } else {
+    const E = engine || win.RyECharts || win.echarts;
+    markup = renderEChartsSvg(win, E, own, meta);
+  }
+  return downloadSvg(win, markup, filename);
 }

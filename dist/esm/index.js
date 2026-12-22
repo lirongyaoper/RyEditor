@@ -1,7 +1,7 @@
 import "@tiptap/core";
 import "@tiptap/pm/state";
 import "@tiptap/pm/model";
-import { c3 as d, T as A, c4 as n, c5 as L, c6 as g, c7 as u, c8 as I, c9 as O, ca as R, c3 as b, cb as f, c0 as y, cc as T, cd as h, ce as B, cf as C, cg as E, ch as F, ci as N, cj as P, ck as U, cl as _, t as j, cm as k, cn as x } from "./chunks/index-B1C6nh_C.js";
+import { c5 as d, T as A, c6 as n, c7 as L, c8 as g, c9 as u, ca as I, cb as O, cc as R, c5 as b, cd as f, c2 as y, ce as T, cf as h, cg as B, ch as C, ci as E, cj as F, ck as N, cl as P, cm as U, cn as _, t as j, co as k, cp as x } from "./chunks/index-DTo6Z3sv.js";
 import "@tiptap/starter-kit";
 import "@tiptap/extensions";
 import "@tiptap/extension-text-style";

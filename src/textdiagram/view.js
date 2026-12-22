@@ -97,10 +97,10 @@ export function textDiagramNodeView() {
         }
       });
     });
-    exportBtn.addEventListener('click', (e) => {
+    exportBtn.addEventListener('click', async (e) => {
       e.preventDefault(); e.stopPropagation();
       const spec = specNow();
-      if (!spec || !exportTextDiagram(host, spec.title || spec.lang)) toast(t('当前图形还不能导出'), 'error');
+      if (!spec || !(await exportTextDiagram(host, spec.title || spec.lang))) toast(t('当前图形还不能导出'), 'error');
     });
     deleteBtn.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation();

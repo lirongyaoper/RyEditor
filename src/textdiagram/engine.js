@@ -2,6 +2,7 @@
 import { thirdPartyBase, loadScript } from '../md/base.js';
 import { renderMermaidSvg } from '../ui/mermaid-loader.js';
 import { renderTextDiagram, svgMarkupOf } from './runtime.js';
+import { svgForExport, downloadBlob } from '../diagram/export.js';
 
 const pending = new Map();
 
@@ -64,26 +65,106 @@ export function renderTextDiagramTo(container, spec, opts) {
   });
 }
 
-/** 导出当前图:本地 SVG 直接下载 .svg;PlantUML 图片打开 / 下载原图 */
-export function exportTextDiagram(container, filename) {
-  if (!container) return false;
-  const base = String(filename || 'text-diagram').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80);
-  const svg = svgMarkupOf(container);
-  if (svg) {
-    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = base + '.svg'; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return true;
+function safeBase(filename) {
+  return String(filename || 'text-diagram').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) || 'text-diagram';
+}
+
+function looksLikeSvg(text) {
+  return /^(?:\uFEFF)?\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!DOCTYPE[^>]*>\s*)?<svg\b/i.test(String(text || ''));
+}
+
+/* PlantUML 服务返回的是独立 SVG。下载前另做一次消毒:文件离开站点 CSP 后仍不应带脚本、事件或外部嵌入。 */
+function cleanStandaloneSvg(text, win) {
+  if (!looksLikeSvg(text)) return '';
+  try {
+    const doc = new win.DOMParser().parseFromString(String(text), 'image/svg+xml');
+    const root = doc.documentElement;
+    if (!root || String(root.localName || '').toLowerCase() !== 'svg' || doc.querySelector('parsererror')) return '';
+    const dead = /^(script|foreignobject|iframe|object|embed|meta|base|link|animate|set|animatemotion|animatetransform)$/i;
+    const all = [root].concat(Array.from(root.querySelectorAll('*')));
+    all.forEach((el) => {
+      if (dead.test(String(el.localName || ''))) { if (el.parentNode) el.parentNode.removeChild(el); return; }
+      Array.from(el.attributes || []).forEach((a) => {
+        const name = String(a.name || '').toLowerCase();
+        const val = String(a.value || '').replace(/[\u0000-\u0020]+/g, '');
+        if (/^on/.test(name)) el.removeAttribute(a.name);
+        else if ((name === 'href' || name === 'xlink:href') && (/^(?:javascript|vbscript):/i.test(val) || /^data:image\/svg\+xml/i.test(val) || (/^data:/i.test(val) && !/^data:image\/(?:png|jpe?g|gif|webp|bmp|avif)[;,]/i.test(val)))) el.removeAttribute(a.name);
+      });
+      if (String(el.localName || '').toLowerCase() === 'style') {
+        el.textContent = String(el.textContent || '').replace(/@import[^;{}]*(?:;|$)|expression\s*\(|(?:behavior|-moz-binding)\s*:[^;}]*;?/gi, '');
+      }
+    });
+    if (!root.getAttribute('xmlns')) root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const vb = String(root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+      if (!root.getAttribute('width') || /%$/.test(root.getAttribute('width'))) root.setAttribute('width', String(vb[2]));
+      if (!root.getAttribute('height') || /%$/.test(root.getAttribute('height'))) root.setAttribute('height', String(vb[3]));
+    }
+    return new win.XMLSerializer().serializeToString(root);
+  } catch (e) {
+    return '';
   }
-  const img = container.querySelector && container.querySelector('img.ry-text-diagram-image');
-  if (img && img.src) {
-    const a = document.createElement('a');
-    a.href = img.src; a.download = base + '.png'; a.target = '_blank'; a.rel = 'noopener';
-    document.body.appendChild(a); a.click(); a.remove();
+}
+
+function downloadSvgText(win, text, filename) {
+  const markup = /^\s*<\?xml/i.test(text) ? text : '<?xml version="1.0" encoding="UTF-8"?>\n' + text;
+  downloadBlob(new win.Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), safeBase(filename) + '.svg');
+}
+
+async function exportPlantUmlSvg(win, img, filename) {
+  let href = String(img.currentSrc || img.src || '');
+  if (!href) return false;
+  if (/^data:image\/svg\+xml/i.test(href)) {
+    try {
+      const comma = href.indexOf(',');
+      const head = href.slice(0, comma), body = href.slice(comma + 1);
+      const raw = /;base64,/i.test(head) ? win.atob(body) : decodeURIComponent(body);
+      const clean = cleanStandaloneSvg(raw, win);
+      if (clean) { downloadSvgText(win, clean, filename); return true; }
+    } catch (e) { /* 继续试图片地址 */ }
+  }
+  try {
+    if (typeof win.fetch === 'function') {
+      const res = await win.fetch(href, { credentials: 'same-origin', headers: { Accept: 'image/svg+xml' } });
+      if (res.ok) {
+        const clean = cleanStandaloneSvg(await res.text(), win);
+        if (clean) { downloadSvgText(win, clean, filename); return true; }
+      }
+    }
+  } catch (e) { /* 跨域服务不让 fetch 时退到原地址 */ }
+  /* 服务本身返回的是 /svg/…,浏览器下载属性跨域时可能被忽略;打开原地址看到的仍是矢量 SVG。 */
+  if (/\/svg\//i.test(href) || /[?&](?:format|type)=svg(?:&|$)/i.test(href)) {
+    const a = win.document.createElement('a');
+    a.href = href; a.download = safeBase(filename) + '.svg'; a.target = '_blank'; a.rel = 'noopener';
+    win.document.body.appendChild(a); a.click(); a.remove();
     return true;
   }
   return false;
+}
+
+/** 导出当前图为独立 SVG:浏览器本地绘制的图先整理标签与图片,PlantUML 抓取服务返回的 SVG。 */
+async function exportTextDiagramNow(container, filename) {
+  if (!container) return false;
+  const win = container.ownerDocument && container.ownerDocument.defaultView || (typeof window !== 'undefined' ? window : null);
+  if (!win) return false;
+  const live = container.querySelector && container.querySelector('svg');
+  if (live) {
+    try {
+      const out = await svgForExport(live);
+      downloadSvgText(win, out.text, filename);
+      return true;
+    } catch (e) {
+      const raw = svgMarkupOf(container);
+      if (raw) { downloadSvgText(win, raw, filename); return true; }
+    }
+  }
+  const img = container.querySelector && container.querySelector('img.ry-text-diagram-image');
+  if (img && img.src) return exportPlantUmlSvg(win, img, filename);
+  return false;
+}
+
+export async function exportTextDiagram(container, filename) {
+  try { return await exportTextDiagramNow(container, filename); }
+  catch (e) { return false; }
 }
 

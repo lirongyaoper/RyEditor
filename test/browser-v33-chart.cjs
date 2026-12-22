@@ -66,6 +66,33 @@ function chartSpec(type) {
   };
 }
 
+/* 拦下浏览器下载,读取 Blob 内容;用于确认真实导出按钮产出的是矢量 SVG。 */
+async function captureSvgExport(page, selector) {
+  return page.evaluate(async (sel) => {
+    const proto = HTMLAnchorElement.prototype;
+    const native = proto.click;
+    let rec = null;
+    proto.click = function () {
+      if (this.download && /\.svg$/i.test(this.download)) { rec = { name: this.download, href: this.href, text: '', type: '' }; return; }
+      return native.apply(this, arguments);
+    };
+    try {
+      const btn = document.querySelector(sel);
+      if (!btn) return { missing: sel };
+      btn.click();
+      for (let i = 0; i < 150 && rec && !rec.text; i++) {
+        if (/^blob:/.test(rec.href)) {
+          const res = await fetch(rec.href);
+          rec.type = res.headers.get('content-type') || '';
+          rec.text = await res.text();
+        }
+        if (!rec.text) await new Promise((r) => setTimeout(r, 20));
+      }
+      return rec || { name: '', text: '' };
+    } finally { proto.click = native; }
+  }, selector);
+}
+
 function editorPage() {
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<link rel="stylesheet" href="/pkg/dist/ry-editor.css"><title>chart</title></head><body>'
@@ -156,6 +183,8 @@ async function main() {
     const afterInsert = await page.evaluate(() => ({ html: window.inst.getContent(), canvas: document.querySelectorAll('.ry-chart-node-canvas canvas').length }));
     ok(afterInsert.html.indexOf('<pre class="ry-chart"') >= 0 && afterInsert.html.indexOf('"stack":true') >= 0, 'A6 确认后正文保存 ryChart 节点与堆叠数据');
     eq(afterInsert.canvas, 1, 'A7 插入后的正文节点立即用真实 ECharts 出图');
+    const barSvg = await captureSvgExport(page, '.ry-chart-node [data-ry-chart-act="export"]');
+    ok(/\.svg$/i.test(barSvg.name) && /^<\?xml[^]*<svg\b/.test(barSvg.text) && /<path\b/.test(barSvg.text) && /<text\b/.test(barSvg.text) && !/<image\b|data:image\/png/i.test(barSvg.text), 'A7b 图表节点的真实导出按钮下载纯矢量 SVG');
 
     const typeProbe = await page.evaluate(() => {
       const R = window.RyEditor._internals; const E = window.RyECharts; const rendered = []; const failures = [];
@@ -169,6 +198,11 @@ async function main() {
           const cv = el.querySelector('canvas'); const data = chart.getDataURL({ type: 'png', pixelRatio: 1, backgroundColor: '#ffffff' });
           if (!cv || cv.width < 100 || !data || data.length < 1000) failures.push(tp.id + ':blank'); else rendered.push(tp.id);
           chart.dispose();
+          const svgChart = E.init(el, null, { renderer: 'svg', ssr: true, width: 480, height: 320 });
+          svgChart.setOption(opt, true);
+          const svg = svgChart.renderToSVGString();
+          if (!/^<svg\b/.test(svg) || !/<(?:path|rect|circle|ellipse|polygon|polyline|line)\b/.test(svg) || /<image\b|data:image\/png/i.test(svg)) failures.push(tp.id + ':svg');
+          svgChart.dispose();
         } catch (e) { failures.push(tp.id + ':' + e.message); }
         el.remove();
       }
@@ -197,6 +231,8 @@ async function main() {
     const afterEdit = await page.evaluate(() => ({ html: window.inst.getContent(), canvases: document.querySelectorAll('.ry-chart-node-canvas canvas').length, svgs: document.querySelectorAll('.ry-chart-node-canvas svg.ry-chart-svg').length, title: document.querySelector('.ry-chart-node-title').textContent }));
     ok(afterEdit.html.indexOf('"type":"funnel"') >= 0 && afterEdit.title.indexOf('浏览器编辑后的图表') >= 0, 'B1 编辑后的类型、素材和用户标题都写回文档');
     eq([afterEdit.canvases, afterEdit.svgs], [0, 1], 'B2 保存后旧的 canvas 已替换,漏斗图用本地矢量渲染留在正文节点里');
+    const funnelSvg = await captureSvgExport(page, '.ry-chart-node [data-ry-chart-act="export"]');
+    ok(/\.svg$/i.test(funnelSvg.name) && /<path\b/.test(funnelSvg.text) && /<text\b/.test(funnelSvg.text) && !/<image\b/i.test(funnelSvg.text), 'B2b 本地矢量图表同样通过导出按钮下载纯 SVG');
 
     section('D. 窄屏工作室');
     await page.setViewport({ width: 375, height: 760 });

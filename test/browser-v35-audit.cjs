@@ -415,7 +415,7 @@ async function main() {
     await page.waitForSelector('.ry-chart-node canvas', { timeout: 20000 });
     await page.waitForSelector('.ry-text-diagram-box, .ry-td-node-host svg', { timeout: 90000 });
     const untitled = await page.evaluate(() => ['.ry-chart-node', '.ry-td-node'].map((sel) => { const n = document.querySelector(sel); const t = n.querySelector('.ry-chart-node-title, .ry-td-node-title'); return { bar: n.querySelector('.ry-chart-node-bar, .ry-td-node-bar').innerText.replace(/\s+/g, ' ').trim(), titleShown: !!t && t.offsetParent !== null && t.textContent.trim() !== '' }; }));
-    eq(untitled, [{ bar: '柱状图 编辑 导出 PNG 删除', titleShown: false }, { bar: 'Graphviz 编辑 导出 删除', titleShown: false }], 'I8 没填标题的图表 / 文本绘图节点:顶栏只有类型徽标与按钮(此前类型名写了两遍)');
+    eq(untitled, [{ bar: '柱状图 编辑 导出 SVG 删除', titleShown: false }, { bar: 'Graphviz 编辑 导出 删除', titleShown: false }], 'I8 没填标题的图表 / 文本绘图节点:顶栏只有类型徽标与按钮(此前类型名写了两遍)');
 
     /* ==================== H. axe-core 审计 ==================== */
     section('H. 新界面过 axe-core 审计:图表工作室 / 文本绘图工作室(含说明块)/ 正文里的节点 / 前台');

@@ -288,8 +288,8 @@ export function openTextDiagramStudio(inst, opts) {
     templateDesc.textContent = '';
     schedule();
   });
-  exportBtn.addEventListener('click', () => {
-    if (!exportTextDiagram(previewHost, state.spec.title || textDiagramFormat(state.spec.lang).id)) toast(t('当前图形还不能导出'), 'error');
+  exportBtn.addEventListener('click', async () => {
+    if (!(await exportTextDiagram(previewHost, state.spec.title || textDiagramFormat(state.spec.lang).id))) toast(t('当前图形还不能导出'), 'error');
   });
 
   renderFormats(); renderTemplates(); syncControls();

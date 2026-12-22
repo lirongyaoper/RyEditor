@@ -8,7 +8,7 @@
  *   右键菜单  按点中的东西出菜单(触屏长按);节点 / 连线那一栏直接用各画布工具条的按钮定义,同一份代码
  *   剪贴板    Ctrl+C / X / V 与右键菜单;内容见 clipboard.js
  *   平移缩放  抓手拖动、按住空格拖动、Ctrl + 滚轮缩放(指针位置不动)
- *   导出      画布 → PNG(见 export.js)
+ *   导出      画布 → SVG(见 export.js)
  *
  * 各画布要给的钩子(refRect / selectableRefs / deleteRefs / buildCopyPayload / applyPaste / placeNodeAt …)见 diagram-canvas.js 里的注释。
  * 自由元素的模型与默认样子在 items.js;只动自由元素时不重渲染 Mermaid——改完直接重画 g.ry-items,把布局块写回源码即可。
@@ -24,7 +24,7 @@ import {
   nextGroupId, fbInfo, FISH, FISH_THEMES, FISH_HEAD_FORMS, relinkItems, fishTagSize
 } from './items.js';
 import { encodeClipboard, decodeClipboard, setMemory, getMemory, copyToSystem, readSystem } from './clipboard.js';
-import { exportDiagramImage, renderDiagramImage } from './export.js';
+import { exportDiagramSvg, renderDiagramImage } from './export.js';
 import { MINI } from './diagram-canvas.js';
 import { loadChunk, chunkErrorText } from '../core/chunk-loader.js';
 import { t, T } from '../i18n/index.js';
@@ -1531,7 +1531,7 @@ export function installCanvasTools(DiagramCanvas) {
     if (!multi && !ref) list.push({ label: '全选', hint: 'Ctrl+A', icon: TOOL_ICON.all, run: () => this.selectAll() }, '-');
     list.push({ label: '适应画布', run: () => this.fitToView() });
     list.push({ label: '重新排版', disabled: !this.free, run: () => this.resetLayout() });
-    list.push({ label: '导出图片', icon: TOOL_ICON.export, run: () => this.exportImage() });
+    list.push({ label: '导出 SVG', icon: TOOL_ICON.export, run: () => this.exportImage() });
     while (list.length && list[0] === '-') list.shift();
     return list;
   };
@@ -1612,10 +1612,12 @@ export function installCanvasTools(DiagramCanvas) {
   P.kindLabel = function () { return KIND_LABEL[(this.scene && this.scene.kind) || ''] || '画板'; };
   P.exportImage = function () {
     if (!this.svg) return Promise.resolve(null);
-    return exportDiagramImage(this.svg, 'ry-editor-' + this.kindLabel()).then((r) => {
-      if (r.kind === 'png') this.ctx.toast(t('已导出图片({width} × {height})', {  width: r.width,  height: r.height }));
-      else this.ctx.toast(t('导出图片失败,已改为导出 SVG 文件'));
+    return exportDiagramSvg(this.svg, 'ry-editor-' + this.kindLabel()).then((r) => {
+      this.ctx.toast(t('已导出 SVG 文件({width} × {height})', { width: r.width, height: r.height }));
       return r;
+    }).catch(() => {
+      this.ctx.toast(t('导出 SVG 失败'), 'error');
+      return null;
     });
   };
   /* 只要图像数据、不下载(回归测试用) */

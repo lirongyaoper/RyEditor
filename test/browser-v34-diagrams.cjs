@@ -47,6 +47,32 @@ function renderHtml(specs) {
     + '<script src="/pkg/dist/ry-renderer.js"></script><script>RyContentRender.render(document.querySelector("#article"));</script></body></html>';
 }
 
+async function captureSvgExport(page, selector) {
+  return page.evaluate(async (sel) => {
+    const proto = HTMLAnchorElement.prototype;
+    const native = proto.click;
+    let rec = null;
+    proto.click = function () {
+      if (this.download && /\.svg$/i.test(this.download)) { rec = { name: this.download, href: this.href, text: '', type: '' }; return; }
+      return native.apply(this, arguments);
+    };
+    try {
+      const btn = document.querySelector(sel);
+      if (!btn) return { missing: sel };
+      btn.click();
+      for (let i = 0; i < 150 && (!rec || !rec.text); i++) {
+        if (rec && /^blob:/.test(rec.href) && !rec.text) {
+          const res = await fetch(rec.href);
+          rec.type = res.headers.get('content-type') || '';
+          rec.text = await res.text();
+        }
+        if (!rec || !rec.text) await new Promise((r) => setTimeout(r, 20));
+      }
+      return rec || { name: '', text: '' };
+    } finally { proto.click = native; }
+  }, selector);
+}
+
 async function main() {
   const TD = [
     { v: 1, lang: 'mermaid', source: 'flowchart LR\n  A[开始] --> B[处理]\n  B --> C[结束]', engine: 'dot', height: 320, title: 'Mermaid 前台' },
@@ -92,6 +118,8 @@ async function main() {
     await page.waitForFunction(() => { const i = document.querySelector('.ry-td-preview-host img'); return !!(i && i.complete && i.naturalWidth > 0); }, { timeout: 30000 });
     const plant = await page.evaluate(() => { const i = document.querySelector('.ry-td-preview-host img'); return { src: i.src, done: i.complete && i.naturalWidth > 0 }; });
     ok(plant.src.indexOf('/mock-plantuml/') >= 0 && plant.done, 'A2 PlantUML 源码经 zlib 编码后由配置服务渲染');
+    const plantSvg = await captureSvgExport(page, '.ry-td-preview-meta button[title="导出当前图形"]');
+    ok(/\.svg$/i.test(plantSvg.name) && /^<\?xml[^]*<svg\b/.test(plantSvg.text) && /<text\b/.test(plantSvg.text) && /PlantUML Mock/.test(plantSvg.text) && !/<image\b/i.test(plantSvg.text), 'A2b PlantUML 导出按钮下载服务返回的纯 SVG,不再伪装成 PNG');
     await page.evaluate(() => [...document.querySelectorAll('.ry-td-format')].find((b) => /Flowchart/.test(b.textContent)).click());
     await page.waitForFunction(() => !!document.querySelector('.ry-td-preview-host svg'), { timeout: 30000 });
     ok(await page.evaluate(() => document.querySelector('.ry-td-preview-host svg').querySelectorAll('path,rect,ellipse,text').length > 5), 'A3 Flowchart.js 将文本语法渲染成真实 SVG 图元');

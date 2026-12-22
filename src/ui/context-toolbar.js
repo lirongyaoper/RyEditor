@@ -570,7 +570,7 @@ function chartTools(inst, ctx) {
   return [
     { icon: 'edit', title: '编辑图表数据与样式', run: () => editChartAt(inst, livePos()) },
     {
-      icon: 'exportmd', title: '导出 PNG 图片', run: () => {
+      icon: 'exportmd', title: '导出 SVG 矢量图', run: () => {
         const p = livePos();
         const dom = ed.view.nodeDOM(p);
         const btn = dom && dom.querySelector ? dom.querySelector('[data-ry-chart-act="export"]') : null;
